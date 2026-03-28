@@ -1,5 +1,12 @@
 # Todo
 
+## Active Slice: Merge `origin/characters` Into `vrathi101`
+
+- [x] Inspect divergence and merge risk between `vrathi101` and `origin/characters`.
+- [x] Merge `origin/characters` into `vrathi101`.
+- [x] Resolve root/web config conflicts without discarding the workspace structure already on `vrathi101`.
+- [x] Verify post-merge repo status and summarize push/merge-next steps.
+
 ## Active Slice: Scene DSL Foundation
 
 - [x] Write the first-pass architecture docs for the runtime engine, scene DSL, and agent boundaries.
@@ -20,6 +27,10 @@
 
 ## Review
 
+- Merge review:
+  - `origin/characters` brought in the character, dialogue, physics, API-route, and voice work mostly under `apps/web/src`.
+  - The actual overlap was limited to root ignore rules and the web app config surface, so the merge resolution kept the existing Next 16 / React 19 workspace shape while adding the new dependencies and source tree.
+  - Verification passed with `pnpm test`, `pnpm typecheck`, and `pnpm build` after the merge resolution.
 - This slice now proves the deterministic path: `SceneSpecDraft -> Validator -> Compiler -> CompiledSceneManifest -> Preview Runtime`.
 - The web app no longer mirrors placeholder scene types locally; it renders the real shared manifest shape from the engine packages.
 - Verification passed with:
