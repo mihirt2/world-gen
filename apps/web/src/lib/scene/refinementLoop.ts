@@ -1,8 +1,8 @@
 import OpenAI from 'openai';
-import { SceneValidator } from './sceneValidator';
+import { validateDraftSimple } from './sceneValidator';
 import { getCritique } from './criticModel';
-import type { SceneSpecDraft, CritiqueReport, ValidationResult } from './sceneTypes';
-import type { AssetRegistry } from './sceneValidator';
+import type { SceneSpecDraft } from '@world-gen/scene-schema';
+import type { CritiqueReport, ValidationResult } from './sceneTypes';
 
 // ─── OpenRouter client (OpenAI-compatible) ────────────────────────────────────
 
@@ -67,7 +67,7 @@ Rules:
 - Keep every field present; do not drop optional fields.
 
 SceneSpecDraft schema fields:
-scene_id, world_family, layout (modules[], connections[]), atmosphere (skybox, lighting, fog_density, ambient_audio), props[], characters[], ui (subtitle_mode, talk_prompt, world_journal), constraints (max_active_npcs, interaction_radius), prompt_intent`;
+scene_id, dsl_version ("0.1"), world_family, layout (modules[], connections[]), atmosphere (skybox, lighting, fog_density, ambient_audio), props[], ui (subtitle_mode, talk_prompt, world_journal, debug_panel), constraints (max_props, max_budget_points, interaction_radius)`;
 
   const userPrompt = `CRITIQUE REVISION INSTRUCTIONS:
 ${critique.revision_instructions}
@@ -109,10 +109,13 @@ Return the revised SceneSpecDraft as JSON.`;
     return draft;
   }
 
-  // Merge: ensure scene_id is preserved even if the model forgot it
+  // Merge: ensure scene_id and dsl_version are preserved even if the model forgot them
   const merged = revised as Record<string, unknown>;
   if (!merged.scene_id) {
     merged.scene_id = draft.scene_id;
+  }
+  if (!merged.dsl_version) {
+    merged.dsl_version = draft.dsl_version;
   }
 
   return merged as unknown as SceneSpecDraft;
@@ -133,11 +136,9 @@ Return the revised SceneSpecDraft as JSON.`;
 export async function runRefinementLoop(
   initialDraft: SceneSpecDraft,
   originalPrompt: string,
-  registry: AssetRegistry,
   config?: Partial<RefinementLoopConfig>,
 ): Promise<{ finalDraft: SceneSpecDraft; critique: CritiqueReport; iterations: number }> {
   const cfg: RefinementLoopConfig = { ...DEFAULT_CONFIG, ...config };
-  const validator = new SceneValidator(registry);
 
   let draft = initialDraft;
   let iteration = 0;
@@ -169,7 +170,7 @@ export async function runRefinementLoop(
   }
 
   // Initial validation check — exit immediately on hard errors
-  const initialValidation = validator.validate(draft);
+  const initialValidation = validateDraftSimple(draft);
   if (!initialValidation.valid) {
     return {
       finalDraft: draft,
@@ -184,7 +185,7 @@ export async function runRefinementLoop(
     iteration += 1;
 
     // Step 1: Validate current draft
-    const validation = validator.validate(draft);
+    const validation = validateDraftSimple(draft);
 
     // Step 2: Hard validation errors → exit loop
     if (!validation.valid) {
@@ -210,7 +211,7 @@ export async function runRefinementLoop(
 
   // Safety net: if the loop exits without an explicit return (shouldn't happen),
   // return whatever we last had.
-  const finalValidation = validator.validate(draft);
+  const finalValidation = validateDraftSimple(draft);
   const finalCritique =
     lastCritique ??
     (finalValidation.valid
