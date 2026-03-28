@@ -15,6 +15,16 @@ import { NPCMovementController } from '@/lib/character/movementController';
 import type { Pathfinder } from '@/lib/nav/pathfinder';
 import { CharacterAvatar } from './CharacterAvatar';
 
+// ─── Accent colour per archetype ─────────────────────────────────────────────
+const ARCHETYPE_ACCENT: Record<string, string> = {
+  young_supportive_wizard: '#3b82f6',
+  ancient_scholar: '#8b5cf6',
+};
+
+function getAccentColor(archetypeId: string): string {
+  return ARCHETYPE_ACCENT[archetypeId] ?? '#4a90d9';
+}
+
 // ─── Actions that require navmesh path-following ──────────────────────────────
 const WALK_ACTIONS = new Set(['walk_to_anchor', 'take_small_step_closer']);
 
@@ -27,6 +37,8 @@ interface NPCCharacterProps {
 export function NPCCharacter({ instanceId, onInteract, pathfinder }: NPCCharacterProps) {
   const character = useCharacterStore((s) => s.characters[instanceId]);
   const setAction = useCharacterStore((s) => s.setAction);
+  const activeInteractionId = useCharacterStore((s) => s.activeInteractionId);
+  const dialogueHistory = useCharacterStore((s) => s.dialogueHistory);
 
   const groupRef = useRef<THREE.Group>(null!);
   const bobPhase = useRef(0);
@@ -66,9 +78,6 @@ export function NPCCharacter({ instanceId, onInteract, pathfinder }: NPCCharacte
       currentPos.y = character.position[1]; // keep Y from state
 
       // Determine target position from character state.
-      // For walk_to_anchor the target is the NPC's spawn anchor position — in a
-      // fuller implementation the scene compiler would resolve a world-space
-      // position from the anchor id.  For now we fall back to a sensible default.
       const targetPos = new THREE.Vector3(0, character.position[1], 0);
 
       // Request a new path if we don't have one yet.
@@ -80,8 +89,6 @@ export function NPCCharacter({ instanceId, onInteract, pathfinder }: NPCCharacte
           currentPath.current = path;
           pathIndex.current = 0;
         } else {
-          // No navmesh path found — fall back to direct movement via the
-          // existing step() logic so the NPC is not frozen.
           const result = movementController.current.step(
             currentPos,
             action,
@@ -143,7 +150,6 @@ export function NPCCharacter({ instanceId, onInteract, pathfinder }: NPCCharacte
       groupRef.current.position.y =
         character.position[1] + Math.sin(bobPhase.current) * 0.03;
     } else {
-      // Keep group Y stable while CharacterAvatar drives head bob internally.
       groupRef.current.position.y = character.position[1];
     }
 
@@ -165,6 +171,22 @@ export function NPCCharacter({ instanceId, onInteract, pathfinder }: NPCCharacte
   if (!character) return null;
 
   const archetype = getArchetype(character.archetypeId);
+  const accentColor = getAccentColor(character.archetypeId);
+  const isActiveConversation = activeInteractionId === instanceId;
+
+  // Last NPC dialogue line for speaking subtitle
+  const history = dialogueHistory[instanceId] ?? [];
+  const lastNpcLine = [...history].reverse().find((t) => t.role === 'npc');
+  const subtitleText = lastNpcLine
+    ? lastNpcLine.text.slice(0, 80) + (lastNpcLine.text.length > 80 ? '…' : '')
+    : null;
+
+  // Role label: derive a human-readable role from the archetype's conversationProfileId
+  const ROLE_LABELS: Record<string, string> = {
+    young_supportive_wizard: 'Wizard Companion',
+    ancient_scholar: 'Ancient Scholar',
+  };
+  const roleLabel = ROLE_LABELS[character.archetypeId] ?? archetype.conversationProfileId;
 
   return (
     <group
@@ -179,7 +201,17 @@ export function NPCCharacter({ instanceId, onInteract, pathfinder }: NPCCharacte
         blendshapeWeights={character.blendshapeWeights}
         currentAction={character.currentAction}
         isSpeaking={character.isSpeaking}
+        accentColor={accentColor}
       />
+
+      {/* ── Invisible large click zone covering the whole character ── */}
+      <mesh
+        position={[0, 0.9, 0]}
+        onClick={() => onInteract?.(instanceId)}
+      >
+        <cylinderGeometry args={[0.8, 0.8, 0.1, 16]} />
+        <meshStandardMaterial transparent opacity={0} />
+      </mesh>
 
       {/* ── Speaking indicator ring ── */}
       {character.isSpeaking && (
@@ -205,19 +237,52 @@ export function NPCCharacter({ instanceId, onInteract, pathfinder }: NPCCharacte
         </mesh>
       )}
 
-      {/* ── Name label — always faces camera via Html ── */}
-      <Html position={[0, 2.3, 0]} center distanceFactor={6}>
-        <div className="text-white text-xs font-bold bg-black/60 px-2 py-0.5 rounded pointer-events-none select-none whitespace-nowrap">
-          {archetype.displayName}
+      {/* ── Speaking subtitle — last NPC line ── */}
+      {character.isSpeaking && subtitleText && (
+        <Html position={[0, 2.8, 0]} center distanceFactor={5}>
+          <div
+            style={{ backgroundColor: 'rgba(0,0,0,0.75)', maxWidth: '200px' }}
+            className="text-white text-xs px-2 py-1 rounded-lg pointer-events-none select-none text-center leading-snug"
+          >
+            {subtitleText}
+          </div>
+        </Html>
+      )}
+
+      {/* ── Name plate — always visible ── */}
+      <Html position={[0, 2.6, 0]} center distanceFactor={5}>
+        <div className="pointer-events-none select-none flex flex-col items-center gap-0.5">
+          {/* Name pill */}
+          <div
+            style={{ backgroundColor: accentColor }}
+            className="px-3 py-1 rounded-full shadow-lg"
+          >
+            <span className="text-white text-sm font-extrabold tracking-wide uppercase drop-shadow">
+              {archetype.displayName}
+            </span>
+          </div>
+          {/* Role label */}
+          <div className="text-white/80 text-xs font-medium bg-black/50 px-2 py-0.5 rounded">
+            {roleLabel}
+          </div>
         </div>
       </Html>
 
-      {/* ── Interact prompt ── */}
+      {/* ── Interaction beacon / status ── */}
       {!character.isSpeaking && !character.isListening && (
-        <Html position={[0, -0.1, 0]} center distanceFactor={8}>
-          <div className="text-white/70 text-xs bg-black/40 px-2 py-0.5 rounded pointer-events-none select-none">
-            [click to talk]
-          </div>
+        <Html position={[0, 2.1, 0]} center distanceFactor={5}>
+          {isActiveConversation ? (
+            <div className="pointer-events-none select-none text-green-400 text-xs font-semibold bg-black/60 px-2 py-0.5 rounded-full whitespace-nowrap">
+              ● In conversation
+            </div>
+          ) : (
+            <div
+              onClick={() => onInteract?.(instanceId)}
+              className="animate-pulse cursor-pointer select-none text-white text-xs font-bold bg-black/60 hover:bg-black/80 px-3 py-1 rounded-full whitespace-nowrap border border-white/30 transition-colors"
+            >
+              ▶ Talk
+            </div>
+          )}
         </Html>
       )}
     </group>
