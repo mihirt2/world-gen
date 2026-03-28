@@ -1,51 +1,78 @@
 # Orchestrator Service
 
-This service is now a thin Python scaffold around the deterministic TypeScript engine boundary.
+This service is the active prompt-to-scene planner for `/create`.
 
-Current scope:
-- load orchestrator config from env without committing secrets
-- define planner-facing Python contracts that mirror the new shared TS artifacts
-- expose a minimal FastAPI surface
-- select provider slots for K2 Think V2 and OpenRouter without wiring live planning loops yet
-- return a seeded planning response with bounded tool-call intents
+It is no longer just a thin scaffold. The current planner can:
 
-Still intentionally deferred:
-- live multi-iteration director/critic loops
-- direct execution of TypeScript validator/compiler tools from Python
-- character runtime, speech, persistence, and app-specific work
+- infer prompt intent
+- fetch the live module/prop catalog through the web tool bridge
+- ask K2 to emit a `SceneSpecDraft`
+- run an OpenRouter/Hermes tool loop over deterministic engine tools
+- optionally request a visual critique pass and retry once
+- return the final `compiled_manifest` when compilation succeeds
 
-## Source Of Truth
+## Current Request Flow
 
-`packages/scene-schema` remains the canonical schema package for:
-- `PromptIntent`
-- `SceneSpecDraft`
-- `CritiqueReport`
-- planning tool calls
-- planning responses
+`POST /plan`
 
-The Python models in this service are a thin mirror so the orchestrator can move independently without inventing a second DSL.
+1. Infer `PromptIntent` from the user prompt.
+2. Ask K2 for an initial scene draft, using the live asset catalog when available.
+3. Let Hermes call bounded tools through the tool bridge until validation/compilation succeeds or the iteration budget is exhausted.
+4. Optionally run `SceneFeedbackClient` against the compiled manifest.
+5. Return:
+   - `director_turn`
+   - `tool_results`
+   - `feedback_critique`
+   - `compiled_manifest`
 
 ## Routes
 
 - `GET /health`
 - `POST /plan`
 
-`POST /plan` currently returns:
-- an inferred `PromptIntent`
-- a seeded draft loaded from `content/scenes/moonlit-forest-v0.json`
-- the bounded tool calls a planner is allowed to make next
+## Tool Surface
+
+The planner exposes OpenAI-compatible tool specs for the deterministic engine:
+
+- `list_modules`
+- `list_props`
+- `get_module_details`
+- `get_prop_details`
+- `auto_layout_scene`
+- `suggest_prop_placements`
+- `inspect_scene`
+- `validate_scene`
+- `compile_scene`
+
+Tool execution is delegated to the web app's `/api/tools/execute` route through `ToolBridgeClient`.
 
 ## Environment
 
-Use `services/orchestrator/.env.example` as the template. Do not commit real secrets.
+Use `services/orchestrator/.env.example` as the template.
 
-Supported K2 env names:
-- `K2_THINK_API_KEY_2`
-- `K2_THINK_API_KEY`
+Important settings:
 
-The service prefers `K2_THINK_API_KEY_2` when present so teammates can keep separate slots.
+- `K2_THINK_API_KEY_2` or `K2_THINK_API_KEY`
+- `K2_THINK_MODEL`
+- `OPENROUTER_API_KEY`
+- `OPENROUTER_DIRECTOR_MODEL`
+- `OPENROUTER_CRITIC_MODEL`
+- `OPENROUTER_HERMES_MODEL`
+- `TOOL_BRIDGE_URL`
+- `SCENE_FEEDBACK_ENABLED`
+- `PLANNER_MAX_ITERATIONS`
+- `PLANNER_TIMEOUT_SECONDS`
 
-## Verification
+The service prefers `K2_THINK_API_KEY_2` when both K2 env names are present.
+
+## Verification Commands
+
+From `services/orchestrator`:
+
+```bash
+PYTHONPATH=. uv run --project . --extra dev pytest
+uv run --project . uvicorn app.main:app --reload
+```
 
 From the repo root:
 
@@ -53,11 +80,4 @@ From the repo root:
 pnpm test
 pnpm typecheck
 pnpm build
-```
-
-Manual service commands:
-
-```bash
-cd services/orchestrator && PYTHONPATH=. uv run --project . --extra dev python -m pytest
-cd services/orchestrator && uv run --project . uvicorn app.main:app --reload
 ```
