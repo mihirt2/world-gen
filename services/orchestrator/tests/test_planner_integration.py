@@ -239,6 +239,12 @@ async def test_hermes_validate_then_compile_happy_path() -> None:
     assert response.tool_results[0].ok is True
     assert response.tool_results[1].tool_name.value == "compile_scene"
     assert response.tool_results[1].ok is True
+    assert [call.tool_name.value for call in response.director_turn.tool_calls] == [
+        "validate_scene",
+        "compile_scene",
+    ]
+    assert response.planner_trace is not None
+    assert response.planner_trace.termination_reason == "compiled"
 
 
 # ---------------------------------------------------------------------------
@@ -279,6 +285,9 @@ async def test_hermes_self_correction_loop() -> None:
         if tool_name == "validate_scene":
             call_count["validate"] += 1
             if call_count["validate"] == 1:
+                # Preflight validate runs before Hermes starts.
+                return {"ok": True, "errors": [], "budget_used": 10}
+            if call_count["validate"] == 2:
                 return {
                     "ok": False,
                     "errors": [{"code": "MISSING_CONNECTOR", "message": "exit_north missing"}],
@@ -312,6 +321,8 @@ async def test_hermes_self_correction_loop() -> None:
     # Compile succeeded
     assert response.tool_results[2].tool_name.value == "compile_scene"
     assert response.tool_results[2].ok is True
+    assert response.planner_trace is not None
+    assert response.planner_trace.termination_reason == "compiled"
 
 
 # ---------------------------------------------------------------------------
@@ -365,6 +376,8 @@ async def test_hermes_loop_stops_at_max_iterations() -> None:
 
     # max_iterations=2, inner loop cap = max_iterations * 3 = 6
     assert len(response.tool_results) <= 6
+    assert response.planner_trace is not None
+    assert response.planner_trace.termination_reason == "max_iterations"
 
 
 # ---------------------------------------------------------------------------
@@ -404,6 +417,8 @@ async def test_tool_bridge_exception_handled_gracefully() -> None:
     assert len(response.tool_results) == 1
     assert response.tool_results[0].ok is False
     assert "Bridge is down" in response.tool_results[0].payload.get("error", "")
+    assert response.planner_trace is not None
+    assert response.planner_trace.termination_reason == "tool_error"
 
 
 # ---------------------------------------------------------------------------
@@ -462,7 +477,10 @@ async def test_full_planner_response_structure() -> None:
     dt = response.director_turn
     assert dt.intent is not None
     assert dt.draft is not None
-    assert isinstance(dt.tool_calls, list)
+    assert [call.tool_name.value for call in dt.tool_calls] == [
+        "validate_scene",
+        "compile_scene",
+    ]
     assert dt.notes is not None
 
     # Model names appear in notes
@@ -474,6 +492,10 @@ async def test_full_planner_response_structure() -> None:
 
     # validation_issues list exists (may be empty)
     assert isinstance(response.validation_issues, list)
+    assert response.planner_trace is not None
+    assert response.planner_trace.director_model == "MBZUAI-IFM/K2-Think-v2"
+    assert response.planner_trace.refiner_model == "nousresearch/hermes-3-llama-3.1-405b"
+    assert response.planner_trace.termination_reason == "compiled"
 
 
 # ---------------------------------------------------------------------------

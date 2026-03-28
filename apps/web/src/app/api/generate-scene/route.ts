@@ -1,7 +1,11 @@
+/**
+ * @deprecated Legacy TypeScript orchestration route.
+ * The production MVP path is /create -> /api/orchestrate -> Python planner.
+ */
 import { NextRequest, NextResponse } from 'next/server';
 import { orchestrateScene, type OrchestratorConfig } from '@/lib/scene/sceneOrchestrator';
 
-// ─── POST /api/generate-scene ─────────────────────────────────────────────────
+// ─── LEGACY: POST /api/generate-scene ────────────────────────────────────────
 // Body: { prompt: string, config?: Partial<OrchestratorConfig> }
 // Returns: { result: OrchestratorResult }
 

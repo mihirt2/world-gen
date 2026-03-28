@@ -1,3 +1,7 @@
+/**
+ * @deprecated Legacy TypeScript refinement loop.
+ * Do not use for the production MVP path; /create routes through the Python planner.
+ */
 import OpenAI from 'openai';
 import { validateDraftSimple } from './sceneValidator';
 import { getCritique } from './criticModel';

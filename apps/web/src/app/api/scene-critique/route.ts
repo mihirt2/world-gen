@@ -1,9 +1,13 @@
+/**
+ * @deprecated Legacy draft-level critique route for TS orchestration debugging.
+ * The production MVP critique path is /api/scene-feedback after compilation.
+ */
 import { NextRequest, NextResponse } from 'next/server';
 import { validateDraftSimple } from '@/lib/scene/sceneValidator';
 import { getCritique } from '@/lib/scene/criticModel';
 import { SceneSpecDraftSchema } from '@world-gen/scene-schema';
 
-// ─── POST /api/scene-critique ─────────────────────────────────────────────────
+// ─── LEGACY: POST /api/scene-critique ────────────────────────────────────────
 // Body: { draft: SceneSpecDraft, prompt: string }
 // Returns: { validation: ValidationResult, critique: CritiqueReport }
 

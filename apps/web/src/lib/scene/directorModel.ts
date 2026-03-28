@@ -1,3 +1,7 @@
+/**
+ * @deprecated Legacy TypeScript Director path.
+ * The supported MVP planner lives in services/orchestrator and is reached via /api/orchestrate.
+ */
 import OpenAI from 'openai';
 import { SceneSpecDraftSchema } from '@world-gen/scene-schema';
 import type { SceneSpecDraft } from '@world-gen/scene-schema';

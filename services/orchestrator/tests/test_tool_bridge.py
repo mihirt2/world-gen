@@ -60,3 +60,41 @@ async def test_execute_raises_on_http_error(settings):
         client = ToolBridgeClient(settings)
         with pytest.raises(httpx.HTTPError):
             await client.execute("list_modules", {})
+
+
+@pytest.mark.asyncio
+async def test_execute_falls_back_from_legacy_local_bridge_port() -> None:
+    settings = Settings(
+        K2_THINK_API_KEY_2="test-key",
+        TOOL_BRIDGE_URL="http://localhost:3001",
+    )
+
+    fallback_response_data = {"tool_name": "list_modules", "ok": True, "modules": []}
+    fallback_response = MagicMock()
+    fallback_response.json.return_value = fallback_response_data
+    fallback_response.raise_for_status = MagicMock()
+
+    first_request = httpx.Request("POST", "http://127.0.0.1:3001/api/tools/execute")
+    first_response = httpx.Response(status_code=404, request=first_request)
+
+    with patch("httpx.AsyncClient") as mock_client_cls:
+        mock_client = AsyncMock()
+        mock_client.__aenter__ = AsyncMock(return_value=mock_client)
+        mock_client.__aexit__ = AsyncMock(return_value=None)
+        mock_client.post = AsyncMock(
+            side_effect=[
+                httpx.HTTPStatusError("Not found", request=first_request, response=first_response),
+                fallback_response,
+            ]
+        )
+        mock_client_cls.return_value = mock_client
+
+        client = ToolBridgeClient(settings)
+        result = await client.execute("list_modules", {"required_tags": []})
+
+    assert result["ok"] is True
+    assert mock_client.post.await_count == 2
+    first_url = mock_client.post.await_args_list[0].args[0]
+    second_url = mock_client.post.await_args_list[1].args[0]
+    assert first_url == "http://127.0.0.1:3001/api/tools/execute"
+    assert second_url == "http://127.0.0.1:3000/api/tools/execute"

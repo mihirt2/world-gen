@@ -1,3 +1,7 @@
+/**
+ * @deprecated Legacy TypeScript critic path.
+ * Keep only for debugging and archived TS orchestration flows; production uses the Python orchestrator.
+ */
 import OpenAI from 'openai';
 import type { SceneSpecDraft } from '@world-gen/scene-schema';
 import type { ValidationResult, CritiqueReport, SceneQualityRubric } from './sceneTypes';

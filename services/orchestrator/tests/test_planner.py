@@ -1,4 +1,5 @@
 import pytest
+from unittest.mock import AsyncMock
 
 from app.clients.base import ModelResponse
 from app.config import Settings
@@ -57,11 +58,9 @@ async def test_planner_returns_seeded_response_for_stub_provider() -> None:
     assert response.provider is PlannerProvider.STUB
     assert response.director_turn.intent.environment_tags == ["forest"]
     assert response.director_turn.draft.scene_id == "moonlit-forest-v0"
-    assert [call.tool_name.value for call in response.director_turn.tool_calls] == [
-        "list_modules",
-        "list_props",
-        "validate_scene",
-    ]
+    assert response.director_turn.tool_calls == []
+    assert response.planner_trace is not None
+    assert response.planner_trace.termination_reason == "model_stopped"
 
 
 @pytest.mark.asyncio
@@ -76,6 +75,9 @@ async def test_planner_uses_configured_provider_slot() -> None:
             ),
         },
     )
+    bridge_mock = AsyncMock()
+    bridge_mock.execute = AsyncMock(return_value={"ok": True, "modules": [], "props": []})
+    planner.bridge = bridge_mock
 
     response = await planner.plan(
         PlannerRequest(

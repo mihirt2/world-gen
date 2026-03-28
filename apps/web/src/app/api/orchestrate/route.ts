@@ -1,5 +1,19 @@
 import { NextRequest, NextResponse } from 'next/server';
 
+function resolveOrchestratorUrl(): string {
+  const raw = process.env.ORCHESTRATOR_URL ?? 'http://127.0.0.1:8000';
+
+  try {
+    const url = new URL(raw);
+    if (url.hostname === 'localhost') {
+      url.hostname = '127.0.0.1';
+    }
+    return url.toString().replace(/\/$/, '');
+  } catch {
+    return raw.replace('localhost', '127.0.0.1').replace(/\/$/, '');
+  }
+}
+
 export async function POST(req: NextRequest): Promise<NextResponse> {
   try {
     const {
@@ -13,7 +27,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       return NextResponse.json({ error: 'prompt is required' }, { status: 400 });
     }
 
-    const orchestratorUrl = process.env.ORCHESTRATOR_URL ?? 'http://localhost:8000';
+    const orchestratorUrl = resolveOrchestratorUrl();
 
     const response = await fetch(`${orchestratorUrl}/plan`, {
       method: 'POST',
@@ -24,6 +38,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
         max_iterations,
         world_family_hint,
       }),
+      signal: AbortSignal.timeout(65_000),
     });
 
     if (!response.ok) {
@@ -47,6 +62,15 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
             'Python orchestrator is not running. Start it with: cd services/orchestrator && uvicorn app.main:app --reload',
         },
         { status: 503 }
+      );
+    }
+    if (message.includes('timed out') || message.includes('aborted')) {
+      return NextResponse.json(
+        {
+          error: 'orchestrator_timeout',
+          detail: 'The Python orchestrator did not respond before the route timeout.',
+        },
+        { status: 504 }
       );
     }
     return NextResponse.json({ error: message }, { status: 500 });

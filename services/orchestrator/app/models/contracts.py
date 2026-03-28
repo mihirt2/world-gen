@@ -148,11 +148,22 @@ class PlannerRequest(BaseModel):
     provider: PlannerProvider = PlannerProvider.STUB
 
 
+class PlannerTrace(BaseModel):
+    request_id: str
+    director_model: str | None = None
+    refiner_model: str | None = None
+    preflight_actions: list[str] = Field(default_factory=list)
+    iteration_count: int = 0
+    termination_reason: str = "model_stopped"
+    stage_latencies_ms: dict[str, float] = Field(default_factory=dict)
+
+
 class PlannerResponse(BaseModel):
     provider: PlannerProvider
     director_turn: DirectorTurn
     tool_results: list[ToolResult] = Field(default_factory=list)
     validation_issues: list[ValidationIssue] = Field(default_factory=list)
+    planner_trace: PlannerTrace | None = None
     critique: CritiqueReport | None = None
     feedback_critique: str | None = None  # K2 visual critique text if second pass ran
     compiled_manifest: dict[str, Any] | None = None  # Final compiled scene manifest

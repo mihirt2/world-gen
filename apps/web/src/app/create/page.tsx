@@ -7,12 +7,11 @@ import { OrbitControls, Environment, Grid } from '@react-three/drei';
 import Link from 'next/link';
 import type { CompiledSceneManifest, SceneSpecDraft } from '@world-gen/scene-schema';
 import { WorldModuleRenderer } from '@/components/scene/WorldModuleRenderer';
-
-// ─── Visual feedback from K2 vision model ─────────────────────────────────────
-interface K2Feedback {
-  text: string;
-  issues: string[];
-}
+import {
+  PlannerDebugDrawer,
+  type PlannerFeedback,
+  type PlannerResponse,
+} from '../../../components/debug-panel';
 
 // ─── Screenshot capture — must live inside <Canvas> to access useThree ────────
 interface ScreenshotCaptureProps {
@@ -43,30 +42,6 @@ function ScreenshotCapture({ onCapture }: ScreenshotCaptureProps) {
   return null;
 }
 
-// ─── API response shape ────────────────────────────────────────────────────────
-interface ToolResult {
-  tool_name: string;
-  ok: boolean;
-  payload: {
-    ok?: boolean;
-    manifest?: CompiledSceneManifest;
-    issues?: unknown[];
-    [key: string]: unknown;
-  };
-}
-
-interface PlannerResponse {
-  director_turn?: {
-    draft?: SceneSpecDraft;
-    notes?: string;
-  };
-  tool_results?: ToolResult[];
-  compiled_manifest?: CompiledSceneManifest;
-  error?: string;
-  detail?: string;
-  feedback_critique?: string | null;
-}
-
 // ─── Fallback canvas when manifest is unavailable ─────────────────────────────
 function PlaceholderScene() {
   return (
@@ -91,13 +66,12 @@ const LOADING_STEPS = [
 export default function CreatePage() {
   const [prompt, setPrompt] = useState('');
   const [pageState, setPageState] = useState<PageState>('idle');
+  const [plannerResponse, setPlannerResponse] = useState<PlannerResponse | null>(null);
   const [manifest, setManifest] = useState<CompiledSceneManifest | null>(null);
   const [draft, setDraft] = useState<SceneSpecDraft | null>(null);
-  const [notes, setNotes] = useState<string>('');
   const [errorMsg, setErrorMsg] = useState<string>('');
   const [loadingStep, setLoadingStep] = useState(0);
-  const [feedback, setFeedback] = useState<K2Feedback | null>(null);
-  const [feedbackOpen, setFeedbackOpen] = useState(true);
+  const [feedback, setFeedback] = useState<PlannerFeedback | null>(null);
   const capturedRef = useRef(false);
 
   const handleCapture = useCallback(async (base64: string) => {
@@ -118,7 +92,6 @@ export default function CreatePage() {
       const data = await res.json() as { ok: boolean; feedback: string; issues: string[] };
       if (data.ok && data.feedback) {
         setFeedback({ text: data.feedback, issues: data.issues ?? [] });
-        setFeedbackOpen(true);
       }
     } catch {
       // Silently swallow — feedback is non-critical
@@ -131,9 +104,9 @@ export default function CreatePage() {
     setPageState('loading');
     setManifest(null);
     setDraft(null);
-    setNotes('');
     setErrorMsg('');
     setFeedback(null);
+    setPlannerResponse(null);
     capturedRef.current = false;
 
     let stepIdx = 0;
@@ -152,6 +125,7 @@ export default function CreatePage() {
 
       clearInterval(stepInterval);
       const data: PlannerResponse = await res.json();
+      setPlannerResponse(data);
 
       if (!res.ok || data.error) {
         const msg = data.detail ?? data.error ?? `HTTP ${res.status}`;
@@ -169,14 +143,12 @@ export default function CreatePage() {
         null;
       setManifest(extractedManifest);
       setDraft(data.director_turn?.draft ?? null);
-      setNotes(data.director_turn?.notes ?? '');
 
       if (data.feedback_critique) {
         setFeedback({
           text: data.feedback_critique,
           issues: [],
         });
-        setFeedbackOpen(true);
       }
       
       setPageState('result');
@@ -256,6 +228,18 @@ export default function CreatePage() {
         </div>
       )}
 
+      {(pageState === 'result' || (pageState === 'error' && (plannerResponse || errorMsg))) && (
+        <PlannerDebugDrawer
+          response={plannerResponse}
+          manifest={manifest}
+          draft={draft}
+          prompt={prompt}
+          feedback={feedback}
+          errorMessage={errorMsg}
+          onReset={() => setPageState('idle')}
+        />
+      )}
+
       {/* ── RESULT: 3D canvas + metadata ── */}
       {pageState === 'result' && (
         <>
@@ -275,50 +259,6 @@ export default function CreatePage() {
             {manifest && <ScreenshotCapture onCapture={handleCapture} />}
           </Canvas>
 
-          {/* Metadata overlay */}
-          <div
-            className="absolute top-14 left-4 z-10 bg-black/60 backdrop-blur-sm
-                        border border-white/10 rounded-xl p-4 max-w-xs text-xs space-y-1.5"
-          >
-            <p className="text-white/60 font-semibold uppercase tracking-wider text-[10px]">
-              Generated Scene
-            </p>
-            {draft?.world_family && (
-              <p className="text-white/80">
-                <span className="text-white/40">World:</span> {draft.world_family}
-              </p>
-            )}
-            {manifest && (
-              <>
-                <p className="text-white/80">
-                  <span className="text-white/40">Modules:</span> {manifest.modules.length}
-                </p>
-                <p className="text-white/80">
-                  <span className="text-white/40">Props:</span> {manifest.props.length}
-                </p>
-                <p className="text-white/80">
-                  <span className="text-white/40">Budget:</span>{' '}
-                  {manifest.budget.total_points}/{manifest.budget.max_budget_points} pts
-                </p>
-              </>
-            )}
-            {draft?.atmosphere?.skybox && (
-              <p className="text-white/80">
-                <span className="text-white/40">Sky:</span> {draft.atmosphere.skybox}
-              </p>
-            )}
-            {!manifest && (
-              <p className="text-yellow-400/70 text-[10px]">
-                Scene compiled — start orchestrator to render live
-              </p>
-            )}
-            {notes && (
-              <p className="text-white/30 text-[10px] mt-2 border-t border-white/10 pt-2 leading-relaxed">
-                {notes}
-              </p>
-            )}
-          </div>
-
           {/* Controls hint */}
           <div
             className="absolute bottom-4 left-1/2 -translate-x-1/2 z-10
@@ -326,51 +266,6 @@ export default function CreatePage() {
           >
             <p>Orbit: drag · Zoom: scroll</p>
           </div>
-
-          {/* K2 Vision Feedback panel */}
-          {feedback && (
-            <div
-              className="absolute bottom-16 right-6 z-10 w-80 bg-black/70 backdrop-blur-sm
-                          border border-white/10 rounded-xl overflow-hidden"
-            >
-              <button
-                onClick={() => setFeedbackOpen((o) => !o)}
-                className="w-full flex items-center justify-between px-4 py-2.5
-                           text-white/70 hover:text-white/90 transition-colors"
-              >
-                <span className="text-xs font-semibold uppercase tracking-wider">
-                  K2 analyzed your world
-                </span>
-                <span className="text-white/40 text-[10px]">{feedbackOpen ? '▲' : '▼'}</span>
-              </button>
-
-              {feedbackOpen && (
-                <div className="px-4 pb-4 space-y-2.5">
-                  <p className="text-white/70 text-xs leading-relaxed">{feedback.text}</p>
-                  {feedback.issues.length > 0 && (
-                    <ul className="space-y-1">
-                      {feedback.issues.map((issue, i) => (
-                        <li key={i} className="flex gap-2 text-xs text-amber-400/80 leading-snug">
-                          <span className="shrink-0 mt-0.5">•</span>
-                          <span>{issue}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* Build another */}
-          <button
-            onClick={() => setPageState('idle')}
-            className="absolute bottom-6 right-6 z-10 px-4 py-2 rounded-lg text-xs
-                       bg-white/5 hover:bg-white/10 text-white/50 hover:text-white/80
-                       border border-white/10 transition-colors"
-          >
-            Build Another
-          </button>
         </>
       )}
     </main>

@@ -1,5 +1,20 @@
 # Todo
 
+## Active Slice: Reliable Single-Pipeline MVP
+
+- [x] Write the approved plan to `tasks/mvp-agent-loop-plan.md` and keep this slice grounded in the current live planner behavior.
+- [x] Freeze the legacy TypeScript orchestration path in place so `/create` and product docs point only at `/api/orchestrate`.
+- [x] Harden the Python planner around an explicit `working_draft`, truthful executed-tool trace data, and the correct refiner model slot.
+- [x] Upgrade `/create` with a real planner/debug drawer that shows actual tool history, termination reason, and actionable failures.
+- [x] Run a real prompt matrix through `/plan` and `/api/orchestrate`, record results in markdown, and verify the slice before the next checkpoint commit.
+
+## Active Slice: Codebase Re-ground + Markdown Reconciliation
+
+- [x] Inspect the latest repo structure, docs, and dirty working tree without building so this pass reflects the current `HEAD` and local edits.
+- [x] Re-read the key packages, web app, and orchestrator files to refresh the high-level architecture and recent contract changes.
+- [x] Update outdated markdown so the project notes describe the current code paths, package responsibilities, and verification constraints.
+- [x] Verify the markdown updates against the codebase, add a short review note, and summarize the current architecture without running build steps.
+
 ## Active Slice: Non-Static Prompt-to-Scene MVP
 
 - [ ] Re-ground the repo on the latest `HEAD` before each chunk so implementation reflects the current orchestrator, schema, renderer, and runtime seams.
@@ -140,6 +155,12 @@
 
 ## Review
 
+- Codebase re-ground + markdown reconciliation review:
+  - `README.md`, `services/orchestrator/README.md`, `convex/README.md`, and `docs/architecture/*.md` now describe the current prompt-to-scene path, shared package ownership, render/runtime contracts, and the split between `/create` and `/`.
+  - `apps/GUIDE.md`, `apps/PROGRESS.md`, `apps/REVIEW.md`, and `apps/CRITIQUE.md` were rewritten from stale historical notes into shorter current-state summaries so they no longer describe the pre-orchestrator or pre-render-plan app shape.
+  - `claude.md` now explicitly states that it is an aspirational design brief and points readers to the current implementation docs for the live repo state.
+  - Verification for this slice was intentionally limited to code inspection and markdown-to-code reconciliation; no `pnpm` or build commands were run because this pass was explicitly non-build.
+
 - Contract-first render/runtime plan review:
   - `packages/asset-registry` now carries explicit `render_recipe` and `runtime_profile` metadata for every supported module and prop instead of leaving render/runtime expansion implicit in the frontend.
   - `packages/scene-schema` now extends `CompiledSceneManifest` with `render_plan`, `runtime_surfaces`, and `trace`, while keeping the existing semantic manifest layer intact for validation, debugging, and future systems.
@@ -187,3 +208,19 @@
   - `pnpm build`
 - Residual cleanup:
   - `turbo` warns that package `build` tasks do not emit cached artifacts because the package builds currently act as typecheck-style validations instead of producing `dist/` outputs.
+- Reliable single-pipeline MVP review:
+  - The legacy TypeScript orchestration path is now explicitly marked legacy in the codebase, while `/create` stays pointed at `/api/orchestrate`.
+  - The Python planner now owns explicit preflight repair, canonical `working_draft` state, truthful executed-tool traces, and the correct Hermes/refiner model slot in `planner_trace`.
+  - The local web bridge clients now normalize `localhost` and fall back from the stale legacy local `:3001` bridge target to the main web app on `:3000`.
+  - `/create` now renders a planner debug drawer sourced from real planner output, including termination reason, tool history, trace timings, preflight actions, and actionable failures.
+  - Verification passed with `python3 -m py_compile` on the modified orchestrator clients, `uv run --project services/orchestrator --extra dev pytest -vv services/orchestrator/tests/test_tool_bridge.py services/orchestrator/tests/test_planner.py services/orchestrator/tests/test_planner_integration.py services/orchestrator/tests/test_routes.py`, and real prompt evaluations logged in `tasks/agent-loop-eval-2026-03-28.md`.
+  - Real prompt outcome summary:
+    - direct `/plan`: `4/4` prompts compiled
+    - proxied `/api/orchestrate`: the initial failures were traced to the stale `3001` bridge plus corrupted Turbopack cache; after the bridge fallback fix and service restart, the proxied prompts compiled successfully again
+- Reliable single-pipeline MVP review:
+  - `tasks/mvp-agent-loop-plan.md` now captures the approved single-pipeline implementation plan so the next slice can start from a stable spec instead of conversational context.
+  - The legacy TypeScript orchestrator files were frozen in place with explicit legacy/deprecation markers so `/create -> /api/orchestrate -> services/orchestrator` is the only live builder path.
+  - The Python planner now returns truthful executed tool history plus `planner_trace`, uses the Hermes model slot correctly, performs deterministic preflight repairs against a canonical `working_draft`, and exposes those traces in the `/create` debug drawer.
+  - Targeted Python verification passed with `uv run --project services/orchestrator --extra dev pytest services/orchestrator/tests/test_planner.py services/orchestrator/tests/test_planner_integration.py services/orchestrator/tests/test_routes.py services/orchestrator/tests/test_tool_bridge.py` (`22 passed`).
+  - Frontend typecheck still has unrelated pre-existing failures in `apps/web/src/app/page.tsx` and `packages/world-engine/src/validator.ts`; the new `/create` debug work no longer adds extra type errors.
+  - Live prompt results are recorded in `tasks/agent-loop-evals.md`. Under a healthy tool bridge target, 6 of 7 direct `/plan` prompts compiled, both checked `/api/orchestrate` prompts compiled, and the remaining planner gap is a concrete three-space forest layout case that still hits connector-side mismatch and overlap churn.

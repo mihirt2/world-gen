@@ -1,3 +1,7 @@
+/**
+ * @deprecated Legacy TypeScript orchestration wrapper.
+ * The production MVP path is /create -> /api/orchestrate -> services/orchestrator.
+ */
 import { compileScene } from '@world-gen/world-engine';
 import { defaultSceneRegistry } from '@world-gen/asset-registry';
 import type { SceneSpecDraft, CompiledSceneManifest } from '@world-gen/scene-schema';
@@ -72,10 +76,11 @@ function buildDirectorContext(userPrompt: string, worldFamily?: string): Directo
 // ─── Main orchestrator ────────────────────────────────────────────────────────
 
 /**
- * Runs the full pipeline:
- *   Director → Validator → (Critic → Refiner)* → Compiler
+ * LEGACY ONLY.
+ * Runs the older TS-only pipeline:
+ *   Director -> Validator -> (Critic -> Refiner)* -> Compiler
  *
- * Implements the loop described in spec section 18.
+ * Production routing now lives in the Python orchestrator.
  */
 export async function orchestrateScene(
   userPrompt: string,
