@@ -1,0 +1,179 @@
+import * as THREE from 'three';
+import type { ActionTag } from '@/lib/character/types';
+
+// ─── Movement Target ──────────────────────────────────────────────────────────
+
+export interface MovementTarget {
+  /** 'anchor'  — walk to a fixed world position  */
+  type: 'anchor' | 'follow' | 'hold';
+  /** World-space destination for 'anchor' and 'follow' targets. */
+  position?: [number, number, number];
+  /** Instance-id of the entity to follow (resolved externally to a position). */
+  targetId?: string;
+}
+
+// ─── Step result ──────────────────────────────────────────────────────────────
+
+export interface MovementStepResult {
+  /** Desired NPC position after this frame's movement. */
+  position: THREE.Vector3;
+  /**
+   * Y-axis rotation the NPC should face, in radians.
+   * null means "no change" — leave facing angle as-is.
+   */
+  facingAngle: number | null;
+}
+
+// ─── Action classification helpers ───────────────────────────────────────────
+
+/** Actions that leave the NPC rooted on the spot. */
+const HOLD_ACTIONS = new Set<ActionTag>([
+  'idle',
+  'hold_position',
+  'listen_neutral',
+  'look_around',
+  'talk_calm',
+  'talk_excited',
+  'gesture_reassure',
+  'gesture_point',
+  'gesture_shrug',
+  'look_at_object',
+]);
+
+/** Actions that rotate toward the target but don't translate. */
+const FACE_ONLY_ACTIONS = new Set<ActionTag>([
+  'face_player',
+  'turn_to_target',
+]);
+
+/** Actions that move the NPC toward the target. */
+const APPROACH_ACTIONS = new Set<ActionTag>([
+  'walk_to_anchor',
+  'take_small_step_closer',
+]);
+
+// ─── Reusable vectors ─────────────────────────────────────────────────────────
+const _targetVec  = new THREE.Vector3();
+const _dirVec     = new THREE.Vector3();
+
+// ─── NPCMovementController ────────────────────────────────────────────────────
+/**
+ * Pure, framework-agnostic movement logic for a single NPC.
+ *
+ * NPCs use direct kinematic position updates (no Rapier rigid body).
+ * The caller is responsible for:
+ *   1. Resolving `MovementTarget.position` from the current world state.
+ *   2. Applying the returned `position` to the NPC's scene object.
+ *   3. Applying the returned `facingAngle` (if non-null) as a Y rotation.
+ *
+ * The controller is stateless between calls — all context is passed in.
+ */
+export class NPCMovementController {
+  constructor(
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    private readonly instanceId: string,
+    private readonly speed: number = 1.8
+  ) {}
+
+  /**
+   * Compute one simulation step for this NPC.
+   *
+   * @param currentPosition  Current world-space position of the NPC.
+   * @param intent           Action tag emitted by the Actor LLM.
+   * @param target           Optional destination / entity to orient toward.
+   * @param deltaTime        Frame delta in seconds.
+   * @returns                Desired position and facing angle for this frame.
+   */
+  step(
+    currentPosition: THREE.Vector3,
+    intent: ActionTag,
+    target: MovementTarget | null,
+    deltaTime: number
+  ): MovementStepResult {
+    // ── Stationary actions ───────────────────────────────────────────────────
+    if (HOLD_ACTIONS.has(intent)) {
+      return {
+        position: currentPosition.clone(),
+        facingAngle: null,
+      };
+    }
+
+    // ── Face-only actions (rotate, no translation) ───────────────────────────
+    if (FACE_ONLY_ACTIONS.has(intent)) {
+      const facing = this._facingToward(currentPosition, target);
+      return {
+        position: currentPosition.clone(),
+        facingAngle: facing,
+      };
+    }
+
+    // ── Move away from target ────────────────────────────────────────────────
+    if (intent === 'small_step_back') {
+      if (!target?.position) {
+        return { position: currentPosition.clone(), facingAngle: null };
+      }
+
+      _targetVec.set(...target.position);
+      _dirVec.subVectors(currentPosition, _targetVec); // away from target
+      if (_dirVec.lengthSq() < 0.0001) {
+        // Degenerate: NPC is exactly at target — step back along -Z
+        _dirVec.set(0, 0, -1);
+      }
+      _dirVec.y = 0;
+      _dirVec.normalize();
+
+      const stepDist = this.speed * deltaTime * 0.5;
+      const newPos = currentPosition.clone().addScaledVector(_dirVec, stepDist);
+
+      // Keep facing toward the target even while backing away
+      const facing = this._facingToward(currentPosition, target);
+      return { position: newPos, facingAngle: facing };
+    }
+
+    // ── Approach actions (walk_to_anchor, take_small_step_closer) ─────────────
+    if (APPROACH_ACTIONS.has(intent)) {
+      if (!target?.position) {
+        return { position: currentPosition.clone(), facingAngle: null };
+      }
+
+      _targetVec.set(...target.position);
+      _dirVec.subVectors(_targetVec, currentPosition);
+      _dirVec.y = 0; // project onto XZ plane
+
+      const dist = _dirVec.length();
+
+      // Arrival threshold — stop when close enough
+      const arrivalThreshold = intent === 'take_small_step_closer' ? 0.6 : 0.15;
+      if (dist <= arrivalThreshold) {
+        const facing = this._facingToward(currentPosition, target);
+        return { position: currentPosition.clone(), facingAngle: facing };
+      }
+
+      _dirVec.normalize();
+      const stepDist = Math.min(this.speed * deltaTime, dist - arrivalThreshold);
+      const newPos = currentPosition.clone().addScaledVector(_dirVec, stepDist);
+
+      const facing = Math.atan2(_dirVec.x, _dirVec.z);
+      return { position: newPos, facingAngle: facing };
+    }
+
+    // ── Fallback: unknown / future action tags — hold in place ────────────────
+    return { position: currentPosition.clone(), facingAngle: null };
+  }
+
+  // ── Private helpers ─────────────────────────────────────────────────────────
+
+  private _facingToward(
+    from: THREE.Vector3,
+    target: MovementTarget | null
+  ): number | null {
+    if (!target?.position) return null;
+
+    _targetVec.set(...target.position);
+    _dirVec.subVectors(_targetVec, from);
+    _dirVec.y = 0;
+
+    if (_dirVec.lengthSq() < 0.0001) return null;
+    return Math.atan2(_dirVec.x, _dirVec.z);
+  }
+}
