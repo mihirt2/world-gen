@@ -25,6 +25,7 @@ interface CharacterAvatarProps {
   blendshapeWeights: Record<string, number>;
   currentAction: ActionTag;
   isSpeaking: boolean;
+  accentColor?: string;
 }
 
 // ─── Recursive bone finder ────────────────────────────────────────────────────
@@ -44,14 +45,16 @@ function findBone(root: THREE.Object3D, name: string): THREE.Bone | null {
 function PlaceholderAvatar({ accentColor }: { accentColor: string }) {
   return (
     <>
+      {/* Inner glow light — makes the character visibly pop in the scene */}
+      <pointLight position={[0, 1, 0]} intensity={2} distance={3} color={accentColor} />
       {/* Body */}
       <mesh position={[0, 0.8, 0]}>
-        <capsuleGeometry args={[0.3, 1.0, 4, 8]} />
+        <capsuleGeometry args={[0.35, 1.1, 4, 8]} />
         <meshStandardMaterial color={accentColor} roughness={0.6} metalness={0.1} />
       </mesh>
       {/* Head */}
       <mesh position={[0, 1.6, 0]}>
-        <sphereGeometry args={[0.22, 16, 16]} />
+        <sphereGeometry args={[0.26, 16, 16]} />
         <meshStandardMaterial color="#f0d090" roughness={0.8} />
       </mesh>
     </>
@@ -82,7 +85,6 @@ function GLTFAvatar({
 
   // Capture scene/animations/skinnedMesh/morphTargetDictionary into refs so
   // the hooks below can read them without violating Rules of Hooks ordering.
-  // (Hooks must always be called, not conditionally after an early return.)
   const sceneRef = useRef<THREE.Group | null>(null);
   const animationsRef = useRef<THREE.AnimationClip[]>([]);
   const skinnedMeshRef = useRef<THREE.SkinnedMesh | null>(null);
@@ -145,7 +147,6 @@ function GLTFAvatar({
     // Speaking head bob: small sine offset applied to the Head bone's Y.
     if (isSpeaking && headBoneRef.current) {
       bobPhase.current += delta * 6;
-      // delta-normalised nudge so the magnitude is frame-rate independent.
       headBoneRef.current.position.y +=
         Math.sin(bobPhase.current) * 0.03 * delta * 60;
     } else if (!isSpeaking) {
@@ -173,15 +174,16 @@ export function CharacterAvatar({
   blendshapeWeights,
   currentAction,
   isSpeaking,
+  accentColor,
 }: CharacterAvatarProps) {
   const archetype = getArchetype(archetypeId);
   const { avatarAssetId } = archetype;
 
   // Determine whether there is a registered URL for this asset.
-  // If there isn't, skip Suspense entirely and just show the placeholder.
   const hasRegisteredUrl = avatarAssetId in AVATAR_ASSET_REGISTRY;
 
-  // Derive an accent colour from the action for the placeholder body.
+  // Derive an accent colour from the action for the placeholder body when no
+  // explicit accentColor is passed in.
   const ACTION_COLORS: Record<string, string> = {
     idle: '#4a90d9',
     face_player: '#7bc67e',
@@ -197,14 +199,14 @@ export function CharacterAvatar({
     look_around: '#3498db',
     small_step_back: '#e74c3c',
   };
-  const accentColor = ACTION_COLORS[currentAction] ?? '#4a90d9';
+  const resolvedAccentColor = accentColor ?? ACTION_COLORS[currentAction] ?? '#4a90d9';
 
   if (!hasRegisteredUrl) {
-    return <PlaceholderAvatar accentColor={accentColor} />;
+    return <PlaceholderAvatar accentColor={resolvedAccentColor} />;
   }
 
   return (
-    <Suspense fallback={<PlaceholderAvatar accentColor={accentColor} />}>
+    <Suspense fallback={<PlaceholderAvatar accentColor={resolvedAccentColor} />}>
       <GLTFAvatar
         instanceId={instanceId}
         archetypeId={archetypeId}
@@ -212,6 +214,7 @@ export function CharacterAvatar({
         blendshapeWeights={blendshapeWeights}
         currentAction={currentAction}
         isSpeaking={isSpeaking}
+        accentColor={resolvedAccentColor}
       />
     </Suspense>
   );

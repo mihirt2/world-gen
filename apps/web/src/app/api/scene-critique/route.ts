@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { SceneValidator, MockAssetRegistry } from '@/lib/scene/sceneValidator';
+import { validateDraftSimple } from '@/lib/scene/sceneValidator';
 import { getCritique } from '@/lib/scene/criticModel';
-import type { SceneSpecDraft } from '@/lib/scene/sceneTypes';
+import { SceneSpecDraftSchema } from '@world-gen/scene-schema';
 
 // ─── POST /api/scene-critique ─────────────────────────────────────────────────
 // Body: { draft: SceneSpecDraft, prompt: string }
@@ -41,14 +41,19 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     );
   }
 
-  const sceneDraft = draft as SceneSpecDraft;
+  const parseResult = SceneSpecDraftSchema.safeParse(draft);
+  if (!parseResult.success) {
+    return NextResponse.json(
+      { error: 'Invalid SceneSpecDraft', details: parseResult.error.flatten() },
+      { status: 400 },
+    );
+  }
+  const sceneDraft = parseResult.data;
 
-  // ── Deterministic validation ───────────────────────────────────────────
-  const registry = new MockAssetRegistry();
-  const validator = new SceneValidator(registry);
-  const validation = validator.validate(sceneDraft);
+  // ── Deterministic validation via the real world-engine + asset-registry ────
+  const validation = validateDraftSimple(sceneDraft);
 
-  // ── LLM critic ────────────────────────────────────────────────────────
+  // ── LLM critic ────────────────────────────────────────────────────────────
   let critique;
   try {
     critique = await getCritique(sceneDraft, validation, prompt.trim());

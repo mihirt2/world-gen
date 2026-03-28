@@ -1,26 +1,36 @@
-// ─── Scene DSL Types (spec section 6) ────────────────────────────────────────
+// ─── Re-exports from canonical packages ───────────────────────────────────────
+// These types come from @world-gen/scene-schema and are the authoritative
+// definitions shared across the monorepo.
 
-export interface SceneModuleInstance {
-  module_id: string;
-  instance_id: string;
-  transform: {
-    position: [number, number, number];
-    rotation: [number, number, number];
-    scale: [number, number, number];
-  };
-}
+export type {
+  SceneSpecDraft,
+  ValidationIssue,
+  CompiledSceneManifest,
+  SceneUI,
+  SceneConstraints,
+  Atmosphere,
+  LayoutModule,
+  LayoutConnection,
+  PropRequest,
+  Vector3,
+  Transform,
+  ResolvedModule,
+  ResolvedAnchor,
+  BudgetReport,
+} from '@world-gen/scene-schema';
 
-// "m1.exit_north" → "m2.entry_south"
-export interface SceneConnection {
-  from: string;
-  to: string;
-}
+export {
+  SceneSpecDraftSchema,
+  CompiledSceneManifestSchema,
+} from '@world-gen/scene-schema';
 
-export interface SceneProp {
-  prop_id: string;
-  anchor_ref: string;
-}
+// ─── Web-layer extensions (not in @world-gen/scene-schema) ───────────────────
 
+/**
+ * A character spawn request — web-layer concept layered on top of SceneSpecDraft.
+ * The canonical schema does not include characters since the character service
+ * is a separate subsystem (spec section 12).
+ */
 export interface SceneCharacter {
   character_archetype: string;
   spawn_anchor: string;
@@ -28,42 +38,10 @@ export interface SceneCharacter {
   conversation_profile: string;
 }
 
-export interface SceneAtmosphere {
-  skybox: string;
-  lighting: string;
-  fog_density: number;
-  ambient_audio: string;
-}
-
-export interface SceneUI {
-  subtitle_mode: string;
-  talk_prompt: boolean;
-  world_journal: boolean;
-}
-
-export interface SceneConstraints {
-  max_active_npcs: number;
-  interaction_radius: number;
-}
-
-export interface SceneSpecDraft {
-  scene_id: string;
-  world_family: string;
-  layout: {
-    modules: SceneModuleInstance[];
-    connections: SceneConnection[];
-  };
-  atmosphere: SceneAtmosphere;
-  props: SceneProp[];
-  characters: SceneCharacter[];
-  ui: SceneUI;
-  constraints: SceneConstraints;
-  /** The original user prompt that generated this draft. */
-  prompt_intent?: string;
-}
-
-// ─── Scene Quality Rubric (spec section 9) ───────────────────────────────────
-
+/**
+ * Quality evaluation rubric (spec section 9).
+ * Used by the Critic model; not part of the core scene DSL schema.
+ */
 export interface SceneQualityRubric {
   /** How well does the scene match the user's stated intent? 0–1 */
   prompt_alignment: number;
@@ -83,28 +61,20 @@ export interface SceneQualityRubric {
   overall_score: number;
 }
 
-// ─── Validation Result (deterministic validator, spec section 8.4) ───────────
-
-export type ValidationSeverity = 'error' | 'warning';
-
-export interface ValidationIssue {
-  severity: ValidationSeverity;
-  /** Machine-readable error code. */
-  code: string;
-  /** Human-readable explanation. */
-  message: string;
-  /** Optional dot-path to the offending field in the SceneSpecDraft. */
-  field?: string;
-}
-
+/**
+ * Thin wrapper around the world-engine's SceneValidationResult used in the
+ * web layer. Mirrors the shape of ValidationResult from the old local validator
+ * so that criticModel.ts and the API route don't need to change their call sites.
+ */
 export interface ValidationResult {
   /** False if any issue has severity === 'error'. */
   valid: boolean;
-  issues: ValidationIssue[];
+  issues: import('@world-gen/scene-schema').ValidationIssue[];
 }
 
-// ─── Critique Report (Critic LLM, spec section 8.3) ─────────────────────────
-
+/**
+ * Critique report produced by the Critic LLM (spec section 8.3).
+ */
 export interface CritiqueReport {
   scene_id: string;
   rubric: SceneQualityRubric;

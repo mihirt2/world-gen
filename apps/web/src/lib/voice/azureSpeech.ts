@@ -1,5 +1,3 @@
-'use client';
-
 import type { VisemeEvent } from '@/lib/character/types';
 
 // ─── Lazy-load the Azure SDK (browser-only, large bundle) ────────────────────
@@ -36,11 +34,15 @@ export async function speakText(text: string, options: TTSOptions): Promise<void
   const speechConfig = getSpeechConfig(sdk);
   speechConfig.speechSynthesisVoiceName = options.voiceName;
 
-  // Request 3D blend-shape viseme output
+  // Word boundaries for subtitle word-highlight timing
   speechConfig.setProperty(
-    sdk.PropertyId.SpeechServiceResponse_RequestSentenceBoundary,
-    'true'
+    sdk.PropertyId.SpeechServiceResponse_RequestWordBoundary,
+    'true',
   );
+  // 3D blend-shape weights come automatically via the visemeReceived event
+  // when using a Neural voice that supports blend shapes (e.g. en-US-JennyNeural).
+  // No additional property is required — the SDK populates e.animation with the
+  // JSON blob of per-frame weights when the voice supports it.
 
   const synthesizer = new sdk.SpeechSynthesizer(speechConfig);
 

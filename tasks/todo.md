@@ -1,5 +1,14 @@
 # Todo
 
+## Active Slice: Merge `origin/integration` Into `vrathi101`
+
+- [x] Fetch the latest remote refs and inspect the exact divergence between `vrathi101` and `origin/integration`.
+- [x] Preserve the current local `tasks/todo.md` edits while preparing the branch for merge.
+- [x] Merge `origin/integration` into `vrathi101` and resolve conflicts in favor of a single coherent workspace.
+- [x] Remove the obsolete `characters` branch from `origin`.
+- [x] Verify the merged branch with targeted workspace checks.
+- [x] Add a review note summarizing conflict resolutions, verification, and remaining push steps.
+
 ## Active Slice: Orchestrator Contracts And Model Tooling
 
 - [x] Review the current engine/docs boundary and keep this slice outside `apps/web`.
@@ -35,8 +44,41 @@
 - [ ] Replace the preview's axis-aligned connection slab with an oriented segment so the debug view does not imply nonexistent geometry.
 - [ ] Define the next typed boundary for prompt intent and orchestrator tool calls.
 
+## Active Slice: K2 Agentic Loop + World Builder UI ✅
+
+- [x] Create `.env` files for orchestrator and web (K2 key, OpenRouter key, tool bridge URL)
+- [x] Add `POST /api/tools/execute` Next.js route — bridges Python orchestrator to TS tool executor
+- [x] Add `ToolBridgeClient` in Python (`services/orchestrator/app/clients/tool_bridge.py`)
+- [x] Add `tool_bridge_url` to `Settings` in `config.py`
+- [x] Extend `contracts.py` with OpenAI-compatible tool calling types (`ToolCallItem`, `AssistantMessage`, etc.)
+- [x] Update K2 and OpenRouter clients to accept raw dict messages and extract `tool_calls`
+- [x] Add `openai_tool_specs()` to `services/tools.py` — 4 tools in OpenAI function-calling format
+- [x] Rewrite `PlannerService.plan()` as async two-phase loop: K2 reasoning → Hermes tool-calling
+- [x] Make `plan_scene` route async
+- [x] Create `POST /api/orchestrate` Next.js proxy route to Python planner
+- [x] Build `/create` world builder page: prompt input → K2 loading → 3D scene render
+- [x] Expand asset registry to 3 world families: `magical_forest`, `enchanted_castle`, `neon_city`
+- [x] Add 2 new fixture scenes for new world families
+- [x] All 9 Python tests pass, 5/5 TS typecheck tasks pass
+- [x] Commit as clean checkpoint (d86a5cb)
+
+## Next Up: Live smoke test + K2 visual feedback (Slice 5)
+
+- [ ] Start Python orchestrator (`cd services/orchestrator && uvicorn app.main:app --reload`) and Next.js (`pnpm dev`)
+- [ ] Navigate to `/create`, enter a prompt, verify K2 generates a real scene end-to-end
+- [ ] Check Python logs for tool call sequence (list_modules → validate_scene → compile_scene)
+- [ ] Add K2 visual feedback: capture canvas screenshot, POST to `/api/scene-feedback`, show K2 reasoning panel
+- [ ] Wire `infer_prompt_intent()` keyword list for castle/city/scifi terms
+- [ ] Add more world families or deepen existing ones (5+ modules per family)
+
 ## Review
 
+- Integration merge review:
+  - `origin/integration` merged cleanly into `vrathi101`; Git auto-merged the only overlapping committed files, `apps/web/src/app/page.tsx` and `pnpm-lock.yaml`, without manual conflict markers.
+  - The merged home page now keeps both slices: the integration branch's navmesh/HUD/scene-title work and the existing `vrathi101` link into `/create`.
+  - The merged dependency manifests were not internally consistent at first: `apps/web/package.json` referenced `@world-gen/asset-registry`, but the merged lockfile still failed `pnpm install --frozen-lockfile`, so the lockfile was regenerated with `pnpm install --no-frozen-lockfile`.
+  - Verification passed with `pnpm test`, `pnpm typecheck`, and `pnpm build` on the merged branch after the lockfile refresh.
+  - `origin/characters` has been deleted. Remaining push flow: commit this merge on `vrathi101`, `git push origin vrathi101`, then open/merge that branch into `main`.
 - Merge review:
   - `origin/characters` brought in the character, dialogue, physics, API-route, and voice work mostly under `apps/web/src`.
   - The actual overlap was limited to root ignore rules and the web app config surface, so the merge resolution kept the existing Next 16 / React 19 workspace shape while adding the new dependencies and source tree.
