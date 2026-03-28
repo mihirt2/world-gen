@@ -19,6 +19,11 @@ class PlannerProvider(str, Enum):
 class ToolName(str, Enum):
     LIST_MODULES = "list_modules"
     LIST_PROPS = "list_props"
+    GET_MODULE_DETAILS = "get_module_details"
+    GET_PROP_DETAILS = "get_prop_details"
+    AUTO_LAYOUT_SCENE = "auto_layout_scene"
+    SUGGEST_PROP_PLACEMENTS = "suggest_prop_placements"
+    INSPECT_SCENE = "inspect_scene"
     VALIDATE_SCENE = "validate_scene"
     COMPILE_SCENE = "compile_scene"
 

@@ -23,6 +23,33 @@ export interface SceneValidationResult {
   budget?: BudgetReport;
 }
 
+function connectorDirection(id: string): "entry" | "exit" | null {
+  if (id.startsWith("entry_")) return "entry";
+  if (id.startsWith("exit_")) return "exit";
+  return null;
+}
+
+function connectorSide(id: string): "north" | "south" | "east" | "west" | null {
+  if (id.endsWith("_north")) return "north";
+  if (id.endsWith("_south")) return "south";
+  if (id.endsWith("_east")) return "east";
+  if (id.endsWith("_west")) return "west";
+  return null;
+}
+
+function oppositeConnectorSide(side: "north" | "south" | "east" | "west") {
+  switch (side) {
+    case "north":
+      return "south";
+    case "south":
+      return "north";
+    case "east":
+      return "west";
+    case "west":
+      return "east";
+  }
+}
+
 function issue(
   code: string,
   message: string,
@@ -50,6 +77,66 @@ function getAnchor(
   anchorId: string,
 ): ModuleAnchorDefinition | undefined {
   return module.anchors.find((anchor) => anchor.id === anchorId);
+}
+
+function rotatePointY(
+  point: [number, number, number],
+  rotationY: number,
+): [number, number, number] {
+  const cos = Math.cos(rotationY);
+  const sin = Math.sin(rotationY);
+  const [x, y, z] = point;
+
+  return [
+    x * cos + z * sin,
+    y,
+    -x * sin + z * cos,
+  ];
+}
+
+function transformPoint(
+  localPoint: [number, number, number],
+  transform: {
+    position: [number, number, number];
+    rotation: [number, number, number];
+    scale: [number, number, number];
+  },
+): [number, number, number] {
+  const scaled: [number, number, number] = [
+    localPoint[0] * transform.scale[0],
+    localPoint[1] * transform.scale[1],
+    localPoint[2] * transform.scale[2],
+  ];
+
+  const rotated = rotatePointY(scaled, transform.rotation[1]);
+
+  return [
+    rotated[0] + transform.position[0],
+    rotated[1] + transform.position[1],
+    rotated[2] + transform.position[2],
+  ];
+}
+
+function footprintBounds(
+  moduleRef: SceneSpecDraft["layout"]["modules"][number],
+  module: ModuleCatalogEntry,
+) {
+  const halfX = (module.size[0] * moduleRef.transform.scale[0]) / 2;
+  const halfZ = (module.size[2] * moduleRef.transform.scale[2]) / 2;
+
+  const corners: Array<[number, number, number]> = [
+    [-halfX, 0, -halfZ],
+    [halfX, 0, -halfZ],
+    [-halfX, 0, halfZ],
+    [halfX, 0, halfZ],
+  ].map((corner) => transformPoint(corner, moduleRef.transform));
+
+  return {
+    minX: Math.min(...corners.map((c) => c[0])),
+    maxX: Math.max(...corners.map((c) => c[0])),
+    minZ: Math.min(...corners.map((c) => c[2])),
+    maxZ: Math.max(...corners.map((c) => c[2])),
+  };
 }
 
 function estimateBudget(draft: SceneSpecDraft, registry: SceneRegistry): BudgetReport {
@@ -115,9 +202,11 @@ export function validateSceneSpec(
       const familyModules = registry.modules
         .filter((m) => m.world_family === draft.world_family)
         .map((m) => m.module_id);
-      const suggestionList = familyModules.length > 0
-        ? familyModules
-        : registry.modules.map((m) => m.module_id);
+      const suggestionList =
+        familyModules.length > 0
+          ? familyModules
+          : registry.modules.map((m) => m.module_id);
+
       issues.push(
         issue(
           "MODULE_NOT_FOUND",
@@ -187,8 +276,12 @@ export function validateSceneSpec(
       return;
     }
 
-    const fromConnector = fromModule.connectors.find((connector) => connector.id === from.connectorId);
-    const toConnector = toModule.connectors.find((connector) => connector.id === to.connectorId);
+    const fromConnector = fromModule.connectors.find(
+      (connector) => connector.id === from.connectorId,
+    );
+    const toConnector = toModule.connectors.find(
+      (connector) => connector.id === to.connectorId,
+    );
 
     if (!fromConnector || !toConnector) {
       issues.push(
@@ -210,6 +303,68 @@ export function validateSceneSpec(
         ),
       );
       return;
+    }
+
+    const fromDirection = connectorDirection(from.connectorId);
+    const toDirection = connectorDirection(to.connectorId);
+
+    if (fromDirection && toDirection && fromDirection === toDirection) {
+      issues.push(
+        issue(
+          "CONNECTOR_FLOW_MISMATCH",
+          `Connection '${connection.from} -> ${connection.to}' must connect an exit_* connector to an entry_* connector.`,
+          ["layout", "connections", String(index)],
+        ),
+      );
+      return;
+    }
+
+    const fromSide = connectorSide(from.connectorId);
+    const toSide = connectorSide(to.connectorId);
+
+    if (fromSide && toSide && oppositeConnectorSide(fromSide) !== toSide) {
+      issues.push(
+        issue(
+          "CONNECTOR_SIDE_MISMATCH",
+          `Connection '${connection.from} -> ${connection.to}' must connect opposite sides.`,
+          ["layout", "connections", String(index)],
+        ),
+      );
+      return;
+    }
+
+    const fromModuleRef = draft.layout.modules.find(
+      (m) => m.instance_id === from.instanceId,
+    );
+    const toModuleRef = draft.layout.modules.find(
+      (m) => m.instance_id === to.instanceId,
+    );
+
+    if (fromModuleRef && toModuleRef) {
+      const fromWorld = transformPoint(
+        fromConnector.local_position,
+        fromModuleRef.transform,
+      );
+      const toWorld = transformPoint(
+        toConnector.local_position,
+        toModuleRef.transform,
+      );
+
+      const dx = fromWorld[0] - toWorld[0];
+      const dy = fromWorld[1] - toWorld[1];
+      const dz = fromWorld[2] - toWorld[2];
+      const distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
+
+      if (distance > 0.25) {
+        issues.push(
+          issue(
+            "CONNECTOR_GAP",
+            `Connection '${connection.from} -> ${connection.to}' leaves a ${distance.toFixed(2)} unit gap. Use snapped module placement.`,
+            ["layout", "connections", String(index)],
+          ),
+        );
+        return;
+      }
     }
 
     for (const ref of [connection.from, connection.to]) {
@@ -298,6 +453,7 @@ export function validateSceneSpec(
           matchingAnchors.length > 0
             ? `Anchors in '${instanceId}' with tag '${requiredTag}': ${matchingAnchors.join(", ")}.`
             : `No anchors in '${instanceId}' have tag '${requiredTag}'. Consider a different module instance or prop.`;
+
         issues.push(
           issue(
             "PROP_ANCHOR_TAG_MISMATCH",
@@ -324,6 +480,49 @@ export function validateSceneSpec(
 
     occupiedAnchorRefs.add(propRef.anchor_ref);
   });
+
+  const moduleEntries = draft.layout.modules
+    .map((moduleRef) => ({
+      moduleRef,
+      module: instanceToModule.get(moduleRef.instance_id),
+    }))
+    .filter(
+      (
+        entry,
+      ): entry is {
+        moduleRef: SceneSpecDraft["layout"]["modules"][number];
+        module: ModuleCatalogEntry;
+      } => Boolean(entry.module),
+    );
+
+  for (let i = 0; i < moduleEntries.length; i += 1) {
+    for (let j = i + 1; j < moduleEntries.length; j += 1) {
+      const a = moduleEntries[i]!;
+      const b = moduleEntries[j]!;
+
+      const aBox = footprintBounds(a.moduleRef, a.module);
+      const bBox = footprintBounds(b.moduleRef, b.module);
+
+      const overlapX = Math.max(
+        0,
+        Math.min(aBox.maxX, bBox.maxX) - Math.max(aBox.minX, bBox.minX),
+      );
+      const overlapZ = Math.max(
+        0,
+        Math.min(aBox.maxZ, bBox.maxZ) - Math.max(aBox.minZ, bBox.minZ),
+      );
+
+      if (overlapX > 0.25 && overlapZ > 0.25) {
+        issues.push(
+          issue(
+            "MODULE_OVERLAP",
+            `Modules '${a.moduleRef.instance_id}' and '${b.moduleRef.instance_id}' overlap in world space.`,
+            ["layout", "modules"],
+          ),
+        );
+      }
+    }
+  }
 
   if (draft.props.length > draft.constraints.max_props) {
     issues.push(
@@ -394,4 +593,3 @@ export function validateSceneSpec(
     budget,
   };
 }
-

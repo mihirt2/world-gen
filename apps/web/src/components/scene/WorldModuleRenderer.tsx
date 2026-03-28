@@ -692,16 +692,24 @@ function AcademyGardenModule({ position, rotation }: ModuleProps) {
         <planeGeometry args={[16, 16]} />
         <meshStandardMaterial color="#1e2a1e" roughness={1} />
       </mesh>
-      {/* Garden paths cross pattern */}
-      {[[-Math.PI / 2, [0, 0.003, 0], [1.5, 16]], [-Math.PI / 2, [0, 0.003, 0], [16, 1.5]]].map(([rot, pos, size], i) => (
-        <mesh key={i} rotation={rot as unknown as [number, number, number]}
-          position={pos as [number, number, number]} receiveShadow>
-          <planeGeometry args={size as [number, number]} />
-          <meshStandardMaterial color="#2a2a1a" roughness={1} />
-        </mesh>
-      ))}
+
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.003, 0]} receiveShadow>
+        <planeGeometry args={[1.5, 16]} />
+        <meshStandardMaterial color="#2a2a1a" roughness={1} />
+      </mesh>
+
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.003, 0]} receiveShadow>
+        <planeGeometry args={[16, 1.5]} />
+        <meshStandardMaterial color="#2a2a1a" roughness={1} />
+      </mesh>
+
       {/* Glowing herb patches */}
-      {[[-4, -4], [4, -4], [-4, 4], [4, 4]].map(([x, z], i) => (
+      {[
+        [-4, -4],
+        [4, -4],
+        [-4, 4],
+        [4, 4],
+      ].map(([x, z], i) => (
         <group key={i} position={[x, 0, z]}>
           <mesh rotation={[-Math.PI / 2, 0, 0]}>
             <circleGeometry args={[1.8, 10]} />
@@ -712,12 +720,18 @@ function AcademyGardenModule({ position, rotation }: ModuleProps) {
             return (
               <mesh key={j} position={[Math.cos(a) * 1.0, 0.25, Math.sin(a) * 1.0]}>
                 <sphereGeometry args={[0.12, 6, 4]} />
-                <meshStandardMaterial color="#44ff88" emissive="#44ff88" emissiveIntensity={0.6} roughness={0} />
+                <meshStandardMaterial
+                  color="#44ff88"
+                  emissive="#44ff88"
+                  emissiveIntensity={0.6}
+                  roughness={0}
+                />
               </mesh>
             );
           })}
         </group>
       ))}
+
       {/* Central stone marker */}
       <mesh position={[0, 0.5, 0]} castShadow>
         <cylinderGeometry args={[0.3, 0.4, 1.0, 8]} />

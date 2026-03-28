@@ -20,7 +20,9 @@ function getClient(): OpenAI {
 }
 
 const DIRECTOR_MODEL =
-  process.env.OPENROUTER_ACTOR_MODEL ?? 'nousresearch/hermes-3-llama-3.1-405b';
+  process.env.OPENROUTER_DIRECTOR_MODEL ??
+  process.env.OPENROUTER_ACTOR_MODEL ??
+  'nousresearch/hermes-3-llama-3.1-405b';
 
 // ─── Loop configuration ───────────────────────────────────────────────────────
 

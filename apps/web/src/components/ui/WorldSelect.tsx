@@ -71,10 +71,6 @@ function NewWorldForm({ sessionId, onCreated, onCancel }: NewWorldFormProps) {
 
   const createWorld = useMutation(api.worlds.createWorld);
 
-  // We need a real templateId — for now we use a sentinel and the app can
-  // update the manifest later. A proper template picker would query worldTemplates.
-  const PLACEHOLDER_TEMPLATE_ID = 'placeholder' as Id<'worldTemplates'>;
-
   useEffect(() => {
     inputRef.current?.focus();
   }, []);
@@ -85,7 +81,6 @@ function NewWorldForm({ sessionId, onCreated, onCancel }: NewWorldFormProps) {
     setIsCreating(true);
     try {
       const id = await createWorld({
-        templateId: PLACEHOLDER_TEMPLATE_ID,
         sessionId,
         name: name.trim(),
         sceneSpecJson: '',

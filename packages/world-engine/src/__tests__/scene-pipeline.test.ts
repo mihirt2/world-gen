@@ -22,7 +22,7 @@ const validDraft = {
         module_id: "forest_clearing_B",
         instance_id: "m2",
         transform: {
-          position: [0, 0, -18],
+          position: [0, 0, -15],
           rotation: [0, 0, 0],
           scale: [1, 1, 1],
         },
@@ -140,7 +140,7 @@ describe("scene pipeline", () => {
 
     expect(firstCompile.manifest).toEqual(secondCompile.manifest);
     expect(firstCompile.manifest.props[0]?.world_position).toEqual([4, 2, -1]);
-    expect(firstCompile.manifest.props[1]?.world_position).toEqual([2, 0, -17]);
+    expect(firstCompile.manifest.props[1]?.world_position).toEqual([2, 0, -14]);
     expect(firstCompile.manifest.render_plan.nodes.length).toBeGreaterThanOrEqual(4);
     expect(firstCompile.manifest.runtime_surfaces.walkable_footprints).toHaveLength(2);
     expect(firstCompile.manifest.runtime_surfaces.sockets.length).toBeGreaterThan(0);

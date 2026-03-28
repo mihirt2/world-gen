@@ -365,7 +365,7 @@ export function compileScene(
         palette_id: paletteIdForWorld(draft.world_family),
         lighting_preset_id: draft.atmosphere.lighting,
         environment_preset_id: draft.atmosphere.skybox,
-        ground_preset_id: firstModule?.render_recipe.surface_id ?? "default",
+        ground_preset_id: firstModule?.render_recipe.surface_id ?? "forest_ground",
       },
       nodes: [...renderModuleNodes, ...renderPropNodes, ...renderLightNodes],
     },

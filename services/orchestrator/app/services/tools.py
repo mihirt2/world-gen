@@ -14,6 +14,26 @@ def allowed_tool_specs() -> list[dict[str, Any]]:
             "description": "List reusable props from the deterministic registry.",
         },
         {
+            "tool_name": ToolName.GET_MODULE_DETAILS.value,
+            "description": "Get exact connector, anchor, tag, and budget details for a module_id.",
+        },
+        {
+            "tool_name": ToolName.GET_PROP_DETAILS.value,
+            "description": "Get exact required tags, valid anchor kinds, size, and budget for a prop_id.",
+        },
+        {
+            "tool_name": ToolName.AUTO_LAYOUT_SCENE.value,
+            "description": "Given an ordered list of modules, deterministically snap them into a connected layout and return transforms plus connections.",
+        },
+        {
+            "tool_name": ToolName.SUGGEST_PROP_PLACEMENTS.value,
+            "description": "Return valid candidate anchor_ref placements for props in the current draft.",
+        },
+        {
+            "tool_name": ToolName.INSPECT_SCENE.value,
+            "description": "Inspect a draft for overlaps, connector gaps, budget usage, and unoccupied anchors.",
+        },
+        {
             "tool_name": ToolName.VALIDATE_SCENE.value,
             "description": "Validate a scene draft against deterministic engine rules.",
         },
@@ -25,7 +45,7 @@ def allowed_tool_specs() -> list[dict[str, Any]]:
 
 
 def openai_tool_specs() -> list[dict[str, Any]]:
-    """Return OpenAI-format tool specs for the 4 planning tools."""
+    """Return OpenAI-format tool specs for the planning tools."""
     return [
         {
             "type": "function",
@@ -74,6 +94,92 @@ def openai_tool_specs() -> list[dict[str, Any]]:
                         },
                     },
                     "required": [],
+                },
+            },
+        },
+        {
+            "type": "function",
+            "function": {
+                "name": "get_module_details",
+                "description": "Get exact connector, anchor, tag, and budget details for a module_id.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "module_id": {"type": "string"},
+                    },
+                    "required": ["module_id"],
+                },
+            },
+        },
+        {
+            "type": "function",
+            "function": {
+                "name": "get_prop_details",
+                "description": "Get exact required tags, valid anchor kinds, size, and budget for a prop_id.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "prop_id": {"type": "string"},
+                    },
+                    "required": ["prop_id"],
+                },
+            },
+        },
+        {
+            "type": "function",
+            "function": {
+                "name": "auto_layout_scene",
+                "description": "Given an ordered list of modules, deterministically snap them into a connected layout and return transforms plus connections.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "modules": {
+                            "type": "array",
+                            "items": {
+                                "type": "object",
+                                "properties": {
+                                    "module_id": {"type": "string"},
+                                    "instance_id": {"type": "string"},
+                                },
+                                "required": ["module_id", "instance_id"],
+                            },
+                        },
+                        "root_position": {
+                            "type": "array",
+                            "items": {"type": "number"},
+                            "minItems": 3,
+                            "maxItems": 3,
+                        },
+                    },
+                    "required": ["modules"],
+                },
+            },
+        },
+        {
+            "type": "function",
+            "function": {
+                "name": "suggest_prop_placements",
+                "description": "Return valid candidate anchor_ref placements for props in the current draft.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "draft": {"type": "object"},
+                    },
+                    "required": ["draft"],
+                },
+            },
+        },
+        {
+            "type": "function",
+            "function": {
+                "name": "inspect_scene",
+                "description": "Inspect a draft for overlaps, connector gaps, budget usage, and unoccupied anchors.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "draft": {"type": "object"},
+                    },
+                    "required": ["draft"],
                 },
             },
         },
@@ -134,14 +240,14 @@ def build_default_tool_calls(intent: PromptIntent, draft: SceneSpecDraftEnvelope
         ),
         ToolCall(
             tool_name=ToolName.LIST_PROPS,
-            arguments={
-                "required_tags": [],
-            },
+            arguments={"required_tags": []},
+        ),
+        ToolCall(
+            tool_name=ToolName.INSPECT_SCENE,
+            arguments={"draft": draft_payload},
         ),
         ToolCall(
             tool_name=ToolName.VALIDATE_SCENE,
-            arguments={
-                "draft": draft_payload,
-            },
+            arguments={"draft": draft_payload},
         ),
     ]

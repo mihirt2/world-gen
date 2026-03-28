@@ -46,6 +46,8 @@ const SCENE_TAGS = ['forest', 'night', 'tense', 'magical'];
 
 // ─── Main page ────────────────────────────────────────────────────────────────
 export default function HomePage() {
+  const cameraMode: 'orbit' | 'fps' = 'orbit';
+
   // ─── Navmesh ───────────────────────────────────────────────────────────────
   const { pathfinder } = useNavmesh(true);
 
@@ -227,11 +229,9 @@ export default function HomePage() {
             {/* Invisible static colliders (ground + perimeter walls) */}
             <StaticColliders />
 
-            {/* First-person player controller — disabled by default so
-                OrbitControls remains active for testing.
-                Set enabled={true} to switch to FPS mode. */}
+            {/* First-person player controller */}
             <PlayerController
-              enabled={true}
+              enabled={cameraMode === 'fps'}
               spawnPosition={[0, 0.5, 4]}
             />
           </PhysicsWorld>
@@ -243,17 +243,19 @@ export default function HomePage() {
           <NavmeshDebug pathfinder={pathfinder} visible={false} />
 
           {/* Camera controls */}
-          <OrbitControls
-            target={[0, 1.2, -2.5]}
-            maxPolarAngle={Math.PI / 2.1}
-            minDistance={2}
-            maxDistance={15}
-          />
+          {cameraMode === 'orbit' && (
+            <OrbitControls
+              target={[0, 1.2, -2.5]}
+              maxPolarAngle={Math.PI / 2.1}
+              minDistance={2}
+              maxDistance={15}
+            />
+          )}
         </Suspense>
       </Canvas>
 
       {/* Controls HUD */}
-      <ControlsHUD mode="orbit" hideWhenTalking activeConversation={!!activeId} />
+      <ControlsHUD mode={cameraMode} hideWhenTalking activeConversation={!!activeId} />
 
       {/* Scene title card */}
       <SceneTitle />

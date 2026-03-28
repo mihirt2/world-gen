@@ -64,6 +64,7 @@ interface PlannerResponse {
   compiled_manifest?: CompiledSceneManifest;
   error?: string;
   detail?: string;
+  feedback_critique?: string | null;
 }
 
 // ─── Fallback canvas when manifest is unavailable ─────────────────────────────
@@ -169,6 +170,15 @@ export default function CreatePage() {
       setManifest(extractedManifest);
       setDraft(data.director_turn?.draft ?? null);
       setNotes(data.director_turn?.notes ?? '');
+
+      if (data.feedback_critique) {
+        setFeedback({
+          text: data.feedback_critique,
+          issues: [],
+        });
+        setFeedbackOpen(true);
+      }
+      
       setPageState('result');
     } catch (err) {
       clearInterval(stepInterval);

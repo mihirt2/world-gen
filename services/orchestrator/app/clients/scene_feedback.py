@@ -15,8 +15,16 @@ class SceneFeedbackClient:
         manifest: dict[str, Any],
         original_prompt: str,
     ) -> dict[str, Any]:
-        """Call /api/scene-feedback with the compiled manifest (no screenshot in server mode).
-        Returns { ok, feedback: { text, issues } } or raises on connection error."""
+        """Call /api/scene-feedback with the compiled manifest.
+
+        Returns a flat object:
+        {
+        "ok": bool,
+        "feedback": str,
+        "issues": list[str],
+        }
+        Raises on transport errors.
+        """
         async with httpx.AsyncClient(timeout=self.timeout_seconds) as client:
             resp = await client.post(
                 f"{self.base_url}/api/scene-feedback",

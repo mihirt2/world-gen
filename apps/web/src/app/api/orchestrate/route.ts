@@ -2,7 +2,12 @@ import { NextRequest, NextResponse } from 'next/server';
 
 export async function POST(req: NextRequest): Promise<NextResponse> {
   try {
-    const { prompt, max_iterations = 3 } = await req.json();
+    const {
+      prompt,
+      max_iterations = 3,
+      provider = 'k2_think',
+      world_family_hint,
+    } = await req.json();
 
     if (!prompt || typeof prompt !== 'string' || prompt.trim().length === 0) {
       return NextResponse.json({ error: 'prompt is required' }, { status: 400 });
@@ -15,8 +20,9 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         prompt: prompt.trim(),
-        provider: 'k2_think',
+        provider,
         max_iterations,
+        world_family_hint,
       }),
     });
 
