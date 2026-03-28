@@ -4,7 +4,7 @@ import httpx
 
 from app.clients.base import BaseChatClient, ModelResponse
 from app.config import Settings
-from app.models.contracts import ModelMessage, PlannerProvider, ToolCall
+from app.models.contracts import PlannerProvider, ToolCallItem
 
 
 class K2ThinkClient(BaseChatClient):
@@ -28,24 +28,25 @@ class K2ThinkClient(BaseChatClient):
 
     def build_payload(
         self,
-        messages: list[ModelMessage],
-        tools: list[ToolCall] | None = None,
+        messages: list[dict[str, Any]],
+        tools: list[dict[str, Any]] | None = None,
     ) -> dict[str, Any]:
         payload: dict[str, Any] = {
             "model": self.model,
-            "messages": [message.model_dump() for message in messages],
+            "messages": messages,
             "stream": False,
         }
 
         if tools:
-            payload["tools"] = [tool.model_dump() for tool in tools]
+            payload["tools"] = tools
+            payload["tool_choice"] = "auto"
 
         return payload
 
     async def generate(
         self,
-        messages: list[ModelMessage],
-        tools: list[ToolCall] | None = None,
+        messages: list[dict[str, Any]],
+        tools: list[dict[str, Any]] | None = None,
     ) -> ModelResponse:
         async with httpx.AsyncClient(timeout=self.timeout_seconds) as client:
             response = await client.post(
@@ -60,6 +61,7 @@ class K2ThinkClient(BaseChatClient):
             provider=self.provider,
             model=self.model,
             content=_extract_message_content(raw),
+            tool_calls=[ToolCallItem(**tc) for tc in _extract_tool_calls(raw)],
             raw=raw,
         )
 
@@ -71,3 +73,10 @@ def _extract_message_content(raw: dict[str, Any]) -> str:
     content = message.get("content")
 
     return content if isinstance(content, str) else ""
+
+
+def _extract_tool_calls(raw: dict[str, Any]) -> list[dict[str, Any]]:
+    choices = raw.get("choices") or []
+    first_choice = choices[0] if choices else {}
+    message = first_choice.get("message") or {}
+    return message.get("tool_calls") or []

@@ -48,6 +48,11 @@ class Settings(BaseSettings):
         validation_alias="OPENROUTER_HERMES_MODEL",
     )
 
+    tool_bridge_url: str = Field(
+        default="http://localhost:3000",
+        validation_alias="TOOL_BRIDGE_URL",
+    )
+
     @property
     def k2_configured(self) -> bool:
         return bool(self.k2_think_api_key)

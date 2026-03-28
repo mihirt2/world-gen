@@ -1,9 +1,21 @@
+import pytest
+
+from app.clients.base import ModelResponse
 from app.config import Settings
 from app.models.contracts import PlannerProvider, PlannerRequest
 from app.services.planner import PlannerService
 
 
 class FakeClient:
+    """Minimal stub that satisfies BaseChatClient's describe() contract.
+
+    The async plan() loop calls generate() only when a client is present for
+    K2_THINK or OPENROUTER.  By injecting a FakeClient under K2_THINK but NOT
+    under OPENROUTER the test exercises the "configured model" note path
+    without triggering any HTTP calls.  generate() is provided as an AsyncMock
+    so the K2 phase can succeed (returning empty content → falls back to seed).
+    """
+
     def __init__(self, provider: PlannerProvider, model: str) -> None:
         self.provider = provider
         self.model = model
@@ -14,6 +26,14 @@ class FakeClient:
             "model": self.model,
         }
 
+    async def generate(self, messages, tools=None):
+        # Return an empty response so _k2_generate_draft falls back to seed.
+        return ModelResponse(
+            provider=self.provider,
+            model=self.model,
+            content="",
+        )
+
 
 def test_planner_caps_iterations() -> None:
     settings = Settings(_env_file=None, planner_max_iterations=2)
@@ -22,11 +42,12 @@ def test_planner_caps_iterations() -> None:
     assert planner.resolve_iteration_limit(4) == 2
 
 
-def test_planner_returns_seeded_response_for_stub_provider() -> None:
+@pytest.mark.asyncio
+async def test_planner_returns_seeded_response_for_stub_provider() -> None:
     settings = Settings(_env_file=None)
     planner = PlannerService(settings=settings, clients={})
 
-    response = planner.plan(
+    response = await planner.plan(
         PlannerRequest(
             prompt="Moonlit magical forest with lanterns.",
             provider=PlannerProvider.STUB,
@@ -43,7 +64,8 @@ def test_planner_returns_seeded_response_for_stub_provider() -> None:
     ]
 
 
-def test_planner_uses_configured_provider_slot() -> None:
+@pytest.mark.asyncio
+async def test_planner_uses_configured_provider_slot() -> None:
     settings = Settings(_env_file=None)
     planner = PlannerService(
         settings=settings,
@@ -55,7 +77,7 @@ def test_planner_uses_configured_provider_slot() -> None:
         },
     )
 
-    response = planner.plan(
+    response = await planner.plan(
         PlannerRequest(
             prompt="Moonlit magical forest with lanterns.",
             provider=PlannerProvider.K2_THINK,

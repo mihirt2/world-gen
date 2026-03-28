@@ -24,11 +24,11 @@ def health() -> dict[str, object]:
 
 
 @router.post("/plan", response_model=PlannerResponse)
-def plan_scene(
+async def plan_scene(
     request: PlannerRequest,
     planner: PlannerService = Depends(get_planner_service),
 ) -> PlannerResponse:
     try:
-        return planner.plan(request)
+        return await planner.plan(request)
     except ProviderConfigurationError as error:
         raise HTTPException(status_code=503, detail=str(error)) from error

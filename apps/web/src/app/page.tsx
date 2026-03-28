@@ -3,6 +3,7 @@
 import { Suspense, useCallback, useMemo, useRef, useEffect } from 'react';
 import { Canvas } from '@react-three/fiber';
 import { OrbitControls, Environment, Grid } from '@react-three/drei';
+import Link from 'next/link';
 import { NPCManager } from '@/components/npc/NPCManager';
 import { DialogueOverlay } from '@/components/ui/DialogueOverlay';
 import { PhysicsWorld, StaticColliders } from '@/components/world/PhysicsWorld';
@@ -240,6 +241,15 @@ export default function HomePage() {
         <p>Orbit: drag · Zoom: scroll</p>
         <p>Esc: close dialogue</p>
       </div>
+
+      {/* World builder link */}
+      <Link
+        href="/create"
+        className="absolute top-4 right-4 z-10 bg-indigo-600/80 hover:bg-indigo-500
+          text-white text-xs px-3 py-1.5 rounded-lg transition-colors"
+      >
+        Build a World
+      </Link>
 
       {/* Status indicator */}
       <div className="absolute top-4 left-1/2 -translate-x-1/2 pointer-events-none">

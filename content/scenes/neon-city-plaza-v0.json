@@ -1,0 +1,20 @@
+{
+  "scene_id": "neon-city-plaza-v0",
+  "dsl_version": "0.1",
+  "world_family": "neon_city",
+  "layout": {
+    "modules": [
+      { "module_id": "city_plaza_A", "instance_id": "m1", "transform": { "position": [0,0,0], "rotation": [0,0,0], "scale": [1,1,1] } },
+      { "module_id": "city_alley_B", "instance_id": "m2", "transform": { "position": [0,0,-13], "rotation": [0,0,0], "scale": [1,1,1] } }
+    ],
+    "connections": [
+      { "from": "m1.exit_north", "to": "m2.entry_south" }
+    ]
+  },
+  "atmosphere": { "skybox": "neon_night", "lighting": "neon_purple", "fog_density": 0.2, "ambient_audio": "city_ambient" },
+  "props": [
+    { "prop_id": "neon_sign", "anchor_ref": "m1.anchor_sign_01" },
+    { "prop_id": "holoboard", "anchor_ref": "m1.anchor_kiosk_01" }
+  ],
+  "constraints": { "max_props": 6, "max_budget_points": 30, "interaction_radius": 3.0 }
+}
