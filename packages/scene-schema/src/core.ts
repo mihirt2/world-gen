@@ -74,6 +74,7 @@ export const ValidationIssueSchema = z.object({
   message: z.string().min(1),
   severity: z.enum(["error", "warning"]).default("error"),
   path: z.array(z.string()).default([]),
+  suggestion: z.string().optional(),
 });
 
 export const BudgetReportSchema = z.object({

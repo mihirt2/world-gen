@@ -1,10 +1,47 @@
 'use client';
 
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect, useRef } from 'react';
 import { Canvas } from '@react-three/fiber';
+import { useThree } from '@react-three/fiber';
 import { OrbitControls, Environment, Grid } from '@react-three/drei';
 import Link from 'next/link';
 import type { CompiledSceneManifest, SceneSpecDraft } from '@world-gen/scene-schema';
+import { WorldModuleRenderer } from '@/components/scene/WorldModuleRenderer';
+
+// ─── Visual feedback from K2 vision model ─────────────────────────────────────
+interface K2Feedback {
+  text: string;
+  issues: string[];
+}
+
+// ─── Screenshot capture — must live inside <Canvas> to access useThree ────────
+interface ScreenshotCaptureProps {
+  onCapture: (base64: string) => void;
+}
+
+function ScreenshotCapture({ onCapture }: ScreenshotCaptureProps) {
+  const { gl } = useThree();
+  const firedRef = useRef(false);
+
+  useEffect(() => {
+    if (firedRef.current) return;
+    const timer = setTimeout(() => {
+      if (firedRef.current) return;
+      firedRef.current = true;
+      try {
+        const dataUrl = gl.domElement.toDataURL('image/png');
+        // Strip the "data:image/png;base64," prefix
+        const base64 = dataUrl.replace(/^data:image\/png;base64,/, '');
+        onCapture(base64);
+      } catch {
+        // Canvas may be tainted or unavailable — silently skip
+      }
+    }, 2000);
+    return () => clearTimeout(timer);
+  }, [gl, onCapture]);
+
+  return null;
+}
 
 // ─── API response shape ────────────────────────────────────────────────────────
 interface PlannerResponse {
@@ -20,84 +57,6 @@ interface PlannerResponse {
   }>;
   error?: string;
   detail?: string;
-}
-
-// ─── World colors by family ────────────────────────────────────────────────────
-const FAMILY_COLORS: Record<string, { module: string; prop: string }> = {
-  magical_forest: { module: '#345f4a', prop: '#ffd86b' },
-  enchanted_castle: { module: '#8b7355', prop: '#ff6600' },
-  neon_city: { module: '#1a1a2e', prop: '#ff00ff' },
-};
-const DEFAULT_COLORS = { module: '#334455', prop: '#88aaff' };
-
-// ─── Scene renderer ────────────────────────────────────────────────────────────
-function GeneratedScene({ manifest }: { manifest: CompiledSceneManifest }) {
-  const colors = FAMILY_COLORS[manifest.world_family] ?? DEFAULT_COLORS;
-
-  return (
-    <>
-      <ambientLight intensity={0.4} color="#6080c0" />
-      <directionalLight position={[8, 12, 8]} intensity={0.9} color="#c0d8ff" castShadow />
-      <pointLight position={[-5, 3, 2]} intensity={1.5} color="#ff9944" distance={12} />
-
-      <Environment preset="night" />
-
-      <Grid
-        args={[40, 40]}
-        cellSize={1}
-        cellThickness={0.4}
-        cellColor="#202040"
-        sectionSize={5}
-        sectionThickness={0.8}
-        sectionColor="#303060"
-        fadeDistance={30}
-      />
-
-      {/* Ground */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow position={[0, -0.01, 0]}>
-        <planeGeometry args={[60, 60]} />
-        <meshStandardMaterial color="#080820" roughness={1} />
-      </mesh>
-
-      {/* Modules — use resolved transform from manifest */}
-      {manifest.modules.map((mod) => (
-        <mesh
-          key={mod.instance_id}
-          position={mod.transform.position}
-          rotation={mod.transform.rotation}
-          scale={mod.transform.scale}
-          castShadow
-          receiveShadow
-        >
-          <boxGeometry args={[mod.size[0], mod.size[1], mod.size[2]]} />
-          <meshStandardMaterial
-            color={mod.color}
-            roughness={0.8}
-            metalness={0.1}
-            transparent
-            opacity={0.85}
-          />
-        </mesh>
-      ))}
-
-      {/* Props */}
-      {manifest.props.map((prop, i) => (
-        <mesh
-          key={`${prop.prop_id}-${i}`}
-          position={prop.world_position}
-          castShadow
-        >
-          <sphereGeometry args={[0.4, 12, 12]} />
-          <meshStandardMaterial
-            color={colors.prop}
-            emissive={colors.prop}
-            emissiveIntensity={0.6}
-            roughness={0.2}
-          />
-        </mesh>
-      ))}
-    </>
-  );
 }
 
 // ─── Fallback canvas when manifest is unavailable ─────────────────────────────
@@ -129,6 +88,34 @@ export default function CreatePage() {
   const [notes, setNotes] = useState<string>('');
   const [errorMsg, setErrorMsg] = useState<string>('');
   const [loadingStep, setLoadingStep] = useState(0);
+  const [feedback, setFeedback] = useState<K2Feedback | null>(null);
+  const [feedbackOpen, setFeedbackOpen] = useState(true);
+  const capturedRef = useRef(false);
+
+  const handleCapture = useCallback(async (base64: string) => {
+    if (!manifest || capturedRef.current) return;
+    capturedRef.current = true;
+    try {
+      const res = await fetch('/api/scene-feedback', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          screenshot_base64: base64,
+          manifest,
+          original_prompt: prompt,
+        }),
+        signal: AbortSignal.timeout(30_000),
+      });
+      if (!res.ok) return;
+      const data = await res.json() as { ok: boolean; feedback: string; issues: string[] };
+      if (data.ok && data.feedback) {
+        setFeedback({ text: data.feedback, issues: data.issues ?? [] });
+        setFeedbackOpen(true);
+      }
+    } catch {
+      // Silently swallow — feedback is non-critical
+    }
+  }, [manifest, prompt]);
 
   const handleBuild = useCallback(async () => {
     if (!prompt.trim() || pageState === 'loading') return;
@@ -138,6 +125,8 @@ export default function CreatePage() {
     setDraft(null);
     setNotes('');
     setErrorMsg('');
+    setFeedback(null);
+    capturedRef.current = false;
 
     let stepIdx = 0;
     setLoadingStep(stepIdx);
@@ -257,13 +246,14 @@ export default function CreatePage() {
             shadows
             className="absolute inset-0"
           >
-            {manifest ? <GeneratedScene manifest={manifest} /> : <PlaceholderScene />}
+            {manifest ? <WorldModuleRenderer manifest={manifest} /> : <PlaceholderScene />}
             <OrbitControls
               target={[0, 1, 0]}
               maxPolarAngle={Math.PI / 2.1}
               minDistance={4}
               maxDistance={40}
             />
+            {manifest && <ScreenshotCapture onCapture={handleCapture} />}
           </Canvas>
 
           {/* Metadata overlay */}
@@ -317,6 +307,41 @@ export default function CreatePage() {
           >
             <p>Orbit: drag · Zoom: scroll</p>
           </div>
+
+          {/* K2 Vision Feedback panel */}
+          {feedback && (
+            <div
+              className="absolute bottom-16 right-6 z-10 w-80 bg-black/70 backdrop-blur-sm
+                          border border-white/10 rounded-xl overflow-hidden"
+            >
+              <button
+                onClick={() => setFeedbackOpen((o) => !o)}
+                className="w-full flex items-center justify-between px-4 py-2.5
+                           text-white/70 hover:text-white/90 transition-colors"
+              >
+                <span className="text-xs font-semibold uppercase tracking-wider">
+                  K2 analyzed your world
+                </span>
+                <span className="text-white/40 text-[10px]">{feedbackOpen ? '▲' : '▼'}</span>
+              </button>
+
+              {feedbackOpen && (
+                <div className="px-4 pb-4 space-y-2.5">
+                  <p className="text-white/70 text-xs leading-relaxed">{feedback.text}</p>
+                  {feedback.issues.length > 0 && (
+                    <ul className="space-y-1">
+                      {feedback.issues.map((issue, i) => (
+                        <li key={i} className="flex gap-2 text-xs text-amber-400/80 leading-snug">
+                          <span className="shrink-0 mt-0.5">•</span>
+                          <span>{issue}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Build another */}
           <button

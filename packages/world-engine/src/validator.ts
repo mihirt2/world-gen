@@ -28,8 +28,11 @@ function issue(
   message: string,
   path: string[] = [],
   severity: ValidationIssue["severity"] = "error",
+  suggestion?: string,
 ): ValidationIssue {
-  return { code, message, path, severity };
+  return suggestion
+    ? { code, message, path, severity, suggestion }
+    : { code, message, path, severity };
 }
 
 function parseEndpoint(reference: string): ParsedConnectionEndpoint | null {
@@ -109,22 +112,33 @@ export function validateSceneSpec(
     const module = registry.modulesById.get(moduleRef.module_id);
 
     if (!module) {
+      const familyModules = registry.modules
+        .filter((m) => m.world_family === draft.world_family)
+        .map((m) => m.module_id);
+      const suggestionList = familyModules.length > 0
+        ? familyModules
+        : registry.modules.map((m) => m.module_id);
       issues.push(
         issue(
           "MODULE_NOT_FOUND",
           `Module '${moduleRef.module_id}' does not exist in the registry.`,
           ["layout", "modules", moduleRef.instance_id, "module_id"],
+          "error",
+          `Available modules for world_family '${draft.world_family}': ${suggestionList.join(", ")}.`,
         ),
       );
       continue;
     }
 
     if (module.world_family !== draft.world_family) {
+      const allFamilies = [...new Set(registry.modules.map((m) => m.world_family))];
       issues.push(
         issue(
           "WORLD_FAMILY_MISMATCH",
           `Module '${moduleRef.module_id}' belongs to '${module.world_family}', not '${draft.world_family}'.`,
           ["layout", "modules", moduleRef.instance_id, "module_id"],
+          "error",
+          `Either change world_family to '${module.world_family}' or pick a module from '${draft.world_family}'. Known world families: ${allFamilies.join(", ")}.`,
         ),
       );
       continue;
@@ -221,11 +235,14 @@ export function validateSceneSpec(
     const prop = registry.propsById.get(propRef.prop_id);
 
     if (!prop) {
+      const allProps = registry.props.map((p) => p.prop_id);
       issues.push(
         issue(
           "PROP_NOT_FOUND",
           `Prop '${propRef.prop_id}' does not exist in the registry.`,
           ["props", String(index), "prop_id"],
+          "error",
+          `Available props: ${allProps.join(", ")}.`,
         ),
       );
       return;
@@ -248,11 +265,14 @@ export function validateSceneSpec(
     const anchor = getAnchor(module, anchorId);
 
     if (!anchor) {
+      const availableAnchors = module.anchors.map((a) => `${instanceId}.${a.id}`);
       issues.push(
         issue(
           "PROP_ANCHOR_NOT_FOUND",
           `Anchor '${propRef.anchor_ref}' does not exist.`,
           ["props", String(index), "anchor_ref"],
+          "error",
+          `Available anchors for instance '${instanceId}': ${availableAnchors.join(", ")}.`,
         ),
       );
       return;
@@ -271,11 +291,20 @@ export function validateSceneSpec(
 
     for (const requiredTag of prop.required_tags) {
       if (!anchor.tags.includes(requiredTag)) {
+        const matchingAnchors = module.anchors
+          .filter((a) => a.tags.includes(requiredTag))
+          .map((a) => `${instanceId}.${a.id}`);
+        const matchingSuggestion =
+          matchingAnchors.length > 0
+            ? `Anchors in '${instanceId}' with tag '${requiredTag}': ${matchingAnchors.join(", ")}.`
+            : `No anchors in '${instanceId}' have tag '${requiredTag}'. Consider a different module instance or prop.`;
         issues.push(
           issue(
             "PROP_ANCHOR_TAG_MISMATCH",
             `Prop '${propRef.prop_id}' requires anchor tag '${requiredTag}', which '${propRef.anchor_ref}' does not provide.`,
             ["props", String(index), "anchor_ref"],
+            "error",
+            matchingSuggestion,
           ),
         );
         return;

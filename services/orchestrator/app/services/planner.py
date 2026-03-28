@@ -1,3 +1,4 @@
+import asyncio
 import json
 import re
 from copy import deepcopy
@@ -155,6 +156,35 @@ class PlannerService:
             validation_issues=[],
         )
 
+    async def _fetch_catalog_async(self, intent: PromptIntent) -> dict[str, Any] | str:
+        """Fetch live module and prop catalogs in parallel via the tool bridge.
+
+        Returns a dict with "modules" and "props" lists on success, or falls
+        back to the static CATALOG_SUMMARY string if the bridge is unavailable.
+        """
+        world_family = infer_world_family_from_intent(intent)
+        modules_args: dict[str, Any] = {"required_tags": []}
+        if world_family:
+            modules_args["world_family"] = world_family
+
+        props_coro = self.bridge.execute("list_props", {"required_tags": []})
+        modules_coro = self.bridge.execute("list_modules", modules_args)
+
+        results = await asyncio.gather(modules_coro, props_coro, return_exceptions=True)
+        modules_result, props_result = results
+
+        if isinstance(modules_result, Exception) or isinstance(props_result, Exception):
+            # Bridge offline or returned an error — degrade gracefully
+            return CATALOG_SUMMARY
+
+        modules_data = modules_result if isinstance(modules_result, dict) else {}
+        props_data = props_result if isinstance(props_result, dict) else {}
+
+        return {
+            "modules": modules_data.get("modules", []),
+            "props": props_data.get("props", []),
+        }
+
     async def _k2_generate_draft(
         self,
         request: PlannerRequest,
@@ -170,10 +200,20 @@ class PlannerService:
         if request.world_family_hint:
             world_hint = f"\nPreferred world family: {request.world_family_hint}"
 
+        # Fetch the real catalog before K2 generates so it only picks valid IDs
+        catalog = await self._fetch_catalog_async(intent)
+        if isinstance(catalog, dict):
+            catalog_section = "\n\nLive asset catalog (use ONLY these IDs):\n" + json.dumps(
+                catalog, indent=2
+            )
+        else:
+            # Fell back to static summary string
+            catalog_section = "\n\nAsset catalog:\n" + catalog
+
         messages: list[dict[str, Any]] = [
             {
                 "role": "system",
-                "content": K2_SYSTEM_PROMPT + "\n\nAsset catalog:\n" + CATALOG_SUMMARY,
+                "content": K2_SYSTEM_PROMPT + catalog_section,
             },
             {
                 "role": "user",
@@ -341,6 +381,28 @@ def infer_prompt_intent(prompt: str, world_family_hint: str | None) -> PromptInt
         interaction_tone=interaction_tone,
         complexity=complexity,
     )
+
+
+def infer_world_family_from_intent(intent: PromptIntent) -> str | None:
+    """Derive a world_family slug from a PromptIntent's environment_tags.
+
+    Priority order: forest → magical_forest, castle → enchanted_castle,
+    city/neon/urban → neon_city.  Falls back to the first environment tag (raw)
+    if no recognised keyword matches, or None when there are no tags.
+    """
+    tags = [t.lower() for t in intent.environment_tags]
+    for tag in tags:
+        if "forest" in tag:
+            return "magical_forest"
+        if "castle" in tag:
+            return "enchanted_castle"
+        if tag in ("city", "neon", "urban"):
+            return "neon_city"
+    # Secondary pass: check if any tag contains city/neon/urban as a substring
+    for tag in tags:
+        if "city" in tag or "neon" in tag or "urban" in tag:
+            return "neon_city"
+    return tags[0] if tags else None
 
 
 def load_seed_scene_draft() -> SceneSpecDraftEnvelope:

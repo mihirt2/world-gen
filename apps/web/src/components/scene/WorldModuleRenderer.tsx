@@ -1,0 +1,867 @@
+'use client';
+
+import { useRef, useMemo } from 'react';
+import { useFrame } from '@react-three/fiber';
+import * as THREE from 'three';
+import type { CompiledSceneManifest, ResolvedModule, ResolvedProp } from '@world-gen/scene-schema';
+
+// ─── Types ────────────────────────────────────────────────────────────────────
+
+interface WorldModuleRendererProps {
+  manifest: CompiledSceneManifest;
+}
+
+type ModuleProps = {
+  position: [number, number, number];
+  rotation: [number, number, number];
+};
+
+// ─── Shared helpers ───────────────────────────────────────────────────────────
+
+function toXYZ(v: readonly [number, number, number]): [number, number, number] {
+  return [v[0], v[1], v[2]];
+}
+
+// ─── Magical Forest Modules ───────────────────────────────────────────────────
+
+function TreeGroup({
+  count,
+  spread,
+  baseY,
+  trunkColor,
+  leafColor,
+}: {
+  count: number;
+  spread: number;
+  baseY: number;
+  trunkColor: string;
+  leafColor: string;
+}) {
+  const trees = useMemo(() => {
+    const rng = (seed: number) => {
+      let x = Math.sin(seed * 127.1 + 311.7) * 43758.5453;
+      return x - Math.floor(x);
+    };
+    return Array.from({ length: count }, (_, i) => {
+      const angle = (i / count) * Math.PI * 2 + rng(i * 3.7) * 0.8;
+      const r = spread * (0.5 + rng(i * 5.1) * 0.5);
+      const h = 2.5 + rng(i * 7.3) * 2.5;
+      const leafR = 0.8 + rng(i * 2.9) * 0.6;
+      return {
+        x: Math.cos(angle) * r,
+        z: Math.sin(angle) * r,
+        h,
+        leafR,
+        rotY: rng(i * 11.3) * Math.PI * 2,
+      };
+    });
+  }, [count, spread]);
+
+  return (
+    <>
+      {trees.map((t, i) => (
+        <group key={i} position={[t.x, baseY, t.z]} rotation={[0, t.rotY, 0]}>
+          {/* trunk */}
+          <mesh castShadow position={[0, t.h / 2, 0]}>
+            <cylinderGeometry args={[0.12, 0.2, t.h, 6]} />
+            <meshStandardMaterial color={trunkColor} roughness={0.95} />
+          </mesh>
+          {/* leaf cluster */}
+          <mesh castShadow position={[0, t.h + t.leafR * 0.6, 0]}>
+            <sphereGeometry args={[t.leafR, 7, 6]} />
+            <meshStandardMaterial color={leafColor} roughness={0.85} />
+          </mesh>
+          {/* secondary leaf layer */}
+          <mesh castShadow position={[0, t.h + t.leafR * 1.15, 0]}>
+            <sphereGeometry args={[t.leafR * 0.6, 6, 5]} />
+            <meshStandardMaterial color={leafColor} roughness={0.9} />
+          </mesh>
+        </group>
+      ))}
+    </>
+  );
+}
+
+function RockScatter({ count, spread }: { count: number; spread: number }) {
+  const rocks = useMemo(() => {
+    const rng = (seed: number) => {
+      const x = Math.sin(seed * 283.1 + 97.3) * 43758.5453;
+      return x - Math.floor(x);
+    };
+    return Array.from({ length: count }, (_, i) => ({
+      x: (rng(i * 3) - 0.5) * spread * 2,
+      z: (rng(i * 5) - 0.5) * spread * 2,
+      s: 0.08 + rng(i * 7) * 0.2,
+      rotY: rng(i * 11) * Math.PI * 2,
+      rotX: rng(i * 13) * 0.5,
+    }));
+  }, [count, spread]);
+
+  return (
+    <>
+      {rocks.map((r, i) => (
+        <mesh
+          key={i}
+          position={[r.x, r.s * 0.5, r.z]}
+          rotation={[r.rotX, r.rotY, 0]}
+          castShadow
+          receiveShadow
+        >
+          <icosahedronGeometry args={[r.s, 0]} />
+          <meshStandardMaterial color="#7a7a7a" roughness={0.9} />
+        </mesh>
+      ))}
+    </>
+  );
+}
+
+function ForestPathModule({ position, rotation }: ModuleProps) {
+  return (
+    <group position={position} rotation={rotation}>
+      {/* Ground */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow position={[0, 0, 0]}>
+        <planeGeometry args={[12, 16]} />
+        <meshStandardMaterial color="#1e3220" roughness={1} />
+      </mesh>
+      {/* Dirt path strip */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow position={[0, 0.005, 0]}>
+        <planeGeometry args={[2.5, 16]} />
+        <meshStandardMaterial color="#2e1f0a" roughness={1} />
+      </mesh>
+      <TreeGroup count={10} spread={5} baseY={0} trunkColor="#3b2107" leafColor="#1b4a28" />
+      <RockScatter count={7} spread={5} />
+    </group>
+  );
+}
+
+function ForestClearingModule({ position, rotation }: ModuleProps) {
+  return (
+    <group position={position} rotation={rotation}>
+      {/* Ground */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+        <circleGeometry args={[9, 24]} />
+        <meshStandardMaterial color="#2a4532" roughness={1} />
+      </mesh>
+      {/* Outer ring ground bleed */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow position={[0, -0.005, 0]}>
+        <ringGeometry args={[8, 13, 24]} />
+        <meshStandardMaterial color="#1a2e1e" roughness={1} />
+      </mesh>
+      {/* Perimeter trees — dense ring */}
+      <TreeGroup count={18} spread={9} baseY={0} trunkColor="#3b2107" leafColor="#1d5530" />
+      <RockScatter count={5} spread={5} />
+      {/* Subtle firepit stones in center */}
+      {[0, 1, 2, 3, 4, 5].map((i) => {
+        const a = (i / 6) * Math.PI * 2;
+        return (
+          <mesh key={i} position={[Math.cos(a) * 0.6, 0.08, Math.sin(a) * 0.6]} castShadow>
+            <icosahedronGeometry args={[0.12, 0]} />
+            <meshStandardMaterial color="#555" roughness={0.95} />
+          </mesh>
+        );
+      })}
+    </group>
+  );
+}
+
+function ForestOverlookModule({ position, rotation }: ModuleProps) {
+  return (
+    <group position={position} rotation={rotation}>
+      {/* Elevated stone platform */}
+      <mesh position={[0, 0.4, 0]} receiveShadow castShadow>
+        <boxGeometry args={[10, 0.8, 8]} />
+        <meshStandardMaterial color="#5a5a5a" roughness={0.9} metalness={0.05} />
+      </mesh>
+      {/* Stone railing posts */}
+      {[-4, -2, 0, 2, 4].map((x, i) => (
+        <mesh key={i} position={[x, 1.3, -3.8]} castShadow>
+          <boxGeometry args={[0.15, 1.1, 0.15]} />
+          <meshStandardMaterial color="#6e6e6e" roughness={0.9} />
+        </mesh>
+      ))}
+      {/* Railing rail */}
+      <mesh position={[0, 1.85, -3.8]} castShadow>
+        <boxGeometry args={[9, 0.12, 0.12]} />
+        <meshStandardMaterial color="#6e6e6e" roughness={0.9} />
+      </mesh>
+      {/* Distant fog layer — large transparent plane hovering at mid height */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 1.5, -12]}>
+        <planeGeometry args={[40, 10]} />
+        <meshStandardMaterial color="#b0d0ff" transparent opacity={0.07} fog={false} />
+      </mesh>
+      {/* Background treeline hint */}
+      <TreeGroup count={6} spread={4} baseY={0.8} trunkColor="#2a1705" leafColor="#162e1c" />
+    </group>
+  );
+}
+
+// ─── Enchanted Castle Modules ─────────────────────────────────────────────────
+
+function BattlementRow({
+  width,
+  y,
+  z,
+}: {
+  width: number;
+  y: number;
+  z: number;
+}) {
+  const merlons = Math.floor(width / 1.2);
+  return (
+    <>
+      {Array.from({ length: merlons }, (_, i) => {
+        const x = -width / 2 + 0.6 + i * (width / merlons);
+        return i % 2 === 0 ? (
+          <mesh key={i} position={[x, y, z]} castShadow>
+            <boxGeometry args={[0.5, 0.6, 0.4]} />
+            <meshStandardMaterial color="#7a7a7a" roughness={0.9} />
+          </mesh>
+        ) : null;
+      })}
+    </>
+  );
+}
+
+function CastleCourtyardModule({ position, rotation }: ModuleProps) {
+  return (
+    <group position={position} rotation={rotation}>
+      {/* Stone tile floor */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+        <planeGeometry args={[14, 14]} />
+        <meshStandardMaterial color="#6a6a6a" roughness={0.95} />
+      </mesh>
+      {/* Tile grid lines (thin boxes) */}
+      {[-4, -2, 0, 2, 4].map((v, i) => (
+        <group key={i}>
+          <mesh position={[v, 0.005, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+            <planeGeometry args={[0.04, 14]} />
+            <meshStandardMaterial color="#555" />
+          </mesh>
+          <mesh position={[0, 0.005, v]} rotation={[-Math.PI / 2, 0, 0]}>
+            <planeGeometry args={[14, 0.04]} />
+            <meshStandardMaterial color="#555" />
+          </mesh>
+        </group>
+      ))}
+      {/* 4 corner towers */}
+      {([ [-6, -6], [6, -6], [-6, 6], [6, 6] ] as [number, number][]).map(([x, z], i) => (
+        <group key={i}>
+          <mesh position={[x, 3, z]} castShadow>
+            <cylinderGeometry args={[1.1, 1.3, 6, 10]} />
+            <meshStandardMaterial color="#7a7a7a" roughness={0.9} />
+          </mesh>
+          <BattlementRow width={6.5} y={6.35} z={z} />
+        </group>
+      ))}
+      {/* Wall torch point lights */}
+      <pointLight position={[-5, 2.5, 0]} intensity={1.2} color="#ff6600" distance={8} />
+      <pointLight position={[5, 2.5, 0]} intensity={1.2} color="#ff6600" distance={8} />
+      <pointLight position={[0, 2.5, -5]} intensity={1.2} color="#ff6600" distance={8} />
+    </group>
+  );
+}
+
+function CastleHallwayModule({ position, rotation }: ModuleProps) {
+  return (
+    <group position={position} rotation={rotation}>
+      {/* Floor */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+        <planeGeometry args={[5, 14]} />
+        <meshStandardMaterial color="#5a5a5a" roughness={0.95} />
+      </mesh>
+      {/* Left wall */}
+      <mesh position={[-2.5, 2.5, 0]} castShadow receiveShadow>
+        <boxGeometry args={[0.3, 5, 14]} />
+        <meshStandardMaterial color="#6a6a6a" roughness={0.9} />
+      </mesh>
+      {/* Right wall */}
+      <mesh position={[2.5, 2.5, 0]} castShadow receiveShadow>
+        <boxGeometry args={[0.3, 5, 14]} />
+        <meshStandardMaterial color="#6a6a6a" roughness={0.9} />
+      </mesh>
+      {/* Arched ceiling — half-cylinder */}
+      <mesh position={[0, 4.5, 0]} rotation={[0, 0, 0]}>
+        <cylinderGeometry args={[2.5, 2.5, 14, 16, 1, true, 0, Math.PI]} />
+        <meshStandardMaterial color="#5e5e5e" roughness={0.95} side={THREE.BackSide} />
+      </mesh>
+      {/* Wall torches */}
+      <pointLight position={[-2, 2, -4]} intensity={1.0} color="#ff7722" distance={7} />
+      <pointLight position={[2, 2, 4]} intensity={1.0} color="#ff7722" distance={7} />
+      {/* Torch bracket hints */}
+      {([ [-2.3, 2, -4], [2.3, 2, 4] ] as [number, number, number][]).map((pos, i) => (
+        <mesh key={i} position={pos} castShadow>
+          <boxGeometry args={[0.08, 0.08, 0.3]} />
+          <meshStandardMaterial color="#444" roughness={0.9} />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
+function CastleTowerModule({ position, rotation }: ModuleProps) {
+  const steps = useMemo(
+    () =>
+      Array.from({ length: 16 }, (_, i) => {
+        const angle = (i / 16) * Math.PI * 4;
+        const r = 2.2;
+        return {
+          x: Math.cos(angle) * r,
+          z: Math.sin(angle) * r,
+          y: i * 0.55,
+          rotY: angle,
+        };
+      }),
+    []
+  );
+
+  return (
+    <group position={position} rotation={rotation}>
+      {/* Main tower cylinder */}
+      <mesh position={[0, 5, 0]} castShadow>
+        <cylinderGeometry args={[2.8, 3.2, 10, 12]} />
+        <meshStandardMaterial color="#6a6a6a" roughness={0.9} />
+      </mesh>
+      {/* Parapet at top */}
+      <mesh position={[0, 10.15, 0]}>
+        <cylinderGeometry args={[3.0, 3.0, 0.3, 12]} />
+        <meshStandardMaterial color="#5a5a5a" roughness={0.9} />
+      </mesh>
+      <BattlementRow width={18} y={10.6} z={0} />
+      {/* Spiral steps */}
+      {steps.map((s, i) => (
+        <mesh key={i} position={[s.x, s.y, s.z]} rotation={[0, s.rotY, 0]} castShadow>
+          <boxGeometry args={[1.2, 0.18, 0.55]} />
+          <meshStandardMaterial color="#5a5a5a" roughness={0.95} />
+        </mesh>
+      ))}
+      {/* Vista point light — ambient glow from top */}
+      <pointLight position={[0, 11, 0]} intensity={1.5} color="#c0d8ff" distance={15} />
+    </group>
+  );
+}
+
+// ─── Neon City Modules ────────────────────────────────────────────────────────
+
+function NeonSignPlane({
+  position,
+  color,
+  width,
+  height,
+}: {
+  position: [number, number, number];
+  color: string;
+  width: number;
+  height: number;
+}) {
+  return (
+    <mesh position={position} castShadow>
+      <planeGeometry args={[width, height]} />
+      <meshStandardMaterial
+        color={color}
+        emissive={color}
+        emissiveIntensity={1.5}
+        roughness={0.3}
+        metalness={0.2}
+      />
+    </mesh>
+  );
+}
+
+function CityPlazaModule({ position, rotation }: ModuleProps) {
+  return (
+    <group position={position} rotation={rotation}>
+      {/* Dark wet-look floor */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+        <planeGeometry args={[14, 14]} />
+        <meshStandardMaterial color="#111118" roughness={0.05} metalness={0.8} />
+      </mesh>
+      {/* Neon signs on side planes */}
+      <NeonSignPlane position={[-6.5, 3, 0]} color="#ff2090" width={0.15} height={3} />
+      <NeonSignPlane position={[6.5, 4, -2]} color="#00e5ff" width={0.15} height={2} />
+      <NeonSignPlane position={[0, 3.5, -6.5]} color="#cc00ff" width={5} height={0.12} />
+      {/* Bench silhouettes */}
+      {([-3, 3] as number[]).map((x, i) => (
+        <group key={i} position={[x, 0, 2]}>
+          <mesh position={[0, 0.4, 0]} castShadow>
+            <boxGeometry args={[1.6, 0.08, 0.4]} />
+            <meshStandardMaterial color="#1a1a2e" roughness={0.6} metalness={0.5} />
+          </mesh>
+          <mesh position={[-0.6, 0.2, 0]} castShadow>
+            <boxGeometry args={[0.06, 0.4, 0.4]} />
+            <meshStandardMaterial color="#222" />
+          </mesh>
+          <mesh position={[0.6, 0.2, 0]} castShadow>
+            <boxGeometry args={[0.06, 0.4, 0.4]} />
+            <meshStandardMaterial color="#222" />
+          </mesh>
+        </group>
+      ))}
+      {/* Neon fog atmosphere lights */}
+      <pointLight position={[-4, 1, -3]} intensity={2} color="#ff2090" distance={10} />
+      <pointLight position={[4, 1, 2]} intensity={2} color="#00e5ff" distance={10} />
+    </group>
+  );
+}
+
+function CityAlleyModule({ position, rotation }: ModuleProps) {
+  const escapeSteps = useMemo(
+    () => Array.from({ length: 6 }, (_, i) => ({ y: 0.6 + i * 0.55 })),
+    []
+  );
+
+  return (
+    <group position={position} rotation={rotation}>
+      {/* Alley floor */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+        <planeGeometry args={[4, 14]} />
+        <meshStandardMaterial color="#0e0e16" roughness={0.4} metalness={0.3} />
+      </mesh>
+      {/* Left wall */}
+      <mesh position={[-2, 4, 0]} castShadow receiveShadow>
+        <boxGeometry args={[0.25, 8, 14]} />
+        <meshStandardMaterial color="#1a1a22" roughness={0.8} />
+      </mesh>
+      {/* Right wall */}
+      <mesh position={[2, 4, 0]} castShadow receiveShadow>
+        <boxGeometry args={[0.25, 8, 14]} />
+        <meshStandardMaterial color="#1a1a22" roughness={0.8} />
+      </mesh>
+      {/* Fire escape platform */}
+      <mesh position={[-1.7, 3.5, -4]} castShadow>
+        <boxGeometry args={[0.5, 0.06, 1.2]} />
+        <meshStandardMaterial color="#2a2a35" roughness={0.7} metalness={0.6} />
+      </mesh>
+      {/* Fire escape ladder rungs */}
+      {escapeSteps.map((s, i) => (
+        <mesh key={i} position={[-1.82, s.y, -4.2]} castShadow>
+          <boxGeometry args={[0.04, 0.04, 0.6]} />
+          <meshStandardMaterial color="#333" metalness={0.7} />
+        </mesh>
+      ))}
+      {/* Neon drip from top */}
+      <NeonSignPlane position={[0, 7, -5]} color="#ff2090" width={3.5} height={0.08} />
+      <pointLight position={[0, 6, -3]} intensity={1.5} color="#cc0066" distance={9} />
+      {/* Puddle reflection hint */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.005, 2]}>
+        <planeGeometry args={[3, 4]} />
+        <meshStandardMaterial color="#ff2090" transparent opacity={0.08} roughness={0.0} metalness={1} />
+      </mesh>
+    </group>
+  );
+}
+
+function CityRooftopModule({ position, rotation }: ModuleProps) {
+  return (
+    <group position={position} rotation={rotation}>
+      {/* Flat roof surface */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+        <planeGeometry args={[14, 14]} />
+        <meshStandardMaterial color="#0f0f18" roughness={0.6} metalness={0.3} />
+      </mesh>
+      {/* HVAC box 1 */}
+      <mesh position={[-3, 0.6, -3]} castShadow>
+        <boxGeometry args={[2, 1.2, 1.5]} />
+        <meshStandardMaterial color="#1a1a28" roughness={0.7} metalness={0.4} />
+      </mesh>
+      {/* HVAC box 2 */}
+      <mesh position={[3, 0.4, 2]} castShadow>
+        <boxGeometry args={[1.2, 0.8, 1.2]} />
+        <meshStandardMaterial color="#1c1c2a" roughness={0.7} metalness={0.4} />
+      </mesh>
+      {/* Antenna */}
+      <mesh position={[1, 1.6, -4]} castShadow>
+        <cylinderGeometry args={[0.04, 0.06, 3.2, 6]} />
+        <meshStandardMaterial color="#2a2a3a" roughness={0.5} metalness={0.7} />
+      </mesh>
+      {/* Antenna crossbar */}
+      <mesh position={[1, 2.8, -4]} castShadow>
+        <boxGeometry args={[0.8, 0.04, 0.04]} />
+        <meshStandardMaterial color="#2a2a3a" metalness={0.7} />
+      </mesh>
+      {/* City glow from below — emissive ground plane */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.05, 0]}>
+        <planeGeometry args={[14, 14]} />
+        <meshStandardMaterial
+          color="#4400aa"
+          emissive="#4400aa"
+          emissiveIntensity={0.4}
+          roughness={1}
+        />
+      </mesh>
+      {/* Rooftop glow light */}
+      <pointLight position={[0, 0.5, 0]} intensity={1.0} color="#6600ff" distance={18} />
+    </group>
+  );
+}
+
+// ─── Module registry ──────────────────────────────────────────────────────────
+
+const MODULE_COMPONENTS: Record<string, React.ComponentType<ModuleProps>> = {
+  forest_path_A: ForestPathModule,
+  forest_clearing_B: ForestClearingModule,
+  forest_overlook_C: ForestOverlookModule,
+  castle_courtyard_A: CastleCourtyardModule,
+  castle_hallway_B: CastleHallwayModule,
+  castle_tower_C: CastleTowerModule,
+  city_plaza_A: CityPlazaModule,
+  city_alley_B: CityAlleyModule,
+  city_rooftop_C: CityRooftopModule,
+};
+
+function WorldModule({ mod }: { mod: ResolvedModule }) {
+  const Component = MODULE_COMPONENTS[mod.module_id];
+
+  if (!Component) {
+    // Fallback: render a labeled box for unknown modules
+    return (
+      <mesh
+        position={toXYZ(mod.transform.position)}
+        rotation={toXYZ(mod.transform.rotation)}
+        scale={toXYZ(mod.transform.scale)}
+        castShadow
+        receiveShadow
+      >
+        <boxGeometry args={[mod.size[0], mod.size[1], mod.size[2]]} />
+        <meshStandardMaterial color={mod.color} roughness={0.8} metalness={0.1} transparent opacity={0.7} />
+      </mesh>
+    );
+  }
+
+  return (
+    <Component
+      position={toXYZ(mod.transform.position)}
+      rotation={toXYZ(mod.transform.rotation)}
+    />
+  );
+}
+
+// ─── Prop Components ──────────────────────────────────────────────────────────
+
+function LanternProp({ position }: { position: [number, number, number] }) {
+  const groupRef = useRef<THREE.Group>(null);
+
+  useFrame(({ clock }) => {
+    if (groupRef.current) {
+      groupRef.current.rotation.z = Math.sin(clock.elapsedTime * 0.8) * 0.08;
+    }
+  });
+
+  return (
+    <group ref={groupRef} position={position}>
+      {/* Hanging wire */}
+      <mesh position={[0, 0.4, 0]}>
+        <cylinderGeometry args={[0.01, 0.01, 0.8, 4]} />
+        <meshStandardMaterial color="#555" />
+      </mesh>
+      {/* Lantern body */}
+      <mesh position={[0, 0, 0]} castShadow>
+        <sphereGeometry args={[0.22, 10, 8]} />
+        <meshStandardMaterial
+          color="#ffd86b"
+          emissive="#ffd86b"
+          emissiveIntensity={1.2}
+          roughness={0.2}
+          transparent
+          opacity={0.9}
+        />
+      </mesh>
+      <pointLight position={[0, 0, 0]} intensity={1.5} color="#ffd86b" distance={5} />
+    </group>
+  );
+}
+
+function CampStoolProp({ position }: { position: [number, number, number] }) {
+  const legPositions: [number, number, number][] = [
+    [-0.18, -0.18, -0.18],
+    [0.18, -0.18, -0.18],
+    [-0.18, -0.18, 0.18],
+    [0.18, -0.18, 0.18],
+  ];
+
+  return (
+    <group position={position}>
+      {/* Seat */}
+      <mesh position={[0, 0.35, 0]} castShadow>
+        <cylinderGeometry args={[0.25, 0.25, 0.06, 12]} />
+        <meshStandardMaterial color="#8b5a3c" roughness={0.8} />
+      </mesh>
+      {/* Legs */}
+      {legPositions.map((lp, i) => (
+        <mesh key={i} position={[lp[0], lp[1] + 0.26, lp[2]]} castShadow>
+          <cylinderGeometry args={[0.025, 0.025, 0.44, 5]} />
+          <meshStandardMaterial color="#6b3e26" roughness={0.9} />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
+function RuneObeliskProp({ position }: { position: [number, number, number] }) {
+  const meshRef = useRef<THREE.Mesh>(null);
+
+  useFrame(({ clock }) => {
+    if (meshRef.current) {
+      meshRef.current.rotation.y = clock.elapsedTime * 0.3;
+    }
+  });
+
+  return (
+    <group position={position}>
+      {/* Base */}
+      <mesh position={[0, 0.15, 0]} castShadow>
+        <boxGeometry args={[0.6, 0.3, 0.6]} />
+        <meshStandardMaterial color="#3a3a4a" roughness={0.8} />
+      </mesh>
+      {/* Hexagonal prism body */}
+      <mesh ref={meshRef} position={[0, 1.2, 0]} castShadow>
+        <cylinderGeometry args={[0.22, 0.28, 2.1, 6]} />
+        <meshStandardMaterial
+          color="#1a1a4a"
+          emissive="#3333cc"
+          emissiveIntensity={0.6}
+          roughness={0.4}
+          metalness={0.3}
+        />
+      </mesh>
+      {/* Tip */}
+      <mesh position={[0, 2.4, 0]} castShadow>
+        <cylinderGeometry args={[0, 0.22, 0.5, 6]} />
+        <meshStandardMaterial color="#2222aa" emissive="#4444ff" emissiveIntensity={0.8} />
+      </mesh>
+      <pointLight position={[0, 1.5, 0]} intensity={0.8} color="#4444ff" distance={6} />
+    </group>
+  );
+}
+
+function WallTorchProp({ position }: { position: [number, number, number] }) {
+  const flameRef = useRef<THREE.Mesh>(null);
+
+  useFrame(({ clock }) => {
+    if (flameRef.current) {
+      const t = clock.elapsedTime;
+      flameRef.current.scale.y = 0.85 + Math.sin(t * 8.3) * 0.2 + Math.sin(t * 13.7) * 0.1;
+      flameRef.current.scale.x = 0.9 + Math.sin(t * 6.1) * 0.15;
+    }
+  });
+
+  return (
+    <group position={position}>
+      {/* Bracket */}
+      <mesh position={[0, 0, -0.1]} castShadow>
+        <boxGeometry args={[0.08, 0.08, 0.2]} />
+        <meshStandardMaterial color="#444" roughness={0.9} metalness={0.5} />
+      </mesh>
+      {/* Torch stick */}
+      <mesh position={[0, 0.2, 0]} castShadow>
+        <cylinderGeometry args={[0.03, 0.035, 0.4, 5]} />
+        <meshStandardMaterial color="#5a3a1a" roughness={0.95} />
+      </mesh>
+      {/* Flame cone */}
+      <mesh ref={flameRef} position={[0, 0.55, 0]} castShadow>
+        <coneGeometry args={[0.1, 0.35, 6]} />
+        <meshStandardMaterial
+          color="#ff5500"
+          emissive="#ff6600"
+          emissiveIntensity={2.5}
+          roughness={0.2}
+          transparent
+          opacity={0.9}
+        />
+      </mesh>
+      <pointLight position={[0, 0.6, 0]} intensity={1.2} color="#ff6600" distance={6} />
+    </group>
+  );
+}
+
+function KnightStatueProp({ position }: { position: [number, number, number] }) {
+  // LatheGeometry silhouette — points defining a simplified humanoid side profile
+  const lathePoints = useMemo(() => {
+    const pts: THREE.Vector2[] = [];
+    // base
+    pts.push(new THREE.Vector2(0.3, 0));
+    pts.push(new THREE.Vector2(0.28, 0.1));
+    // legs/torso
+    pts.push(new THREE.Vector2(0.22, 0.5));
+    pts.push(new THREE.Vector2(0.28, 0.9));
+    pts.push(new THREE.Vector2(0.32, 1.1));
+    // chest
+    pts.push(new THREE.Vector2(0.3, 1.5));
+    // shoulders narrow
+    pts.push(new THREE.Vector2(0.25, 1.7));
+    // neck
+    pts.push(new THREE.Vector2(0.12, 1.8));
+    // head
+    pts.push(new THREE.Vector2(0.18, 1.95));
+    pts.push(new THREE.Vector2(0.2, 2.15));
+    pts.push(new THREE.Vector2(0.17, 2.35));
+    // helmet crest
+    pts.push(new THREE.Vector2(0.08, 2.5));
+    pts.push(new THREE.Vector2(0.02, 2.55));
+    return pts;
+  }, []);
+
+  return (
+    <group position={position}>
+      {/* Pedestal */}
+      <mesh position={[0, 0.2, 0]} castShadow>
+        <boxGeometry args={[0.7, 0.4, 0.7]} />
+        <meshStandardMaterial color="#5a5a5a" roughness={0.9} metalness={0.1} />
+      </mesh>
+      {/* Lathe silhouette body */}
+      <mesh position={[0, 0.4, 0]} castShadow>
+        <latheGeometry args={[lathePoints, 12]} />
+        <meshStandardMaterial color="#888" roughness={0.2} metalness={0.8} />
+      </mesh>
+    </group>
+  );
+}
+
+function NeonSignProp({ position }: { position: [number, number, number] }) {
+  return (
+    <group position={position}>
+      {/* Frame */}
+      <mesh position={[0, 0, -0.05]} castShadow>
+        <boxGeometry args={[2.2, 0.8, 0.06]} />
+        <meshStandardMaterial color="#1a1a1a" roughness={0.6} metalness={0.6} />
+      </mesh>
+      {/* Emissive sign face */}
+      <mesh position={[0, 0, 0]}>
+        <planeGeometry args={[2.0, 0.6]} />
+        <meshStandardMaterial
+          color="#ff00ff"
+          emissive="#ff00ff"
+          emissiveIntensity={2.0}
+          roughness={0.1}
+        />
+      </mesh>
+      <pointLight position={[0, 0, 0.3]} intensity={1.0} color="#ff00ff" distance={6} />
+    </group>
+  );
+}
+
+function HoloboardProp({ position }: { position: [number, number, number] }) {
+  const matRef = useRef<THREE.MeshStandardMaterial>(null);
+
+  useFrame(({ clock }) => {
+    if (matRef.current?.map) {
+      matRef.current.map.offset.y = (clock.elapsedTime * 0.15) % 1;
+      matRef.current.map.needsUpdate = true;
+    }
+    if (matRef.current) {
+      matRef.current.emissiveIntensity = 1.2 + Math.sin(clock.elapsedTime * 2.5) * 0.3;
+    }
+  });
+
+  return (
+    <group position={position}>
+      {/* Stand */}
+      <mesh position={[0, 0.5, 0]} castShadow>
+        <cylinderGeometry args={[0.04, 0.06, 1.0, 6]} />
+        <meshStandardMaterial color="#2a2a3a" roughness={0.4} metalness={0.8} />
+      </mesh>
+      {/* Holographic panel */}
+      <mesh position={[0, 1.3, 0]}>
+        <planeGeometry args={[1.4, 0.9]} />
+        <meshStandardMaterial
+          ref={matRef}
+          color="#00ffff"
+          emissive="#00ffff"
+          emissiveIntensity={1.2}
+          roughness={0.0}
+          transparent
+          opacity={0.75}
+        />
+      </mesh>
+      <pointLight position={[0, 1.3, 0.3]} intensity={0.8} color="#00ffff" distance={5} />
+    </group>
+  );
+}
+
+// ─── Prop registry ────────────────────────────────────────────────────────────
+
+type PropComponent = React.ComponentType<{ position: [number, number, number] }>;
+
+const PROP_COMPONENTS: Record<string, PropComponent> = {
+  lantern_hanging: LanternProp,
+  camp_stool: CampStoolProp,
+  rune_obelisk: RuneObeliskProp,
+  wall_torch: WallTorchProp,
+  knight_statue: KnightStatueProp,
+  neon_sign: NeonSignProp,
+  holoboard: HoloboardProp,
+};
+
+function WorldProp({ prop }: { prop: ResolvedProp }) {
+  const Component = PROP_COMPONENTS[prop.prop_id];
+  const pos = toXYZ(prop.world_position);
+
+  if (!Component) {
+    // Fallback sphere for unknown props
+    return (
+      <mesh position={pos} castShadow>
+        <sphereGeometry args={[0.35, 12, 10]} />
+        <meshStandardMaterial color={prop.color} emissive={prop.color} emissiveIntensity={0.5} roughness={0.3} />
+      </mesh>
+    );
+  }
+
+  return <Component position={pos} />;
+}
+
+// ─── Atmosphere lighting by world family ─────────────────────────────────────
+
+function WorldAtmosphere({ worldFamily }: { worldFamily: string }) {
+  switch (worldFamily) {
+    case 'magical_forest':
+      return (
+        <>
+          <ambientLight intensity={0.25} color="#4060a0" />
+          <directionalLight position={[5, 10, 5]} intensity={0.5} color="#b0c8ff" castShadow />
+          <pointLight position={[0, 6, 0]} intensity={0.4} color="#40aa80" distance={20} />
+        </>
+      );
+    case 'enchanted_castle':
+      return (
+        <>
+          <ambientLight intensity={0.2} color="#503820" />
+          <directionalLight position={[-4, 12, -2]} intensity={0.6} color="#ffd060" castShadow />
+          <pointLight position={[0, 5, 0]} intensity={0.3} color="#ffaa44" distance={25} />
+        </>
+      );
+    case 'neon_city':
+      return (
+        <>
+          <ambientLight intensity={0.15} color="#0a0015" />
+          <directionalLight position={[0, 20, 0]} intensity={0.2} color="#4400aa" castShadow />
+          <pointLight position={[0, 3, 0]} intensity={0.5} color="#6600cc" distance={30} />
+        </>
+      );
+    default:
+      return (
+        <>
+          <ambientLight intensity={0.3} color="#6080c0" />
+          <directionalLight position={[8, 12, 8]} intensity={0.7} color="#c0d8ff" castShadow />
+        </>
+      );
+  }
+}
+
+// ─── Main renderer ────────────────────────────────────────────────────────────
+
+export function WorldModuleRenderer({ manifest }: WorldModuleRendererProps) {
+  return (
+    <>
+      <WorldAtmosphere worldFamily={manifest.world_family} />
+
+      {manifest.modules.map((mod) => (
+        <WorldModule key={mod.instance_id} mod={mod} />
+      ))}
+
+      {manifest.props.map((prop, i) => (
+        <WorldProp key={`${prop.prop_id}-${i}`} prop={prop} />
+      ))}
+    </>
+  );
+}
+
+export default WorldModuleRenderer;
