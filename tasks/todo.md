@@ -8,6 +8,23 @@
 - [x] Upgrade `/create` with a real planner/debug drawer that shows actual tool history, termination reason, and actionable failures.
 - [x] Run a real prompt matrix through `/plan` and `/api/orchestrate`, record results in markdown, and verify the slice before the next checkpoint commit.
 
+Review 2026-03-28:
+- Targeted orchestrator verification passed:
+  - `services/orchestrator/tests/test_planner.py`
+  - `services/orchestrator/tests/test_planner_integration.py`
+  - `services/orchestrator/tests/test_routes.py`
+  - `services/orchestrator/tests/test_tool_bridge.py`
+- Live eval log is recorded in `tasks/agent-loop-eval-2026-03-28.md`.
+- Verified live wins:
+  - direct `/plan` compiled the simple forest, academy, and neon prompts in the checked pass
+  - proxied `/api/orchestrate` compiled the simple forest and 2-module forest prompts in the checked pass
+- Remaining real gaps:
+  - forest resting-spot prompt variance can still produce bad connection/module refs and invalid anchors
+  - the checked castle prompt still stalls on `PROP_ANCHOR_TAG_MISMATCH`
+- Existing unrelated repo debt remains:
+  - `pnpm --filter @world-gen/web typecheck` fails in `apps/web/src/app/page.tsx`
+  - `pnpm --filter @world-gen/web typecheck` fails in `packages/world-engine/src/validator.ts`
+
 ## Active Slice: Codebase Re-ground + Markdown Reconciliation
 
 - [x] Inspect the latest repo structure, docs, and dirty working tree without building so this pass reflects the current `HEAD` and local edits.
