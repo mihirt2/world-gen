@@ -85,13 +85,118 @@ export const BudgetReportSchema = z.object({
 });
 
 const PrimitiveValueSchema = z.union([z.string(), finiteNumber, z.boolean()]);
+const ConnectorTypeValues = ["path"] as const;
+const AnchorKindValues = [
+  "prop",
+  "character_spawn",
+  "interaction",
+  "focal",
+  "look_target",
+] as const;
+const WorldThemeIdValues = ["forest", "castle", "neon", "academy"] as const;
+const ModuleTemplateIdValues = [
+  "path_segment",
+  "clearing",
+  "vista_platform",
+  "courtyard",
+  "corridor",
+  "tower",
+  "library",
+  "plaza",
+  "alley",
+  "rooftop",
+  "garden",
+  "market",
+  "subway",
+  "ruins",
+] as const;
+const PropTemplateIdValues = [
+  "lantern",
+  "torch",
+  "stool",
+  "statue",
+  "sign",
+  "holoboard",
+  "obelisk",
+  "mushroom",
+  "tome",
+  "crystal",
+  "fountain",
+  "vendor_stall",
+  "crystal_orb",
+] as const;
+const SurfaceMaterialIdValues = [
+  "forest_ground",
+  "dirt_path",
+  "castle_stone",
+  "academy_stone",
+  "neon_asphalt",
+  "garden_ground",
+  "ruins_stone",
+  "library_floor",
+  "subway_platform",
+] as const;
+const ScatterKindValues = [
+  "trees",
+  "rocks",
+  "mushrooms",
+  "crates",
+  "bookshelves",
+  "neon_panels",
+  "herbs",
+  "benches",
+] as const;
+const ScatterZoneValues = ["center", "edge", "corners", "perimeter"] as const;
+const RenderOpeningSideValues = ["north", "south", "east", "west"] as const;
+const RuntimeSocketRoleValues = [
+  "prop_attach",
+  "npc_spawn",
+  "interaction_focus",
+  "look_at",
+  "patrol",
+] as const;
+const WalkableSurfaceKindValues = [
+  "path",
+  "platform",
+  "interior",
+  "garden",
+  "plaza",
+] as const;
+const TraceTerminationReasonValues = [
+  "compiled",
+  "max_iterations",
+  "tool_error",
+  "model_stopped",
+  "invalid_tool_call",
+  "validation_unresolved",
+] as const;
+
+export const ConnectorTypeSchema = z.enum(ConnectorTypeValues);
+export const AnchorKindSchema = z.enum(AnchorKindValues);
+export const WorldThemeIdSchema = z.enum(WorldThemeIdValues);
+export const ModuleTemplateIdSchema = z.enum(ModuleTemplateIdValues);
+export const PropTemplateIdSchema = z.enum(PropTemplateIdValues);
+export const SurfaceMaterialIdSchema = z.enum(SurfaceMaterialIdValues);
+export const ScatterKindSchema = z.enum(ScatterKindValues);
+export const ScatterZoneSchema = z.enum(ScatterZoneValues);
+export const RenderOpeningSideSchema = z.enum(RenderOpeningSideValues);
+export const RuntimeSocketRoleSchema = z.enum(RuntimeSocketRoleValues);
+export const WalkableSurfaceKindSchema = z.enum(WalkableSurfaceKindValues);
+export const TraceTerminationReasonSchema = z.enum(TraceTerminationReasonValues);
+
+export const RenderScatterLayerSchema = z.object({
+  kind: ScatterKindSchema,
+  density: z.number().int().nonnegative(),
+  zone: ScatterZoneSchema,
+  seed_offset: z.number().int().optional(),
+});
 
 export const RenderPlanThemeSchema = z.object({
   world_family: z.string().min(1),
-  palette_id: z.string().min(1),
+  palette_id: WorldThemeIdSchema,
   lighting_preset_id: z.string().min(1),
   environment_preset_id: z.string().min(1),
-  ground_preset_id: z.string().min(1),
+  ground_preset_id: SurfaceMaterialIdSchema,
 });
 
 export const RenderModuleNodeSchema = z.object({
@@ -99,13 +204,14 @@ export const RenderModuleNodeSchema = z.object({
   kind: z.literal("module_recipe"),
   source_module_instance_id: z.string().min(1),
   source_module_id: z.string().min(1),
-  template_id: z.string().min(1),
-  theme_variant: z.string().min(1),
-  surface_id: z.string().min(1),
+  template_id: ModuleTemplateIdSchema,
+  theme_variant: WorldThemeIdSchema,
+  surface_id: SurfaceMaterialIdSchema,
   transform: TransformSchema,
   size: Vector3Schema,
-  opening_sides: z.array(z.enum(["north", "south", "east", "west"])),
+  opening_sides: z.array(RenderOpeningSideSchema),
   params: z.record(z.string(), PrimitiveValueSchema),
+  scatter_layers: z.array(RenderScatterLayerSchema).default([]),
 });
 
 export const RenderPropNodeSchema = z.object({
@@ -113,8 +219,8 @@ export const RenderPropNodeSchema = z.object({
   kind: z.literal("prop_recipe"),
   source_prop_id: z.string().min(1),
   source_anchor_ref: z.string().min(1),
-  template_id: z.string().min(1),
-  theme_variant: z.string().min(1),
+  template_id: PropTemplateIdSchema,
+  theme_variant: WorldThemeIdSchema,
   world_position: Vector3Schema,
   anchor_offset: Vector3Schema.optional(),
   params: z.record(z.string(), PrimitiveValueSchema),
@@ -144,13 +250,7 @@ export const RenderPlanSchema = z.object({
 
 export const RuntimeSocketSchema = z.object({
   socket_id: z.string().min(1),
-  role: z.enum([
-    "prop_attach",
-    "npc_spawn",
-    "interaction_focus",
-    "look_at",
-    "patrol",
-  ]),
+  role: RuntimeSocketRoleSchema,
   module_instance_id: z.string().min(1),
   world_position: Vector3Schema,
   tags: z.array(z.string()),
@@ -159,7 +259,7 @@ export const RuntimeSocketSchema = z.object({
 
 export const WalkableFootprintSchema = z.object({
   module_instance_id: z.string().min(1),
-  surface_kind: z.string().min(1),
+  surface_kind: WalkableSurfaceKindSchema,
   transform: TransformSchema,
   size: Vector3Schema,
 });
@@ -175,19 +275,19 @@ export const SceneTraceSchema = z.object({
   director_model: z.string().min(1).optional(),
   refiner_model: z.string().min(1).optional(),
   iteration_count: z.number().int().nonnegative().default(0),
-  termination_reason: z.string().min(1).default("compiled"),
+  termination_reason: TraceTerminationReasonSchema.default("compiled"),
   stage_latencies_ms: z.record(z.string(), finiteNumber).default({}),
 });
 
 export const ResolvedConnectorSchema = z.object({
   id: z.string().min(1),
-  type: z.string().min(1),
+  type: ConnectorTypeSchema,
   world_position: Vector3Schema,
 });
 
 export const ResolvedAnchorSchema = z.object({
   id: z.string().min(1),
-  kind: z.string().min(1),
+  kind: AnchorKindSchema,
   tags: z.array(z.string()),
   world_position: Vector3Schema,
 });
@@ -252,6 +352,19 @@ export type SceneConstraints = z.infer<typeof ConstraintsSchema>;
 export type SceneSpecDraft = z.infer<typeof SceneSpecDraftSchema>;
 export type ValidationIssue = z.infer<typeof ValidationIssueSchema>;
 export type BudgetReport = z.infer<typeof BudgetReportSchema>;
+export type ConnectorType = z.infer<typeof ConnectorTypeSchema>;
+export type AnchorKind = z.infer<typeof AnchorKindSchema>;
+export type WorldThemeId = z.infer<typeof WorldThemeIdSchema>;
+export type ModuleTemplateId = z.infer<typeof ModuleTemplateIdSchema>;
+export type PropTemplateId = z.infer<typeof PropTemplateIdSchema>;
+export type SurfaceMaterialId = z.infer<typeof SurfaceMaterialIdSchema>;
+export type ScatterKind = z.infer<typeof ScatterKindSchema>;
+export type ScatterZone = z.infer<typeof ScatterZoneSchema>;
+export type RenderOpeningSide = z.infer<typeof RenderOpeningSideSchema>;
+export type RuntimeSocketRole = z.infer<typeof RuntimeSocketRoleSchema>;
+export type WalkableSurfaceKind = z.infer<typeof WalkableSurfaceKindSchema>;
+export type TraceTerminationReason = z.infer<typeof TraceTerminationReasonSchema>;
+export type RenderScatterLayer = z.infer<typeof RenderScatterLayerSchema>;
 export type RenderPlanTheme = z.infer<typeof RenderPlanThemeSchema>;
 export type RenderModuleNode = z.infer<typeof RenderModuleNodeSchema>;
 export type RenderPropNode = z.infer<typeof RenderPropNodeSchema>;

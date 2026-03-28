@@ -246,6 +246,7 @@ export function compileScene(
         module.connectors.map((connector) => connector.id),
       ),
       params: module.render_recipe.params,
+      scatter_layers: module.render_recipe.scatter_layers ?? [],
     };
   });
 

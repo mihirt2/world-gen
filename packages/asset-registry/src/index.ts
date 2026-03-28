@@ -1,74 +1,100 @@
 import type { Vector3 } from "@world-gen/scene-schema";
 
-export type ConnectorType = "path";
-export type AnchorKind =
-  | "prop"
-  | "character_spawn"
-  | "interaction"
-  | "focal"
-  | "look_target";
-export type WorldThemeId = "forest" | "castle" | "neon" | "academy";
-export type ModuleTemplateId =
-  | "path_segment"
-  | "clearing"
-  | "vista_platform"
-  | "courtyard"
-  | "corridor"
-  | "tower"
-  | "library"
-  | "plaza"
-  | "alley"
-  | "rooftop"
-  | "garden"
-  | "market"
-  | "subway"
-  | "ruins";
-export type PropTemplateId =
-  | "lantern"
-  | "torch"
-  | "stool"
-  | "statue"
-  | "sign"
-  | "holoboard"
-  | "obelisk"
-  | "mushroom"
-  | "tome"
-  | "crystal"
-  | "fountain"
-  | "vendor_stall"
-  | "crystal_orb";
-export type SurfaceMaterialId =
-  | "forest_ground"
-  | "dirt_path"
-  | "castle_stone"
-  | "academy_stone"
-  | "neon_asphalt"
-  | "garden_ground"
-  | "ruins_stone"
-  | "library_floor"
-  | "subway_platform";
-export type ScatterKind =
-  | "trees"
-  | "rocks"
-  | "mushrooms"
-  | "crates"
-  | "bookshelves"
-  | "neon_panels"
-  | "herbs"
-  | "benches";
-export type ScatterZone = "center" | "edge" | "corners" | "perimeter";
-export type RuntimeSocketRole =
-  | "prop_attach"
-  | "npc_spawn"
-  | "interaction_focus"
-  | "look_at"
-  | "patrol";
-export type WalkableSurfaceKind =
-  | "path"
-  | "platform"
-  | "interior"
-  | "garden"
-  | "plaza";
+export const CONNECTOR_TYPES = ["path"] as const;
+export type ConnectorType = (typeof CONNECTOR_TYPES)[number];
+
+export const ANCHOR_KINDS = [
+  "prop",
+  "character_spawn",
+  "interaction",
+  "focal",
+  "look_target",
+] as const;
+export type AnchorKind = (typeof ANCHOR_KINDS)[number];
+
+export const WORLD_THEME_IDS = ["forest", "castle", "neon", "academy"] as const;
+export type WorldThemeId = (typeof WORLD_THEME_IDS)[number];
+
+export const MODULE_TEMPLATE_IDS = [
+  "path_segment",
+  "clearing",
+  "vista_platform",
+  "courtyard",
+  "corridor",
+  "tower",
+  "library",
+  "plaza",
+  "alley",
+  "rooftop",
+  "garden",
+  "market",
+  "subway",
+  "ruins",
+] as const;
+export type ModuleTemplateId = (typeof MODULE_TEMPLATE_IDS)[number];
+
+export const PROP_TEMPLATE_IDS = [
+  "lantern",
+  "torch",
+  "stool",
+  "statue",
+  "sign",
+  "holoboard",
+  "obelisk",
+  "mushroom",
+  "tome",
+  "crystal",
+  "fountain",
+  "vendor_stall",
+  "crystal_orb",
+] as const;
+export type PropTemplateId = (typeof PROP_TEMPLATE_IDS)[number];
+
+export const SURFACE_MATERIAL_IDS = [
+  "forest_ground",
+  "dirt_path",
+  "castle_stone",
+  "academy_stone",
+  "neon_asphalt",
+  "garden_ground",
+  "ruins_stone",
+  "library_floor",
+  "subway_platform",
+] as const;
+export type SurfaceMaterialId = (typeof SURFACE_MATERIAL_IDS)[number];
+
+export const SCATTER_KINDS = [
+  "trees",
+  "rocks",
+  "mushrooms",
+  "crates",
+  "bookshelves",
+  "neon_panels",
+  "herbs",
+  "benches",
+] as const;
+export type ScatterKind = (typeof SCATTER_KINDS)[number];
+
+export const SCATTER_ZONES = ["center", "edge", "corners", "perimeter"] as const;
+export type ScatterZone = (typeof SCATTER_ZONES)[number];
+
+export const RUNTIME_SOCKET_ROLES = [
+  "prop_attach",
+  "npc_spawn",
+  "interaction_focus",
+  "look_at",
+  "patrol",
+] as const;
+export type RuntimeSocketRole = (typeof RUNTIME_SOCKET_ROLES)[number];
+
+export const WALKABLE_SURFACE_KINDS = [
+  "path",
+  "platform",
+  "interior",
+  "garden",
+  "plaza",
+] as const;
+export type WalkableSurfaceKind = (typeof WALKABLE_SURFACE_KINDS)[number];
 
 export interface ScatterLayerSpec {
   kind: ScatterKind;
@@ -1096,6 +1122,44 @@ function getPropRenderRecipe(propId: string): PropRenderRecipe {
   return recipe;
 }
 
+function socketRoleForAnchorKind(kind: AnchorKind): RuntimeSocketRole {
+  switch (kind) {
+    case "prop":
+      return "prop_attach";
+    case "character_spawn":
+      return "npc_spawn";
+    case "interaction":
+      return "interaction_focus";
+    case "focal":
+    case "look_target":
+      return "look_at";
+  }
+}
+
+function walkableSurfaceKindForTemplate(templateId: ModuleTemplateId): WalkableSurfaceKind {
+  switch (templateId) {
+    case "path_segment":
+      return "path";
+    case "courtyard":
+    case "plaza":
+    case "market":
+      return "plaza";
+    case "garden":
+    case "clearing":
+    case "vista_platform":
+      return "garden";
+    case "tower":
+    case "rooftop":
+      return "platform";
+    case "corridor":
+    case "library":
+    case "alley":
+    case "subway":
+    case "ruins":
+      return "interior";
+  }
+}
+
 function deriveModuleRuntimeProfile(module: {
   size: Vector3;
   tags: string[];
@@ -1104,7 +1168,7 @@ function deriveModuleRuntimeProfile(module: {
 }): ModuleRuntimeProfile {
   const socketDefs: RuntimeSocketDefinition[] = module.anchors.map((anchor) => ({
     id: `socket_${anchor.id}`,
-    role: "prop_attach",
+    role: socketRoleForAnchorKind(anchor.kind),
     local_position: anchor.local_position,
     tags: anchor.tags,
     source_anchor_id: anchor.id,
@@ -1135,21 +1199,7 @@ function deriveModuleRuntimeProfile(module: {
   }
 
   return {
-    walkable_surface_kind:
-      module.render_recipe.template_id === "path_segment"
-        ? "path"
-        : module.render_recipe.template_id === "courtyard" ||
-            module.render_recipe.template_id === "plaza" ||
-            module.render_recipe.template_id === "market"
-          ? "plaza"
-          : module.render_recipe.template_id === "garden" ||
-              module.render_recipe.template_id === "clearing" ||
-              module.render_recipe.template_id === "vista_platform"
-            ? "garden"
-            : module.render_recipe.template_id === "tower" ||
-                module.render_recipe.template_id === "rooftop"
-              ? "platform"
-              : "interior",
+    walkable_surface_kind: walkableSurfaceKindForTemplate(module.render_recipe.template_id),
     socket_defs: socketDefs,
   };
 }

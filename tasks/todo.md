@@ -9,13 +9,33 @@
 - [ ] Harden the pipeline around explicit stage traces/failures and remove silent fake-success behavior from MVP mode.
 - [ ] Verify each chunk with workspace tests plus bounded real API-backed smoke tests, then add a review summary and commit checkpoint.
 
+## Current Chunk: Shared Contract Tightening
+
+- [x] Re-read `packages/asset-registry` and `packages/scene-schema` on the latest `HEAD` and keep this slice isolated from `packages/world-engine` and `apps/web`.
+- [x] Make the registry render/runtime metadata explicit enough for forward-compatible sockets without changing the semantic planning layer.
+- [x] Tighten `packages/scene-schema` render/runtime manifest validation so template, theme, surface, anchor, and socket values are not free-form strings.
+- [x] Add focused schema tests that prove the stricter compiled-manifest contract accepts valid manifests and rejects invalid runtime/render metadata.
+- [x] Leave a short review note for this shared-contract pass before moving back to renderer work.
+
 ## Current Chunk: Contract-First Render/Runtime Plan
 
 - [x] Extend `packages/asset-registry` with render recipe metadata and forward-compatible runtime/socket metadata.
 - [x] Extend `packages/scene-schema` with `render_plan`, `runtime_surfaces`, and trace artifacts while preserving the semantic manifest layer.
 - [x] Update `packages/world-engine` compiler output to emit normalized render/runtime data for every supported catalog asset.
 - [x] Add or update tests for the new registry/schema/compiler contracts before touching the renderer.
-- [ ] Commit this chunk as a verified checkpoint before renderer migration starts.
+- [x] Commit this chunk as a verified checkpoint before renderer migration starts.
+
+## Current Chunk: Template Renderer Migration
+
+- [x] Replace the main render path in `apps/web/src/components/scene/WorldModuleRenderer.tsx` so it consumes `manifest.render_plan`.
+- [x] Introduce reusable module/prop template components and atmosphere presets instead of dispatching primarily on `module_id`, `prop_id`, and `world_family`.
+- [x] Keep a transitional fallback path so supported scenes still render while template coverage is completed.
+- [x] Update frontend tests/types and `/create` integration if the renderer contract requires any UI adjustments.
+- [x] Verify with workspace typecheck/test/build and a bounded real smoke test before the next checkpoint commit.
+- Current pass scope:
+  - keep edits isolated to `apps/web/src/components/scene`
+  - prefer template-level geometry/preset rendering on the `render_plan` path
+  - use legacy asset-specific components only as a transitional enhancement/fallback
 
 ## Active Slice: Merge `origin/integration` Into `vrathi101`
 
@@ -126,6 +146,21 @@
   - `packages/world-engine` compiler now emits normalized render nodes, walkable footprints, and runtime sockets directly from registry metadata, so the renderer and later runtime systems no longer need to infer those contracts ad hoc.
   - Verification passed with targeted package tests (`@world-gen/scene-schema`, `@world-gen/world-engine`), full workspace `pnpm typecheck`, full workspace `pnpm test`, and full workspace `pnpm build`.
   - The earlier `pnpm test` / `pnpm build` sandbox failures were environmental (`uv` cache access); rerunning outside the sandbox verified the repo state cleanly.
+  - Verified checkpoint commit: `9d3d437` (`feat: add render and runtime scene contracts`).
+
+- Shared-contract tightening review:
+  - `packages/asset-registry` now derives runtime sockets from anchor intent instead of assuming every anchor is a prop attachment, which keeps current semantic anchors intact while making future character/interaction sockets explicit.
+  - `packages/scene-schema` now validates render templates, theme variants, surface ids, connector types, anchor kinds, walkable surface kinds, and trace termination reasons as closed sets rather than arbitrary strings.
+  - Focused verification passed for the owned packages with `pnpm --filter @world-gen/scene-schema test`, `pnpm --filter @world-gen/scene-schema typecheck`, and `pnpm --filter @world-gen/asset-registry typecheck`.
+
+- Template renderer migration review:
+  - `WorldModuleRenderer.tsx` now uses `render_plan` as the primary render boundary and keeps supported scenes on reusable template families instead of `module_id` / `world_family` dispatch.
+  - `scatter_layers` now flow from registry metadata through the compiled manifest into the template renderer, so trees, rocks, mushrooms, bookshelves, neon panels, herbs, and benches are render-plan-driven scene dressing rather than scene-specific branching.
+  - Frontend compatibility surfaces now expose render/runtime/trace metadata so `/create`, `scene-preview`, and the debug panel continue to work against the richer manifest.
+  - Verification passed with `pnpm --filter @world-gen/web typecheck`, `pnpm --filter @world-gen/web build`, workspace `pnpm typecheck`, workspace `pnpm test`, and workspace `pnpm build`.
+  - Live smoke on `http://127.0.0.1:8100/plan` confirmed the planner/compiler path still works end to end:
+    - the prompt `moonlit magical forest path with a hanging lantern and a small resting spot` did not compile under `max_iterations: 2` because the repair loop exhausted its turn budget
+    - the same prompt compiled successfully under `max_iterations: 4`, yielding a manifest with 2 module recipes, 3 prop recipes, registry-driven `scatter_layers`, and runtime sockets including `npc_spawn` and `interaction_focus`
 
 - Integration merge review:
   - `origin/integration` merged cleanly into `vrathi101`; Git auto-merged the only overlapping committed files, `apps/web/src/app/page.tsx` and `pnpm-lock.yaml`, without manual conflict markers.

@@ -156,6 +156,7 @@ describe("scene pipeline", () => {
     expect(moduleNodes).toHaveLength(2);
     expect(propNodes).toHaveLength(2);
     expect(moduleNodes[0]?.template_id).toBe("path_segment");
+    expect(moduleNodes[0]?.scatter_layers[0]?.kind).toBe("trees");
     expect(propNodes[0]?.template_id).toBe("lantern");
   });
 });

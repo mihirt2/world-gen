@@ -4,11 +4,25 @@ import { OrbitControls } from "@react-three/drei";
 import { Canvas } from "@react-three/fiber";
 import type { CompiledSceneManifest, ResolvedModule, Vector3 } from "@world-gen/scene-schema";
 
+type LegacyCompatibleManifest = Omit<
+  CompiledSceneManifest,
+  "render_plan" | "runtime_surfaces" | "trace"
+> & {
+  render_plan?: CompiledSceneManifest["render_plan"];
+  runtime_surfaces?: CompiledSceneManifest["runtime_surfaces"];
+  trace?: CompiledSceneManifest["trace"];
+};
+
 type ScenePreviewProps = {
-  manifest: CompiledSceneManifest;
+  manifest: LegacyCompatibleManifest;
 };
 
 export function ScenePreview({ manifest }: ScenePreviewProps) {
+  const renderNodeCount = manifest.render_plan?.nodes.length ?? 0;
+  const walkableCount = manifest.runtime_surfaces?.walkable_footprints.length ?? 0;
+  const socketCount = manifest.runtime_surfaces?.sockets.length ?? 0;
+  const trace = manifest.trace;
+
   return (
     <div className="scene-frame">
       <div className="scene-labelbar">
@@ -20,8 +34,30 @@ export function ScenePreview({ manifest }: ScenePreviewProps) {
           <span>{manifest.modules.length} modules</span>
           <span>{manifest.props.length} props</span>
           <span>{manifest.connections.length} links</span>
+          {manifest.render_plan ? <span>{renderNodeCount} render nodes</span> : null}
+          {manifest.runtime_surfaces ? <span>{walkableCount} walkable zones</span> : null}
+          {manifest.runtime_surfaces ? <span>{socketCount} sockets</span> : null}
         </div>
       </div>
+      {(manifest.render_plan || manifest.trace) && (
+        <div className="scene-labelbar" style={{ marginTop: "0.5rem" }}>
+          <div className="scene-meta">
+            {manifest.render_plan ? (
+              <>
+                <span>Palette {manifest.render_plan.theme.palette_id}</span>
+                <span>Lighting {manifest.render_plan.theme.lighting_preset_id}</span>
+                <span>Ground {manifest.render_plan.theme.ground_preset_id}</span>
+              </>
+            ) : null}
+            {trace ? (
+              <>
+                <span>Trace {trace.termination_reason}</span>
+                <span>Request {trace.request_id}</span>
+              </>
+            ) : null}
+          </div>
+        </div>
+      )}
 
       <div className="scene-canvas">
         <Canvas camera={{ position: [16, 11, 22], fov: 42 }} dpr={[1, 1.5]}>

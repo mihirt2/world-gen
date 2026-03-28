@@ -111,6 +111,12 @@ describe("planning tools", () => {
     expect(result.ok).toBe(true);
     expect(result.manifest?.modules).toHaveLength(2);
     expect(result.manifest?.render_plan.nodes.length).toBeGreaterThan(0);
+    expect(
+      result.manifest?.render_plan.nodes.find((node) => node.kind === "module_recipe"),
+    ).toMatchObject({
+      kind: "module_recipe",
+      scatter_layers: expect.any(Array),
+    });
     expect(result.manifest?.runtime_surfaces.walkable_footprints).toHaveLength(2);
     expect(result.manifest?.trace.termination_reason).toBe("compiled");
   });
