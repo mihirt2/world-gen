@@ -56,6 +56,17 @@ const APPROACH_ACTIONS = new Set<ActionTag>([
 const _targetVec  = new THREE.Vector3();
 const _dirVec     = new THREE.Vector3();
 
+// ─── PathStepResult ───────────────────────────────────────────────────────────
+
+export interface PathStepResult {
+  /** New world-space position after this frame's movement along the path. */
+  position: THREE.Vector3;
+  /** Index of the waypoint the NPC is currently moving toward. */
+  pathIndex: number;
+  /** True when the NPC has reached the final waypoint. */
+  arrived: boolean;
+}
+
 // ─── NPCMovementController ────────────────────────────────────────────────────
 /**
  * Pure, framework-agnostic movement logic for a single NPC.
@@ -159,6 +170,62 @@ export class NPCMovementController {
 
     // ── Fallback: unknown / future action tags — hold in place ────────────────
     return { position: currentPosition.clone(), facingAngle: null };
+  }
+
+  /**
+   * Move the NPC one step along a pre-computed navmesh path.
+   *
+   * The NPC moves toward `path[pathIndex]` at `this.speed`. When within the
+   * waypoint-arrival threshold (0.3 m), the method advances to the next
+   * waypoint. When the final waypoint is reached, `arrived` is set true.
+   *
+   * @param currentPosition  Current world-space NPC position.
+   * @param path             Waypoints from Pathfinder.findPath().
+   * @param deltaTime        Frame delta in seconds.
+   * @param pathIndex        The waypoint index currently being targeted.
+   * @returns                New position, updated pathIndex, and arrival flag.
+   */
+  stepAlongPath(
+    currentPosition: THREE.Vector3,
+    path: THREE.Vector3[],
+    deltaTime: number,
+    pathIndex = 0
+  ): PathStepResult {
+    const WAYPOINT_ARRIVAL_THRESHOLD = 0.3;
+
+    if (path.length === 0) {
+      return { position: currentPosition.clone(), pathIndex: 0, arrived: true };
+    }
+
+    let currentIndex = Math.max(0, Math.min(pathIndex, path.length - 1));
+
+    // Advance past waypoints that are already close enough.
+    while (
+      currentIndex < path.length - 1 &&
+      currentPosition.distanceTo(path[currentIndex]) <= WAYPOINT_ARRIVAL_THRESHOLD
+    ) {
+      currentIndex++;
+    }
+
+    const target = path[currentIndex];
+    _dirVec.subVectors(target, currentPosition);
+    _dirVec.y = 0;
+    const dist = _dirVec.length();
+
+    if (dist <= WAYPOINT_ARRIVAL_THRESHOLD) {
+      const isLast = currentIndex >= path.length - 1;
+      return {
+        position: isLast ? target.clone() : currentPosition.clone(),
+        pathIndex: currentIndex,
+        arrived: isLast,
+      };
+    }
+
+    _dirVec.normalize();
+    const stepDist = Math.min(this.speed * deltaTime, dist - WAYPOINT_ARRIVAL_THRESHOLD);
+    const newPos = currentPosition.clone().addScaledVector(_dirVec, stepDist);
+
+    return { position: newPos, pathIndex: currentIndex, arrived: false };
   }
 
   // ── Private helpers ─────────────────────────────────────────────────────────

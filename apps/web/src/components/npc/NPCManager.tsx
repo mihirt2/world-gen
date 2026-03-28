@@ -3,6 +3,7 @@
 import { useEffect } from 'react';
 import { NPCCharacter } from './NPCCharacter';
 import { useCharacterStore } from '@/lib/character/store';
+import type { Pathfinder } from '@/lib/nav/pathfinder';
 
 interface NPCSpawnConfig {
   instanceId: string;
@@ -15,10 +16,12 @@ interface NPCSpawnConfig {
 interface NPCManagerProps {
   spawns: NPCSpawnConfig[];
   onInteract?: (instanceId: string) => void;
+  /** Optional pathfinder for navmesh-based NPC movement. */
+  pathfinder?: Pathfinder | null;
 }
 
 // NPCManager owns character instantiation lifecycle and renders all NPCCharacter nodes.
-export function NPCManager({ spawns, onInteract }: NPCManagerProps) {
+export function NPCManager({ spawns, onInteract, pathfinder }: NPCManagerProps) {
   const spawnCharacter = useCharacterStore((s) => s.spawnCharacter);
   const despawnCharacter = useCharacterStore((s) => s.despawnCharacter);
   const characters = useCharacterStore((s) => s.characters);
@@ -44,6 +47,7 @@ export function NPCManager({ spawns, onInteract }: NPCManagerProps) {
           key={instanceId}
           instanceId={instanceId}
           onInteract={onInteract}
+          pathfinder={pathfinder}
         />
       ))}
     </>

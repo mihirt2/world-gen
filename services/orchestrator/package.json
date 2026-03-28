@@ -1,0 +1,10 @@
+{
+  "name": "@world-gen/orchestrator-service",
+  "version": "0.0.0",
+  "private": true,
+  "scripts": {
+    "build": "uv run --project . python -m compileall app",
+    "test": "PYTHONPATH=. uv run --project . --extra dev python -m pytest",
+    "typecheck": "uv run --project . python -m compileall app tests"
+  }
+}

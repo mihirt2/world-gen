@@ -129,6 +129,178 @@ export const moduleCatalog: ModuleCatalogEntry[] = [
       },
     ],
   },
+  // enchanted_castle world family
+  {
+    module_id: "castle_courtyard_A",
+    world_family: "enchanted_castle",
+    size: [20, 5, 20],
+    color: "#8b7355",
+    tags: ["castle", "outdoor", "courtyard", "stone", "medieval", "conversation", "open_space"],
+    budget_points: 7,
+    connectors: [
+      { id: "entry_south", type: "path", local_position: [0, 0, 10] },
+      { id: "exit_north", type: "path", local_position: [0, 0, -10] },
+      { id: "exit_east", type: "path", local_position: [10, 0, 0] },
+    ],
+    anchors: [
+      {
+        id: "anchor_torch_01",
+        kind: "prop",
+        local_position: [5, 3, 0],
+        tags: ["hanging", "wall", "lit"],
+      },
+      {
+        id: "anchor_statue_01",
+        kind: "prop",
+        local_position: [-4, 0, -3],
+        tags: ["ground", "focal", "stone"],
+      },
+      {
+        id: "anchor_bench_01",
+        kind: "prop",
+        local_position: [2, 0, 4],
+        tags: ["ground", "conversation"],
+      },
+    ],
+  },
+  {
+    module_id: "castle_hallway_B",
+    world_family: "enchanted_castle",
+    size: [8, 6, 20],
+    color: "#7a6b5a",
+    tags: ["castle", "indoor", "hallway", "stone", "medieval", "corridor"],
+    budget_points: 5,
+    connectors: [
+      { id: "entry_south", type: "path", local_position: [0, 0, 10] },
+      { id: "exit_north", type: "path", local_position: [0, 0, -10] },
+    ],
+    anchors: [
+      {
+        id: "anchor_torch_02",
+        kind: "prop",
+        local_position: [3, 3, 3],
+        tags: ["hanging", "wall", "lit"],
+      },
+      {
+        id: "anchor_torch_03",
+        kind: "prop",
+        local_position: [-3, 3, -3],
+        tags: ["hanging", "wall", "lit"],
+      },
+    ],
+  },
+  {
+    module_id: "castle_tower_C",
+    world_family: "enchanted_castle",
+    size: [12, 8, 12],
+    color: "#6d5e4f",
+    tags: ["castle", "outdoor", "tower", "stone", "medieval", "vista", "elevated"],
+    budget_points: 6,
+    connectors: [
+      { id: "entry_south", type: "path", local_position: [0, 0, 6] },
+      { id: "exit_west", type: "path", local_position: [-6, 0, 0] },
+    ],
+    anchors: [
+      {
+        id: "anchor_beacon_01",
+        kind: "prop",
+        local_position: [0, 4, 0],
+        tags: ["hanging", "focal", "elevated"],
+      },
+      {
+        id: "anchor_crate_02",
+        kind: "prop",
+        local_position: [3, 0, -2],
+        tags: ["ground", "path_edge"],
+      },
+    ],
+  },
+  // neon_city world family
+  {
+    module_id: "city_plaza_A",
+    world_family: "neon_city",
+    size: [24, 4, 24],
+    color: "#1a1a2e",
+    tags: ["urban", "neon", "night", "scifi", "plaza", "open_space", "conversation"],
+    budget_points: 8,
+    connectors: [
+      { id: "entry_south", type: "path", local_position: [0, 0, 12] },
+      { id: "exit_north", type: "path", local_position: [0, 0, -12] },
+      { id: "exit_east", type: "path", local_position: [12, 0, 0] },
+    ],
+    anchors: [
+      {
+        id: "anchor_sign_01",
+        kind: "prop",
+        local_position: [6, 3, -2],
+        tags: ["hanging", "neon", "focal"],
+      },
+      {
+        id: "anchor_bench_02",
+        kind: "prop",
+        local_position: [-4, 0, 3],
+        tags: ["ground", "conversation"],
+      },
+      {
+        id: "anchor_kiosk_01",
+        kind: "prop",
+        local_position: [2, 0, -4],
+        tags: ["ground", "focal"],
+      },
+    ],
+  },
+  {
+    module_id: "city_alley_B",
+    world_family: "neon_city",
+    size: [8, 5, 18],
+    color: "#0d0d1a",
+    tags: ["urban", "neon", "night", "scifi", "alley", "narrow", "path"],
+    budget_points: 5,
+    connectors: [
+      { id: "entry_south", type: "path", local_position: [0, 0, 9] },
+      { id: "exit_north", type: "path", local_position: [0, 0, -9] },
+    ],
+    anchors: [
+      {
+        id: "anchor_sign_02",
+        kind: "prop",
+        local_position: [3, 2, 2],
+        tags: ["hanging", "neon", "wall"],
+      },
+      {
+        id: "anchor_sign_03",
+        kind: "prop",
+        local_position: [-3, 2, -2],
+        tags: ["hanging", "neon", "wall"],
+      },
+    ],
+  },
+  {
+    module_id: "city_rooftop_C",
+    world_family: "neon_city",
+    size: [16, 3, 16],
+    color: "#121228",
+    tags: ["urban", "neon", "night", "scifi", "rooftop", "elevated", "vista"],
+    budget_points: 6,
+    connectors: [
+      { id: "entry_south", type: "path", local_position: [0, 0, 8] },
+      { id: "exit_west", type: "path", local_position: [-8, 0, 0] },
+    ],
+    anchors: [
+      {
+        id: "anchor_antenna_01",
+        kind: "prop",
+        local_position: [0, 2, -3],
+        tags: ["hanging", "focal", "elevated"],
+      },
+      {
+        id: "anchor_vent_01",
+        kind: "prop",
+        local_position: [4, 0, 3],
+        tags: ["ground", "industrial"],
+      },
+    ],
+  },
 ];
 
 export const propCatalog: PropCatalogEntry[] = [
@@ -155,6 +327,38 @@ export const propCatalog: PropCatalogEntry[] = [
     size: [2, 4, 2],
     color: "#86d9ff",
     budget_points: 3,
+  },
+  {
+    prop_id: "wall_torch",
+    valid_anchor_kinds: ["prop"],
+    required_tags: ["hanging", "wall"],
+    size: [0.5, 1, 0.5],
+    color: "#ff6600",
+    budget_points: 1,
+  },
+  {
+    prop_id: "knight_statue",
+    valid_anchor_kinds: ["prop"],
+    required_tags: ["ground", "stone"],
+    size: [2, 4, 2],
+    color: "#a09080",
+    budget_points: 2,
+  },
+  {
+    prop_id: "neon_sign",
+    valid_anchor_kinds: ["prop"],
+    required_tags: ["hanging", "neon"],
+    size: [3, 1.5, 0.3],
+    color: "#ff00ff",
+    budget_points: 2,
+  },
+  {
+    prop_id: "holoboard",
+    valid_anchor_kinds: ["prop"],
+    required_tags: ["focal"],
+    size: [4, 2, 0.2],
+    color: "#00ffff",
+    budget_points: 2,
   },
 ];
 

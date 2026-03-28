@@ -1,5 +1,6 @@
 import OpenAI from 'openai';
-import type { SceneSpecDraft, ValidationResult, CritiqueReport, SceneQualityRubric } from './sceneTypes';
+import type { SceneSpecDraft } from '@world-gen/scene-schema';
+import type { ValidationResult, CritiqueReport, SceneQualityRubric } from './sceneTypes';
 
 // ─── OpenRouter client (OpenAI-compatible) ────────────────────────────────────
 

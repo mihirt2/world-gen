@@ -1,0 +1,365 @@
+import json
+from copy import deepcopy
+from pathlib import Path
+from typing import Any
+
+from app.clients.base import BaseChatClient
+from app.clients.k2_think import K2ThinkClient
+from app.clients.openrouter import OpenRouterClient
+from app.clients.tool_bridge import ToolBridgeClient
+from app.config import Settings
+from app.models.contracts import (
+    DirectorTurn,
+    PlannerProvider,
+    PlannerRequest,
+    PlannerResponse,
+    PromptIntent,
+    SceneSpecDraftEnvelope,
+    ToolName,
+    ToolResult,
+    ValidationIssue,
+)
+from app.services.tools import build_default_tool_calls, openai_tool_specs
+
+
+CATALOG_SUMMARY = """
+Available world families and modules:
+
+magical_forest:
+- forest_path_A (tags: forest,path,night_friendly | connectors: entry_south,exit_north | anchors: anchor_lantern_02,anchor_crate_01)
+- forest_clearing_B (tags: forest,conversation,open_space | connectors: entry_south,exit_north,entry_west | anchors: anchor_lantern_01,anchor_stool_01,anchor_focus_01)
+- forest_overlook_C (tags: forest,vista,elevated | connectors: entry_south,exit_east | anchors: anchor_signal_01,anchor_bench_01)
+
+enchanted_castle:
+- castle_courtyard_A (tags: castle,outdoor,courtyard,stone,medieval | connectors: entry_south,exit_north,exit_east | anchors: anchor_torch_01,anchor_statue_01,anchor_bench_01)
+- castle_hallway_B (tags: castle,indoor,hallway,stone,medieval | connectors: entry_south,exit_north | anchors: anchor_torch_02,anchor_torch_03)
+- castle_tower_C (tags: castle,outdoor,tower,stone,medieval,vista | connectors: entry_south,exit_west | anchors: anchor_beacon_01,anchor_crate_02)
+
+neon_city:
+- city_plaza_A (tags: urban,neon,night,scifi,plaza,open_space | connectors: entry_south,exit_north,exit_east | anchors: anchor_sign_01,anchor_bench_02,anchor_kiosk_01)
+- city_alley_B (tags: urban,neon,night,scifi,alley,path | connectors: entry_south,exit_north | anchors: anchor_sign_02,anchor_sign_03)
+- city_rooftop_C (tags: urban,neon,night,scifi,rooftop,elevated | connectors: entry_south,exit_west | anchors: anchor_antenna_01,anchor_vent_01)
+
+Props:
+- lantern_hanging (requires anchor tags: hanging)
+- camp_stool (requires: ground)
+- rune_obelisk (requires: focal)
+- wall_torch (requires: hanging,wall)
+- knight_statue (requires: ground,stone)
+- neon_sign (requires: hanging,neon)
+- holoboard (requires: focal)
+
+DSL version: "0.1"
+Prop anchor_ref format: "<instance_id>.<anchor_id>" e.g. "m1.anchor_lantern_02"
+Connection format: {"from": "<instance_id>.<connector_id>", "to": "<instance_id>.<connector_id>"}
+"""
+
+K2_SYSTEM_PROMPT = """You are a 3D world scene designer for a kids' world-building app.
+
+Given a user prompt, output a valid SceneSpecDraft JSON that creates an interesting, playable scene.
+
+Rules:
+- Use ONLY modules and props from the catalog provided
+- prop anchor_ref must be "<instance_id>.<anchor_id>" where instance_id matches a module in the layout
+- connections must link compatible connectors (entry_* connects to exit_*)
+- max_budget_points default 30, each module and prop costs budget_points
+- dsl_version must be "0.1"
+- scene_id should be a short slug like "wizard-forest-01"
+
+Output ONLY valid JSON matching this schema, no markdown, no explanation:
+{
+  "scene_id": "...",
+  "dsl_version": "0.1",
+  "world_family": "...",
+  "layout": {
+    "modules": [{"module_id": "...", "instance_id": "m1", "transform": {"position": [0,0,0], "rotation": [0,0,0], "scale": [1,1,1]}}],
+    "connections": [{"from": "m1.exit_north", "to": "m2.entry_south"}]
+  },
+  "atmosphere": {"skybox": "...", "lighting": "...", "fog_density": 0.2, "ambient_audio": "..."},
+  "props": [{"prop_id": "...", "anchor_ref": "m1.anchor_..."}],
+  "constraints": {"max_props": 6, "max_budget_points": 30, "interaction_radius": 3.0}
+}"""
+
+HERMES_SYSTEM_PROMPT = """You are a scene validation agent. You have a scene draft that needs to be validated and compiled.
+
+Use the available tools in this order:
+1. Call validate_scene with the draft
+2. If validation fails, call list_modules or list_props to find correct assets, fix the draft, validate again
+3. Once validation passes (ok: true, no errors), call compile_scene
+4. Stop after compile_scene succeeds
+
+Be methodical. Fix one issue at a time."""
+
+
+class ProviderConfigurationError(RuntimeError):
+    pass
+
+
+class PlannerService:
+    def __init__(
+        self,
+        settings: Settings,
+        clients: dict | None = None,
+    ) -> None:
+        self.settings = settings
+        self.clients = clients if clients is not None else self._build_clients(settings)
+        self.bridge = ToolBridgeClient(settings)
+
+    def _build_clients(self, settings: Settings) -> dict[PlannerProvider, BaseChatClient]:
+        clients: dict[PlannerProvider, BaseChatClient] = {}
+
+        if settings.k2_configured:
+            clients[PlannerProvider.K2_THINK] = K2ThinkClient(settings)
+
+        if settings.openrouter_configured:
+            clients[PlannerProvider.OPENROUTER] = OpenRouterClient(settings)
+
+        return clients
+
+    def resolve_iteration_limit(self, requested_iterations: int) -> int:
+        return min(requested_iterations, self.settings.planner_max_iterations)
+
+    async def plan(self, request: PlannerRequest) -> PlannerResponse:
+        intent = infer_prompt_intent(request.prompt, request.world_family_hint)
+        max_iters = self.resolve_iteration_limit(request.max_iterations)
+
+        # Phase 1: K2 generates initial SceneSpecDraft (falls back to seed if not configured)
+        draft = await self._k2_generate_draft(request, intent)
+
+        # Phase 2: OpenRouter/Hermes refines via tool calls (skipped if not configured)
+        tool_results, compiled_manifest = await self._hermes_refine_loop(draft, max_iters)
+
+        tool_calls = build_default_tool_calls(intent, draft)
+
+        # Build notes, including configured model names for observability
+        note_parts = [f"Hermes ran {len(tool_results)} tool calls."]
+        k2_client = self.clients.get(PlannerProvider.K2_THINK)
+        if k2_client is not None:
+            note_parts.insert(0, f"Configured model: {k2_client.describe()['model']}.")
+        hermes_client = self.clients.get(PlannerProvider.OPENROUTER)
+        if hermes_client is not None:
+            note_parts.insert(0 if k2_client is None else 1, f"Refiner model: {hermes_client.describe()['model']}.")
+
+        director_turn = DirectorTurn(
+            intent=intent,
+            draft=draft,
+            tool_calls=tool_calls,
+            notes=" ".join(note_parts),
+        )
+
+        return PlannerResponse(
+            provider=request.provider,
+            director_turn=director_turn,
+            tool_results=tool_results,
+            validation_issues=[],
+        )
+
+    async def _k2_generate_draft(
+        self,
+        request: PlannerRequest,
+        intent: PromptIntent,
+    ) -> SceneSpecDraftEnvelope:
+        """Phase 1: Ask K2 to reason about the prompt and output a SceneSpecDraft."""
+        k2_client = self.clients.get(PlannerProvider.K2_THINK)
+        if k2_client is None:
+            # No K2 configured — fall back to seed draft
+            return load_seed_scene_draft()
+
+        world_hint = ""
+        if request.world_family_hint:
+            world_hint = f"\nPreferred world family: {request.world_family_hint}"
+
+        messages: list[dict[str, Any]] = [
+            {
+                "role": "system",
+                "content": K2_SYSTEM_PROMPT + "\n\nAsset catalog:\n" + CATALOG_SUMMARY,
+            },
+            {
+                "role": "user",
+                "content": f"Create a scene for: {request.prompt}{world_hint}",
+            },
+        ]
+
+        try:
+            response = await k2_client.generate(messages)
+            raw_content = response.content.strip()
+
+            # Strip markdown code fences if present
+            if raw_content.startswith("```"):
+                lines = raw_content.split("\n")
+                raw_content = "\n".join(lines[1:-1]) if len(lines) > 2 else raw_content
+
+            data = json.loads(raw_content)
+            data.setdefault("dsl_version", "0.1")
+            return SceneSpecDraftEnvelope.model_validate(data)
+        except Exception:
+            # K2 output was unparseable — fall back to seed draft
+            return load_seed_scene_draft()
+
+    async def _hermes_refine_loop(
+        self,
+        draft: SceneSpecDraftEnvelope,
+        max_iterations: int,
+    ) -> tuple[list[ToolResult], dict[str, Any] | None]:
+        """Phase 2: OpenRouter/Hermes refines draft via tool calls."""
+        hermes_client = self.clients.get(PlannerProvider.OPENROUTER)
+        if hermes_client is None:
+            # No OpenRouter configured — skip refinement
+            return [], None
+
+        tool_specs = openai_tool_specs()
+        draft_json = draft.model_dump(mode="json", by_alias=True)
+
+        messages: list[dict[str, Any]] = [
+            {"role": "system", "content": HERMES_SYSTEM_PROMPT},
+            {
+                "role": "user",
+                "content": (
+                    f"Please validate and compile this scene draft:\n\n"
+                    f"{json.dumps(draft_json, indent=2)}"
+                ),
+            },
+        ]
+
+        tool_results: list[ToolResult] = []
+        compiled_manifest: dict[str, Any] | None = None
+
+        # Allow up to max_iterations * 3 inner steps so multi-tool turns don't eat the budget
+        for _ in range(max_iterations * 3):
+            try:
+                response = await hermes_client.generate(messages, tools=tool_specs)
+            except Exception:
+                break
+
+            # Append assistant turn to conversation
+            assistant_msg: dict[str, Any] = {
+                "role": "assistant",
+                "content": response.content,
+            }
+            if response.tool_calls:
+                assistant_msg["tool_calls"] = [tc.model_dump() for tc in response.tool_calls]
+            messages.append(assistant_msg)
+
+            if not response.tool_calls:
+                break  # Model is done
+
+            # Execute each tool call and append results
+            for tc in response.tool_calls:
+                tool_name = tc.function.name
+                try:
+                    arguments = json.loads(tc.function.arguments)
+                except json.JSONDecodeError:
+                    arguments = {}
+
+                try:
+                    result = await self.bridge.execute(tool_name, arguments)
+                except Exception as exc:
+                    result = {"ok": False, "error": str(exc)}
+
+                # Normalise tool_name to ToolName enum; default to VALIDATE_SCENE on unknown
+                valid_tool_names = {t.value for t in ToolName}
+                tool_enum = (
+                    ToolName(tool_name) if tool_name in valid_tool_names else ToolName.VALIDATE_SCENE
+                )
+                tool_results.append(
+                    ToolResult(
+                        tool_name=tool_enum,
+                        ok=bool(result.get("ok", False)),
+                        payload=result,
+                    )
+                )
+
+                # Capture compiled manifest if compile succeeded
+                if tool_name == "compile_scene" and result.get("ok"):
+                    compiled_manifest = result.get("manifest")
+
+                messages.append(
+                    {
+                        "role": "tool",
+                        "tool_call_id": tc.id,
+                        "content": json.dumps(result),
+                    }
+                )
+
+            # Stop once we have a compiled manifest
+            if compiled_manifest is not None:
+                break
+
+        return tool_results, compiled_manifest
+
+    def _resolve_provider(self, provider: PlannerProvider) -> BaseChatClient | None:
+        """Legacy helper kept for backward compatibility (test_planner_uses_configured_provider_slot)."""
+        if provider is PlannerProvider.STUB:
+            return None
+
+        client = self.clients.get(provider)
+
+        if client is None:
+            raise ProviderConfigurationError(
+                f"Provider '{provider.value}' is not configured in the current environment.",
+            )
+
+        return client
+
+
+def infer_prompt_intent(prompt: str, world_family_hint: str | None) -> PromptIntent:
+    normalized = prompt.lower()
+
+    environment_tags = _dedupe(
+        _extract_tags(normalized, ["forest", "castle", "cavern", "hallway", "outdoor"]),
+    )
+    mood_tags = _dedupe(
+        _extract_tags(normalized, ["moonlit", "night", "fog", "tense", "calm", "bright"]),
+    )
+    object_motifs = _dedupe(
+        _extract_tags(normalized, ["lantern", "lanterns", "ruins", "runes", "bridge", "path"]),
+    )
+
+    if not environment_tags and world_family_hint:
+        environment_tags = [world_family_hint]
+
+    interaction_tone = None
+    if "tense" in normalized:
+        interaction_tone = "slightly_tense"
+    elif "calm" in normalized or "gentle" in normalized:
+        interaction_tone = "calm"
+
+    complexity = "high" if "complex" in normalized or "dense" in normalized else "medium"
+
+    return PromptIntent(
+        prompt=prompt,
+        world_family_hint=world_family_hint,
+        environment_tags=environment_tags,
+        mood_tags=mood_tags,
+        object_motifs=object_motifs,
+        interaction_tone=interaction_tone,
+        complexity=complexity,
+    )
+
+
+def load_seed_scene_draft() -> SceneSpecDraftEnvelope:
+    repo_root = Path(__file__).resolve().parents[4]
+    seed_path = repo_root / "content" / "scenes" / "moonlit-forest-v0.json"
+
+    with seed_path.open("r", encoding="utf-8") as file:
+        return SceneSpecDraftEnvelope.model_validate(deepcopy(json.load(file)))
+
+
+def _extract_tags(prompt: str, candidates: list[str]) -> list[str]:
+    return [candidate for candidate in candidates if candidate in prompt]
+
+
+def _dedupe(values: list[str]) -> list[str]:
+    seen: set[str] = set()
+    deduped: list[str] = []
+
+    for value in values:
+        normalized = value.rstrip("s")
+
+        if normalized in seen:
+            continue
+
+        seen.add(normalized)
+        deduped.append(normalized)
+
+    return deduped
