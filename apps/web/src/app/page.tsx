@@ -7,6 +7,8 @@ import { NPCManager } from '@/components/npc/NPCManager';
 import { DialogueOverlay } from '@/components/ui/DialogueOverlay';
 import { PhysicsWorld, StaticColliders } from '@/components/world/PhysicsWorld';
 import { PlayerController } from '@/components/player/PlayerController';
+import { NavmeshDebug } from '@/components/world/NavmeshDebug';
+import { useNavmesh } from '@/lib/nav/useNavmesh';
 import { useCharacterStore } from '@/lib/character/store';
 import { buildDialogueContext } from '@/lib/actor/dialogueContext';
 import type { DialogueTurn } from '@/lib/character/types';
@@ -41,6 +43,9 @@ const SCENE_TAGS = ['forest', 'night', 'tense', 'magical'];
 
 // ─── Main page ────────────────────────────────────────────────────────────────
 export default function HomePage() {
+  // ─── Navmesh ───────────────────────────────────────────────────────────────
+  const { pathfinder } = useNavmesh(true);
+
   const {
     characters,
     dialogueHistory,
@@ -222,7 +227,10 @@ export default function HomePage() {
           </PhysicsWorld>
 
           {/* NPC System */}
-          <NPCManager spawns={NPC_SPAWNS} onInteract={handleInteract} />
+          <NPCManager spawns={NPC_SPAWNS} onInteract={handleInteract} pathfinder={pathfinder} />
+
+          {/* Navmesh debug overlay — set visible={true} to inspect during dev */}
+          <NavmeshDebug pathfinder={pathfinder} visible={false} />
 
           {/* Camera controls */}
           <OrbitControls
