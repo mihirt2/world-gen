@@ -150,6 +150,7 @@ class PlannerResponse(BaseModel):
     validation_issues: list[ValidationIssue] = Field(default_factory=list)
     critique: CritiqueReport | None = None
     feedback_critique: str | None = None  # K2 visual critique text if second pass ran
+    compiled_manifest: dict[str, Any] | None = None  # Final compiled scene manifest
 
 
 class ModelMessage(BaseModel):

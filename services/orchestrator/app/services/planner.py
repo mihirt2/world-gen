@@ -230,6 +230,7 @@ class PlannerService:
             tool_results=tool_results,
             validation_issues=[],
             feedback_critique=feedback_critique,
+            compiled_manifest=compiled_manifest,
         )
 
     async def _fetch_catalog_async(self, intent: PromptIntent) -> dict[str, Any] | str:

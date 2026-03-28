@@ -44,17 +44,24 @@ function ScreenshotCapture({ onCapture }: ScreenshotCaptureProps) {
 }
 
 // ─── API response shape ────────────────────────────────────────────────────────
+interface ToolResult {
+  tool_name: string;
+  ok: boolean;
+  payload: {
+    ok?: boolean;
+    manifest?: CompiledSceneManifest;
+    issues?: unknown[];
+    [key: string]: unknown;
+  };
+}
+
 interface PlannerResponse {
   director_turn?: {
     draft?: SceneSpecDraft;
     notes?: string;
   };
-  tool_results?: Array<{
-    tool_name: string;
-    ok: boolean;
-    manifest?: CompiledSceneManifest;
-    issues?: unknown[];
-  }>;
+  tool_results?: ToolResult[];
+  compiled_manifest?: CompiledSceneManifest;
   error?: string;
   detail?: string;
 }
@@ -152,11 +159,13 @@ export default function CreatePage() {
         return;
       }
 
-      // Extract compiled manifest from tool_results
-      const compileResult = data.tool_results?.find(
-        (r) => r.tool_name === 'compile_scene' && r.ok && r.manifest
-      );
-      const extractedManifest = compileResult?.manifest ?? null;
+      // Extract compiled manifest — prefer top-level field, fall back to tool_results payload
+      const extractedManifest =
+        data.compiled_manifest ??
+        data.tool_results?.find(
+          (r) => r.tool_name === 'compile_scene' && r.ok && r.payload?.manifest
+        )?.payload?.manifest ??
+        null;
       setManifest(extractedManifest);
       setDraft(data.director_turn?.draft ?? null);
       setNotes(data.director_turn?.notes ?? '');
