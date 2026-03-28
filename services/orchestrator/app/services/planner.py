@@ -1,4 +1,5 @@
 import json
+import re
 from copy import deepcopy
 from pathlib import Path
 from typing import Any
@@ -189,7 +190,12 @@ class PlannerService:
                 lines = raw_content.split("\n")
                 raw_content = "\n".join(lines[1:-1]) if len(lines) > 2 else raw_content
 
-            data = json.loads(raw_content)
+            # Try direct parse first; if that fails, extract the largest JSON object
+            try:
+                data = json.loads(raw_content)
+            except json.JSONDecodeError:
+                data = _extract_json_object(raw_content)
+
             data.setdefault("dsl_version", "0.1")
             return SceneSpecDraftEnvelope.model_validate(data)
         except Exception:
@@ -343,6 +349,39 @@ def load_seed_scene_draft() -> SceneSpecDraftEnvelope:
 
     with seed_path.open("r", encoding="utf-8") as file:
         return SceneSpecDraftEnvelope.model_validate(deepcopy(json.load(file)))
+
+
+def _extract_json_object(text: str) -> dict:
+    """Extract the outermost JSON object from text that may contain surrounding prose."""
+    # Find the first { and match its closing }
+    start = text.find("{")
+    if start == -1:
+        raise ValueError("No JSON object found in content")
+
+    depth = 0
+    in_string = False
+    escape_next = False
+
+    for i, char in enumerate(text[start:], start=start):
+        if escape_next:
+            escape_next = False
+            continue
+        if char == "\\" and in_string:
+            escape_next = True
+            continue
+        if char == '"':
+            in_string = not in_string
+            continue
+        if in_string:
+            continue
+        if char == "{":
+            depth += 1
+        elif char == "}":
+            depth -= 1
+            if depth == 0:
+                return json.loads(text[start : i + 1])
+
+    raise ValueError("Unmatched braces in content")
 
 
 def _extract_tags(prompt: str, candidates: list[str]) -> list[str]:

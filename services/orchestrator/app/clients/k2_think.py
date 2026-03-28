@@ -72,7 +72,16 @@ def _extract_message_content(raw: dict[str, Any]) -> str:
     message = first_choice.get("message") or {}
     content = message.get("content")
 
-    return content if isinstance(content, str) else ""
+    if not isinstance(content, str):
+        return ""
+
+    # K2-Think models wrap reasoning in <think>...</think> tags.
+    # The actual output comes after </think>. Strip the thinking chain.
+    think_end = content.rfind("</think>")
+    if think_end != -1:
+        content = content[think_end + len("</think>"):].strip()
+
+    return content
 
 
 def _extract_tool_calls(raw: dict[str, Any]) -> list[dict[str, Any]]:
