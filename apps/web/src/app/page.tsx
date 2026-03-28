@@ -5,6 +5,8 @@ import { Canvas } from '@react-three/fiber';
 import { OrbitControls, Environment, Grid } from '@react-three/drei';
 import { NPCManager } from '@/components/npc/NPCManager';
 import { DialogueOverlay } from '@/components/ui/DialogueOverlay';
+import { ControlsHUD } from '@/components/ui/ControlsHUD';
+import { SceneTitle } from '@/components/ui/SceneTitle';
 import { PhysicsWorld, StaticColliders } from '@/components/world/PhysicsWorld';
 import { PlayerController } from '@/components/player/PlayerController';
 import { NavmeshDebug } from '@/components/world/NavmeshDebug';
@@ -50,6 +52,7 @@ export default function HomePage() {
     characters,
     dialogueHistory,
     memory,
+    activeInteractionId,
     setActiveInteraction,
     addDialogueTurn,
     applyActorTurn,
@@ -58,6 +61,8 @@ export default function HomePage() {
     applyVisemeEvent,
     clearBlendshapes,
   } = useCharacterStore();
+
+  const activeId = activeInteractionId;
 
   // Keyboard: Escape closes dialogue
   useEffect(() => {
@@ -175,13 +180,16 @@ export default function HomePage() {
     <main className="w-screen h-screen relative">
       {/* 3D Scene */}
       <Canvas
-        camera={{ position: [0, 3, 7], fov: 55 }}
+        camera={{ position: [0, 2, 5], fov: 60 }}
         shadows
         className="absolute inset-0"
       >
         <Suspense fallback={null}>
+          {/* Atmosphere */}
+          <fog attach="fog" args={['#0a0a1a', 15, 35]} />
+
           {/* Lighting */}
-          <ambientLight intensity={0.3} color="#4060a0" />
+          <ambientLight intensity={0.5} color="#4060a0" />
           <directionalLight
             position={[5, 10, 5]}
             intensity={0.8}
@@ -189,6 +197,7 @@ export default function HomePage() {
             castShadow
           />
           <pointLight position={[-3, 2, 1]} intensity={1.2} color="#ff9944" distance={8} />
+          <pointLight position={[0, 3, -2.5]} intensity={2.5} color="#6080ff" distance={8} />
 
           {/* Environment */}
           <Environment preset="night" />
@@ -221,7 +230,7 @@ export default function HomePage() {
                 OrbitControls remains active for testing.
                 Set enabled={true} to switch to FPS mode. */}
             <PlayerController
-              enabled={false}
+              enabled={true}
               spawnPosition={[0, 0.5, 4]}
             />
           </PhysicsWorld>
@@ -234,19 +243,23 @@ export default function HomePage() {
 
           {/* Camera controls */}
           <OrbitControls
-            target={[0, 1, -2]}
+            target={[0, 1.2, -2.5]}
             maxPolarAngle={Math.PI / 2.1}
-            minDistance={3}
+            minDistance={2}
             maxDistance={15}
           />
         </Suspense>
       </Canvas>
 
-      {/* HUD */}
-      <div className="absolute top-4 left-4 text-white/50 text-xs space-y-0.5 pointer-events-none">
-        <p>Click an NPC to interact</p>
-        <p>Orbit: drag · Zoom: scroll</p>
-        <p>Esc: close dialogue</p>
+      {/* Controls HUD */}
+      <ControlsHUD mode="orbit" hideWhenTalking activeConversation={!!activeId} />
+
+      {/* Scene title card */}
+      <SceneTitle />
+
+      {/* NPC count indicator */}
+      <div className="fixed bottom-4 right-4 text-white/40 text-xs pointer-events-none">
+        {Object.keys(characters).length} NPC{Object.keys(characters).length !== 1 ? 's' : ''} in scene
       </div>
 
       {/* Status indicator */}

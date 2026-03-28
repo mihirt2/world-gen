@@ -1,7 +1,8 @@
 'use client';
 
-import { useRef, useEffect } from 'react';
+import { useRef, useEffect, useState } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
+import { Html } from '@react-three/drei';
 import { RigidBody, CapsuleCollider } from '@react-three/rapier';
 import type { RapierRigidBody } from '@react-three/rapier';
 import * as THREE from 'three';
@@ -54,6 +55,19 @@ export function PlayerController({
 }: PlayerControllerProps) {
   const rigidBodyRef = useRef<RapierRigidBody>(null);
   const { camera, gl } = useThree();
+  const [isLocked, setIsLocked] = useState<boolean>(false);
+
+  // Track pointer lock state
+  useEffect(() => {
+    if (!enabled) return;
+
+    const handleLockChange = () => {
+      setIsLocked(document.pointerLockElement === gl.domElement);
+    };
+
+    document.addEventListener('pointerlockchange', handleLockChange);
+    return () => document.removeEventListener('pointerlockchange', handleLockChange);
+  }, [enabled, gl.domElement]);
 
   // Register/deregister global input listeners only when enabled
   useEffect(() => {
@@ -135,18 +149,36 @@ export function PlayerController({
   if (!enabled) return null;
 
   return (
-    <RigidBody
-      ref={rigidBodyRef}
-      type="dynamic"
-      position={spawnPosition}
-      lockRotations
-      mass={1}
-      colliders={false}
-      // Prevent the capsule from sliding forever on XZ
-      linearDamping={8}
-    >
-      <CapsuleCollider args={[0.4, 0.8]} />
-    </RigidBody>
+    <>
+      {!isLocked && (
+        <Html center>
+          <div
+            style={{
+              color: 'white',
+              background: 'rgba(0,0,0,0.7)',
+              padding: '8px 16px',
+              borderRadius: 8,
+              pointerEvents: 'none',
+              whiteSpace: 'nowrap',
+              fontSize: 14,
+            }}
+          >
+            Click to enter FPS mode
+          </div>
+        </Html>
+      )}
+      <RigidBody
+        ref={rigidBodyRef}
+        type="dynamic"
+        position={spawnPosition}
+        lockRotations
+        mass={1}
+        colliders={false}
+        linearDamping={8}
+      >
+        <CapsuleCollider args={[0.4, 0.8]} />
+      </RigidBody>
+    </>
   );
 }
 
