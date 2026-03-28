@@ -1,0 +1,11 @@
+node_modules
+.next
+.turbo
+coverage
+dist
+package-lock.json
+*.tsbuildinfo
+.DS_Store
+__pycache__
+.pytest_cache
+.venv

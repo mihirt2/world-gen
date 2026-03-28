@@ -1,0 +1,64 @@
+{
+  "scene_id": "moonlit-forest-v0",
+  "dsl_version": "0.1",
+  "world_family": "magical_forest",
+  "layout": {
+    "modules": [
+      {
+        "module_id": "forest_path_A",
+        "instance_id": "m1",
+        "transform": {
+          "position": [0, 0, 0],
+          "rotation": [0, 0, 0],
+          "scale": [1, 1, 1]
+        }
+      },
+      {
+        "module_id": "forest_clearing_B",
+        "instance_id": "m2",
+        "transform": {
+          "position": [0, 0, -18],
+          "rotation": [0, 0, 0],
+          "scale": [1, 1, 1]
+        }
+      }
+    ],
+    "connections": [
+      {
+        "from": "m1.exit_north",
+        "to": "m2.entry_south"
+      }
+    ]
+  },
+  "atmosphere": {
+    "skybox": "night_fog_soft",
+    "lighting": "moonlit_blue",
+    "fog_density": 0.25,
+    "ambient_audio": "forest_wind_low"
+  },
+  "props": [
+    {
+      "prop_id": "lantern_hanging",
+      "anchor_ref": "m1.anchor_lantern_02"
+    },
+    {
+      "prop_id": "camp_stool",
+      "anchor_ref": "m2.anchor_stool_01"
+    },
+    {
+      "prop_id": "rune_obelisk",
+      "anchor_ref": "m2.anchor_focus_01"
+    }
+  ],
+  "ui": {
+    "subtitle_mode": "bottom_center",
+    "talk_prompt": true,
+    "world_journal": true,
+    "debug_panel": true
+  },
+  "constraints": {
+    "max_props": 5,
+    "max_budget_points": 24,
+    "interaction_radius": 3
+  }
+}
