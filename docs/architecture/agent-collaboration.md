@@ -1,101 +1,73 @@
 # Agent Collaboration Boundaries
 
-## Goal
-The system should allow multiple model roles to collaborate over typed scene data without letting them mutate the runtime directly. The collaboration model must stay constrained enough for validation, testing, and debugging.
+## Current Roles
 
-## Roles
+The codebase currently uses a bounded, multi-role planning model rather than free-form runtime generation.
 
-### Director
-The director parses user intent and proposes an initial `SceneSpecDraft`.
+### Director / Draft Generator
 
-Responsibilities:
-- translate prompt intent into a scene draft
-- choose module-level composition
-- apply high-level spatial reasoning
-- revise the draft after critique
+- Primary implementation: K2 in `services/orchestrator/app/services/planner.py`
+- Legacy implementation still present: `apps/web/src/lib/scene/directorModel.ts`
+- Responsibility: turn user intent into a `SceneSpecDraft`
 
-### Critic
-The critic scores the draft against a rubric.
+### Tool-Using Refiner
 
-Responsibilities:
-- identify structural issues
-- identify prompt mismatches
-- flag density or readability problems
-- propose bounded revisions
+- Current implementation: Hermes/OpenRouter in the Python orchestrator
+- Responsibility: inspect the draft, call bounded tools, repair issues, and stop only after validation/compilation succeeds or the iteration budget ends
 
-### Validator
-The validator is deterministic code, not a model.
+### Visual Critic
 
-Responsibilities:
-- schema checks
-- asset existence checks
-- connector and anchor compatibility
-- connectivity checks
-- budget enforcement
-
-### Compiler
-The compiler is deterministic code.
-
-Responsibilities:
-- resolve module transforms
-- allocate anchors
-- produce a runtime manifest
-- keep output stable for identical input
+- Current implementations:
+  - `services/orchestrator/app/clients/scene_feedback.py`
+  - `apps/web/src/app/api/scene-feedback/route.ts`
+- Responsibility: critique the rendered result or compiled manifest and optionally trigger one more revision pass
 
 ### Actor Model
-The actor model is out of scope for the first milestone. It will later handle dialogue and embodied scene behaviors, but not the initial scene DSL pipeline.
 
-## Boundary Rules
-- Models can propose structured data only.
-- Models cannot author arbitrary runtime code.
-- Deterministic code owns validation and compilation.
-- The compiler may transform accepted drafts, but it may not reinterpret invalid intent into a different scene.
-- The runtime consumes manifests, not raw model output.
+- Current implementation: `apps/web/src/app/api/actor-turn/route.ts` plus the actor/character libs under `apps/web/src/lib`
+- Responsibility: NPC dialogue, memory, emotion, voice, and embodied responses in the sandbox runtime
+
+### Deterministic Engine
+
+- Current implementation: `packages/world-engine`
+- Responsibility: validate drafts, inspect drafts, auto-layout modules, suggest prop placements, and compile the final manifest
 
 ## Allowed Artifacts
+
+The collaboration boundary is intentionally narrow. The main artifacts are:
+
 - `PromptIntent`
 - `SceneSpecDraft`
-- `CritiqueReport`
-- `ValidationIssue`
+- planning tool calls and tool results
 - `CompiledSceneManifest`
+- critique / feedback text
+- `ActorTurn`
 
-## Disallowed Artifacts
-- ad hoc code snippets
-- runtime components generated on the fly
-- untyped JSON blobs that bypass validation
-- direct mutation of live world state by model output
+Models do not write arbitrary runtime components or mutate live world state directly.
 
-## Iteration Loop
-1. Director produces draft
-2. Validator checks draft
-3. Critic scores draft
-4. Director revises draft
-5. Compiler resolves accepted draft
-6. Runtime renders manifest
+## Current End-To-End Planning Loop
 
-The initial implementation should cap planning iterations so the system cannot loop forever.
+For `/create`, the current loop is:
 
-## Tooling Contract
-The tool layer for future agent integration should expose only typed, bounded operations such as:
-- fetch asset metadata
-- inspect scene schema
-- validate draft
-- compile draft
-- list validation errors
-- request preview regeneration
+1. infer prompt intent
+2. generate draft
+3. call deterministic tools as needed
+4. validate and compile
+5. optionally critique the result visually
+6. return a manifest to the renderer
 
-It should not expose file system write access to model roles.
+For the character sandbox on `/`, the actor loop is separate:
 
-## Initial Scope Rules
-For the first build:
-- Characters are out of scope
-- Speech is out of scope
-- Persistence is out of scope
-- Multi-agent self-modification is out of scope
-- The only required output is a valid compiled scene manifest and a renderable preview
+1. gather dialogue context
+2. call the actor model
+3. validate/sanitize `ActorTurn`
+4. apply state deltas in the client store
+5. drive dialogue, gesture, and voice output
 
-## What Success Looks Like
-- A prompt can be converted into a structured draft
-- The draft can be rejected or accepted deterministically
-- The critic can improve quality without changing system guarantees
-- The runtime can render the final manifest predictably
+## Boundary Rules
+
+- Shared packages remain the source of truth for scene contracts.
+- Deterministic code owns validation and compilation.
+- Models can propose structured data and tool calls only.
+- The renderer consumes manifests and render/runtime metadata, not raw model prose.
+- Character behavior is currently a parallel runtime system, not yet merged into the prompt-to-scene manifest path.
