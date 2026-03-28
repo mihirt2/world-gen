@@ -1,0 +1,16 @@
+.env
+.env.local
+node_modules
+.next
+.turbo
+coverage
+dist
+out
+package-lock.json
+*.tsbuildinfo
+*.glb
+*.gltf
+.DS_Store
+__pycache__
+.pytest_cache
+.venv

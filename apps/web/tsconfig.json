@@ -1,0 +1,37 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "incremental": true,
+    "ignoreDeprecations": "6.0",
+    "allowJs": true,
+    "paths": {
+      "@world-gen/scene-schema": [
+        "./../../packages/scene-schema/src/index.ts"
+      ],
+      "@world-gen/asset-registry": [
+        "./../../packages/asset-registry/src/index.ts"
+      ],
+      "@world-gen/world-engine": [
+        "./../../packages/world-engine/src/index.ts"
+      ],
+      "@/*": [
+        "./*",
+        "./src/*"
+      ]
+    },
+    "plugins": [
+      {
+        "name": "next"
+      }
+    ]
+  },
+  "include": [
+    "next-env.d.ts",
+    "**/*.ts",
+    "**/*.tsx",
+    ".next/types/**/*.ts"
+  ],
+  "exclude": [
+    "node_modules"
+  ]
+}
