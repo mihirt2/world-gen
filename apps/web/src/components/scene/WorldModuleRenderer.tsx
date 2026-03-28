@@ -494,18 +494,613 @@ function CityRooftopModule({ position, rotation }: ModuleProps) {
   );
 }
 
+// ─── Wizard Academy Modules ───────────────────────────────────────────────────
+
+function MagicPillar({ x, z, height = 3 }: { x: number; z: number; height?: number }) {
+  const matRef = useRef<THREE.MeshStandardMaterial>(null!);
+  useFrame(({ clock }) => {
+    if (matRef.current) {
+      matRef.current.emissiveIntensity = 0.3 + Math.sin(clock.elapsedTime * 1.8 + x) * 0.15;
+    }
+  });
+  return (
+    <group position={[x, 0, z]}>
+      <mesh position={[0, height / 2, 0]} castShadow>
+        <cylinderGeometry args={[0.25, 0.3, height, 8]} />
+        <meshStandardMaterial ref={matRef} color="#3a3055" roughness={0.6} metalness={0.2}
+          emissive="#8866cc" emissiveIntensity={0.3} />
+      </mesh>
+      <mesh position={[0, height + 0.15, 0]}>
+        <sphereGeometry args={[0.22, 8, 6]} />
+        <meshStandardMaterial color="#aa88ff" emissive="#aa88ff" emissiveIntensity={0.8} roughness={0} />
+      </mesh>
+    </group>
+  );
+}
+
+function AcademyCourtyardModule({ position, rotation }: ModuleProps) {
+  return (
+    <group position={position} rotation={rotation}>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+        <planeGeometry args={[22, 22]} />
+        <meshStandardMaterial color="#2a2840" roughness={0.9} />
+      </mesh>
+      {/* Stone tile pattern */}
+      {[-8, -4, 0, 4, 8].map((x) =>
+        [-8, -4, 0, 4, 8].map((z, j) => (
+          <mesh key={`${x}-${j}`} rotation={[-Math.PI / 2, 0, 0]} position={[x, 0.002, z]} receiveShadow>
+            <planeGeometry args={[3.6, 3.6]} />
+            <meshStandardMaterial color={Math.abs(x + z) % 8 === 0 ? '#353255' : '#2e2b4a'} roughness={0.8} />
+          </mesh>
+        ))
+      )}
+      {/* Corner pillars */}
+      {[[-8, -8], [8, -8], [-8, 8], [8, 8]].map(([x, z], i) => (
+        <MagicPillar key={i} x={x} z={z} height={5} />
+      ))}
+      {/* Central fountain base */}
+      <mesh position={[0, 0.2, 0]} castShadow>
+        <cylinderGeometry args={[1.8, 2.0, 0.4, 16]} />
+        <meshStandardMaterial color="#3d3b5a" roughness={0.7} />
+      </mesh>
+      <mesh position={[0, 0.6, 0]}>
+        <cylinderGeometry args={[0.2, 0.2, 0.8, 8]} />
+        <meshStandardMaterial color="#9977cc" emissive="#9977cc" emissiveIntensity={0.6} roughness={0} />
+      </mesh>
+      <pointLight position={[0, 1.5, 0]} intensity={1.2} color="#aa66ff" distance={14} />
+    </group>
+  );
+}
+
+function AcademyHallwayModule({ position, rotation }: ModuleProps) {
+  return (
+    <group position={position} rotation={rotation}>
+      {/* Stone floor */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+        <planeGeometry args={[7, 22]} />
+        <meshStandardMaterial color="#282535" roughness={0.9} />
+      </mesh>
+      {/* Left wall */}
+      <mesh position={[-3.4, 3.5, 0]} castShadow receiveShadow>
+        <boxGeometry args={[0.5, 7, 22]} />
+        <meshStandardMaterial color="#2d2b42" roughness={0.85} />
+      </mesh>
+      {/* Right wall */}
+      <mesh position={[3.4, 3.5, 0]} castShadow receiveShadow>
+        <boxGeometry args={[0.5, 7, 22]} />
+        <meshStandardMaterial color="#2d2b42" roughness={0.85} />
+      </mesh>
+      {/* Arched ceiling hint */}
+      <mesh position={[0, 6.8, 0]} receiveShadow>
+        <boxGeometry args={[7, 0.4, 22]} />
+        <meshStandardMaterial color="#252332" roughness={0.9} />
+      </mesh>
+      {/* Wall torch pairs */}
+      {[-8, -2, 4].map((z, i) => (
+        <group key={i}>
+          <mesh position={[-2.9, 3.5, z]}>
+            <cylinderGeometry args={[0.06, 0.06, 0.7, 6]} />
+            <meshStandardMaterial color="#553311" roughness={0.8} />
+          </mesh>
+          <pointLight position={[-2.9, 3.8, z]} intensity={0.6} color="#ff8822" distance={5} />
+          <mesh position={[2.9, 3.5, z]}>
+            <cylinderGeometry args={[0.06, 0.06, 0.7, 6]} />
+            <meshStandardMaterial color="#553311" roughness={0.8} />
+          </mesh>
+          <pointLight position={[2.9, 3.8, z]} intensity={0.6} color="#ff8822" distance={5} />
+        </group>
+      ))}
+    </group>
+  );
+}
+
+function AcademyLibraryModule({ position, rotation }: ModuleProps) {
+  return (
+    <group position={position} rotation={rotation}>
+      {/* Floor */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+        <planeGeometry args={[16, 16]} />
+        <meshStandardMaterial color="#22203a" roughness={0.9} />
+      </mesh>
+      {/* Walls */}
+      {[[-7.8, 3, 0, 0.4, 6, 16], [7.8, 3, 0, 0.4, 6, 16], [0, 3, -7.8, 16, 6, 0.4]].map(([x, y, z, w, h, d], i) => (
+        <mesh key={i} position={[x, y, z]} castShadow>
+          <boxGeometry args={[w as number, h as number, d as number]} />
+          <meshStandardMaterial color="#1e1c30" roughness={0.85} />
+        </mesh>
+      ))}
+      {/* Bookshelves against back wall */}
+      {[-5, -1, 3].map((x, i) => (
+        <group key={i} position={[x, 1.5, -6.5]}>
+          <mesh castShadow>
+            <boxGeometry args={[3, 3, 0.5]} />
+            <meshStandardMaterial color="#3a2a18" roughness={0.9} />
+          </mesh>
+          {[0.6, 1.2, 1.8, 2.4].map((y, j) => (
+            <mesh key={j} position={[0, y - 1.5 + 0.15, 0.25]} castShadow>
+              <boxGeometry args={[2.6, 0.55, 0.35]} />
+              <meshStandardMaterial color={['#8b2020', '#1a3a2a', '#2a2a6a', '#5a3a10'][j % 4]} roughness={0.7} />
+            </mesh>
+          ))}
+        </group>
+      ))}
+      {/* Glowing orb in center */}
+      <mesh position={[0, 3.5, 0]}>
+        <sphereGeometry args={[0.4, 12, 10]} />
+        <meshStandardMaterial color="#cc88ff" emissive="#cc88ff" emissiveIntensity={1.2} roughness={0} />
+      </mesh>
+      <pointLight position={[0, 3.5, 0]} intensity={1.5} color="#bb77ff" distance={12} />
+    </group>
+  );
+}
+
+function AcademyTowerModule({ position, rotation }: ModuleProps) {
+  return (
+    <group position={position} rotation={rotation}>
+      {/* Base platform */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+        <circleGeometry args={[5, 16]} />
+        <meshStandardMaterial color="#28253c" roughness={0.9} />
+      </mesh>
+      {/* Tower cylinder */}
+      <mesh position={[0, 6, 0]} castShadow>
+        <cylinderGeometry args={[2.8, 3.2, 12, 12]} />
+        <meshStandardMaterial color="#25223a" roughness={0.7} metalness={0.1} />
+      </mesh>
+      {/* Conical cap */}
+      <mesh position={[0, 12.5, 0]} castShadow>
+        <coneGeometry args={[3.0, 3, 12]} />
+        <meshStandardMaterial color="#1a1828" roughness={0.6} metalness={0.2} />
+      </mesh>
+      {/* Beacon at peak */}
+      <mesh position={[0, 14.5, 0]}>
+        <sphereGeometry args={[0.35, 8, 6]} />
+        <meshStandardMaterial color="#ffcc00" emissive="#ffcc00" emissiveIntensity={2.0} roughness={0} />
+      </mesh>
+      <pointLight position={[0, 14.5, 0]} intensity={3} color="#ffdd44" distance={30} />
+      {/* Window slits */}
+      {[0, 120, 240].map((deg, i) => {
+        const rad = (deg * Math.PI) / 180;
+        return (
+          <mesh key={i} position={[Math.sin(rad) * 2.85, 7, Math.cos(rad) * 2.85]}
+            rotation={[0, -rad, 0]}>
+            <boxGeometry args={[0.3, 1.2, 0.1]} />
+            <meshStandardMaterial color="#aa88ff" emissive="#aa88ff" emissiveIntensity={0.7} roughness={0} />
+          </mesh>
+        );
+      })}
+    </group>
+  );
+}
+
+function AcademyGardenModule({ position, rotation }: ModuleProps) {
+  return (
+    <group position={position} rotation={rotation}>
+      {/* Ground */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+        <planeGeometry args={[16, 16]} />
+        <meshStandardMaterial color="#1e2a1e" roughness={1} />
+      </mesh>
+      {/* Garden paths cross pattern */}
+      {[[-Math.PI / 2, [0, 0.003, 0], [1.5, 16]], [-Math.PI / 2, [0, 0.003, 0], [16, 1.5]]].map(([rot, pos, size], i) => (
+        <mesh key={i} rotation={rot as unknown as [number, number, number]}
+          position={pos as [number, number, number]} receiveShadow>
+          <planeGeometry args={size as [number, number]} />
+          <meshStandardMaterial color="#2a2a1a" roughness={1} />
+        </mesh>
+      ))}
+      {/* Glowing herb patches */}
+      {[[-4, -4], [4, -4], [-4, 4], [4, 4]].map(([x, z], i) => (
+        <group key={i} position={[x, 0, z]}>
+          <mesh rotation={[-Math.PI / 2, 0, 0]}>
+            <circleGeometry args={[1.8, 10]} />
+            <meshStandardMaterial color="#1a3a1a" roughness={1} />
+          </mesh>
+          {[0, 1, 2, 3, 4].map((j) => {
+            const a = (j / 5) * Math.PI * 2;
+            return (
+              <mesh key={j} position={[Math.cos(a) * 1.0, 0.25, Math.sin(a) * 1.0]}>
+                <sphereGeometry args={[0.12, 6, 4]} />
+                <meshStandardMaterial color="#44ff88" emissive="#44ff88" emissiveIntensity={0.6} roughness={0} />
+              </mesh>
+            );
+          })}
+        </group>
+      ))}
+      {/* Central stone marker */}
+      <mesh position={[0, 0.5, 0]} castShadow>
+        <cylinderGeometry args={[0.3, 0.4, 1.0, 8]} />
+        <meshStandardMaterial color="#6a6a9a" roughness={0.7} metalness={0.1} />
+      </mesh>
+    </group>
+  );
+}
+
+// ─── Extended Forest Modules ──────────────────────────────────────────────────
+
+function ForestGroveModule({ position, rotation }: ModuleProps) {
+  return (
+    <group position={position} rotation={rotation}>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+        <planeGeometry args={[16, 16]} />
+        <meshStandardMaterial color="#162a1e" roughness={1} />
+      </mesh>
+      <TreeGroup count={22} spread={7} baseY={0} trunkColor="#2a1505" leafColor="#1a4822" />
+      {/* Giant mushrooms */}
+      {[[-3, 2], [4, -3], [-2, -4]].map(([x, z], i) => (
+        <group key={i} position={[x, 0, z]}>
+          <mesh position={[0, 0.6, 0]} castShadow>
+            <cylinderGeometry args={[0.2, 0.25, 1.2, 6]} />
+            <meshStandardMaterial color="#ddccff" roughness={0.7} />
+          </mesh>
+          <mesh position={[0, 1.4, 0]} castShadow>
+            <sphereGeometry args={[0.9, 10, 6]} />
+            <meshStandardMaterial color="#cc44ff" emissive="#cc44ff" emissiveIntensity={0.5} roughness={0.3} />
+          </mesh>
+          <pointLight position={[x, 1.6, z]} intensity={0.5} color="#cc44ff" distance={4} />
+        </group>
+      ))}
+    </group>
+  );
+}
+
+function ForestRuinsModule({ position, rotation }: ModuleProps) {
+  return (
+    <group position={position} rotation={rotation}>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+        <planeGeometry args={[14, 14]} />
+        <meshStandardMaterial color="#1e2a1a" roughness={1} />
+      </mesh>
+      {/* Crumbled stone columns */}
+      {[[-4, -3], [4, -3], [-3, 3], [3, 3]].map(([x, z], i) => {
+        const h = [2.5, 1.8, 3.2, 2.0][i];
+        return (
+          <mesh key={i} position={[x, h / 2, z]} castShadow>
+            <cylinderGeometry args={[0.35, 0.4, h, 8]} />
+            <meshStandardMaterial color="#7a7a6a" roughness={0.9} />
+          </mesh>
+        );
+      })}
+      {/* Fallen column segment */}
+      <mesh position={[0, 0.2, -1]} rotation={[0, 0.8, Math.PI / 2]} castShadow>
+        <cylinderGeometry args={[0.38, 0.38, 2.5, 8]} />
+        <meshStandardMaterial color="#707060" roughness={0.9} />
+      </mesh>
+      {/* Rune glow from ground */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.01, 0]}>
+        <circleGeometry args={[2, 16]} />
+        <meshStandardMaterial color="#4488ff" emissive="#4488ff" emissiveIntensity={0.4} transparent opacity={0.5} roughness={1} />
+      </mesh>
+      <pointLight position={[0, 0.5, 0]} intensity={0.8} color="#4488ff" distance={8} />
+      <TreeGroup count={8} spread={6} baseY={0} trunkColor="#2a1505" leafColor="#1a3a20" />
+    </group>
+  );
+}
+
+// ─── Extended Castle Modules ──────────────────────────────────────────────────
+
+function CastleLibraryModule({ position, rotation }: ModuleProps) {
+  return (
+    <group position={position} rotation={rotation}>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+        <planeGeometry args={[12, 14]} />
+        <meshStandardMaterial color="#2a2218" roughness={0.9} />
+      </mesh>
+      {[[-5.8, 3, 0, 0.4, 6, 14], [5.8, 3, 0, 0.4, 6, 14], [0, 3, -6.8, 12, 6, 0.4]].map(([x, y, z, w, h, d], i) => (
+        <mesh key={i} position={[x, y, z]} castShadow>
+          <boxGeometry args={[w as number, h as number, d as number]} />
+          <meshStandardMaterial color="#2e261a" roughness={0.85} />
+        </mesh>
+      ))}
+      {/* Stone shelf units */}
+      {[-4, 0, 4].map((x, i) => (
+        <group key={i} position={[x, 1.5, -5.5]}>
+          <mesh castShadow>
+            <boxGeometry args={[3, 3, 0.5]} />
+            <meshStandardMaterial color="#3a2a18" roughness={0.9} />
+          </mesh>
+          {[0, 1, 2].map((row) => (
+            <mesh key={row} position={[0, row * 0.9 - 0.9, 0.28]} castShadow>
+              <boxGeometry args={[2.6, 0.7, 0.3]} />
+              <meshStandardMaterial color={['#4a200a', '#1a2a0a', '#0a1a3a'][row]} roughness={0.7} />
+            </mesh>
+          ))}
+        </group>
+      ))}
+      {/* Candle chandelier */}
+      {[-2, 0, 2].map((x, i) => (
+        <group key={i} position={[x, 4.5, 0]}>
+          <mesh>
+            <sphereGeometry args={[0.12, 6, 4]} />
+            <meshStandardMaterial color="#ffdd88" emissive="#ffdd88" emissiveIntensity={1.5} roughness={0} />
+          </mesh>
+          <pointLight intensity={0.5} color="#ffcc44" distance={6} />
+        </group>
+      ))}
+    </group>
+  );
+}
+
+function CastleGardenModule({ position, rotation }: ModuleProps) {
+  return (
+    <group position={position} rotation={rotation}>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+        <planeGeometry args={[18, 18]} />
+        <meshStandardMaterial color="#1e2e12" roughness={1} />
+      </mesh>
+      {/* Stone perimeter wall stubs */}
+      {[[-8.5, 0, 0, 0.5, 2, 18], [8.5, 0, 0, 0.5, 2, 18], [0, 0, -8.5, 18, 2, 0.5]].map(([x, y, z, w, h, d], i) => (
+        <mesh key={i} position={[x, h / 2, z]} castShadow>
+          <boxGeometry args={[w as number, h as number, d as number]} />
+          <meshStandardMaterial color="#6e6050" roughness={0.9} />
+        </mesh>
+      ))}
+      {/* Hedge rows */}
+      {[[-4, -2], [4, -2], [-4, 3], [4, 3]].map(([x, z], i) => (
+        <mesh key={i} position={[x, 0.75, z]} castShadow>
+          <boxGeometry args={[2, 1.5, 5]} />
+          <meshStandardMaterial color="#1a3a12" roughness={1} />
+        </mesh>
+      ))}
+      {/* Stone fountain */}
+      <mesh position={[0, 0.3, 0]} castShadow>
+        <cylinderGeometry args={[1.5, 1.8, 0.6, 12]} />
+        <meshStandardMaterial color="#7a6a50" roughness={0.8} />
+      </mesh>
+      <mesh position={[0, 1.0, 0]}>
+        <cylinderGeometry args={[0.18, 0.18, 0.8, 8]} />
+        <meshStandardMaterial color="#8a7a60" roughness={0.7} />
+      </mesh>
+      <pointLight position={[0, 0.8, 0]} intensity={0.6} color="#88bbff" distance={8} />
+    </group>
+  );
+}
+
+// ─── Extended City Modules ────────────────────────────────────────────────────
+
+function CityMarketModule({ position, rotation }: ModuleProps) {
+  return (
+    <group position={position} rotation={rotation}>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+        <planeGeometry args={[20, 20]} />
+        <meshStandardMaterial color="#0d0d1e" roughness={0.5} metalness={0.2} />
+      </mesh>
+      {/* Stall awnings */}
+      {[[-6, -5], [0, -5], [6, -5], [-6, 5], [0, 5]].map(([x, z], i) => (
+        <group key={i} position={[x, 2.5, z]}>
+          <mesh castShadow>
+            <boxGeometry args={[3, 0.15, 2]} />
+            <meshStandardMaterial color={['#cc0044', '#0044cc', '#44cc00', '#cc4400', '#8800cc'][i % 5]}
+              emissive={['#cc0044', '#0044cc', '#44cc00', '#cc4400', '#8800cc'][i % 5]}
+              emissiveIntensity={0.4} roughness={0.5} />
+          </mesh>
+          {/* Counter */}
+          <mesh position={[0, -1.3, 0.8]} castShadow>
+            <boxGeometry args={[2.8, 1.0, 0.3]} />
+            <meshStandardMaterial color="#1a1a2e" roughness={0.7} metalness={0.3} />
+          </mesh>
+          <pointLight position={[0, 0, 0]} intensity={0.7} color={['#ff2266', '#2266ff', '#66ff22', '#ff6622', '#aa22ff'][i % 5]} distance={5} />
+        </group>
+      ))}
+      {/* Overhead light strings */}
+      {[-7, -3, 1, 5].map((z, i) => (
+        <mesh key={i} position={[0, 4.5, z]}>
+          <boxGeometry args={[20, 0.04, 0.04]} />
+          <meshStandardMaterial color="#ffee88" emissive="#ffee88" emissiveIntensity={0.6} roughness={0} />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
+function CitySubwayModule({ position, rotation }: ModuleProps) {
+  return (
+    <group position={position} rotation={rotation}>
+      {/* Platform floor */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+        <planeGeometry args={[10, 20]} />
+        <meshStandardMaterial color="#0a0a15" roughness={0.4} metalness={0.3} />
+      </mesh>
+      {/* Tile strip */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.003, 0]} receiveShadow>
+        <planeGeometry args={[5, 20]} />
+        <meshStandardMaterial color="#111122" roughness={0.3} metalness={0.4} />
+      </mesh>
+      {/* Side walls */}
+      {[[-4.8, 2.5, 0, 0.4, 5, 20], [4.8, 2.5, 0, 0.4, 5, 20]].map(([x, y, z, w, h, d], i) => (
+        <mesh key={i} position={[x, y, z]} castShadow>
+          <boxGeometry args={[w as number, h as number, d as number]} />
+          <meshStandardMaterial color="#0d0d20" roughness={0.5} metalness={0.3} />
+        </mesh>
+      ))}
+      {/* Overhead tube lighting */}
+      {[-7, -3, 1, 5].map((z, i) => (
+        <group key={i} position={[0, 4.5, z]}>
+          <mesh>
+            <boxGeometry args={[8, 0.2, 0.4]} />
+            <meshStandardMaterial color="#4466ff" emissive="#4466ff" emissiveIntensity={1.0} roughness={0} />
+          </mesh>
+          <pointLight intensity={0.8} color="#4466ff" distance={7} />
+        </group>
+      ))}
+      {/* Platform edge warning strip */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.01, 0]}>
+        <planeGeometry args={[0.4, 20]} />
+        <meshStandardMaterial color="#ffcc00" emissive="#ffcc00" emissiveIntensity={0.5} roughness={1} />
+      </mesh>
+    </group>
+  );
+}
+
+// ─── Extended Props ───────────────────────────────────────────────────────────
+
+function GlowingMushroomProp({ position }: { position: [number, number, number] }) {
+  const matRef = useRef<THREE.MeshStandardMaterial>(null!);
+  useFrame(({ clock }) => {
+    if (matRef.current) {
+      matRef.current.emissiveIntensity = 0.5 + Math.sin(clock.elapsedTime * 2.1 + position[0]) * 0.3;
+    }
+  });
+  return (
+    <group position={position}>
+      <mesh position={[0, 0.55, 0]} castShadow>
+        <cylinderGeometry args={[0.12, 0.15, 1.1, 6]} />
+        <meshStandardMaterial color="#ddccff" roughness={0.6} />
+      </mesh>
+      <mesh position={[0, 1.25, 0]} castShadow>
+        <sphereGeometry args={[0.52, 10, 6]} />
+        <meshStandardMaterial ref={matRef} color="#bb44ee" emissive="#bb44ee" emissiveIntensity={0.5} roughness={0.2} />
+      </mesh>
+      <pointLight position={[0, 1.25, 0]} intensity={0.5} color="#cc44ff" distance={3} />
+    </group>
+  );
+}
+
+function AncientTomeProp({ position }: { position: [number, number, number] }) {
+  return (
+    <group position={position}>
+      <mesh position={[0, 0.15, 0]} rotation={[0, 0.4, 0]} castShadow>
+        <boxGeometry args={[0.8, 0.28, 1.2]} />
+        <meshStandardMaterial color="#8b5e2a" roughness={0.8} />
+      </mesh>
+      {/* Pages visible edge */}
+      <mesh position={[0.38, 0.15, 0]} rotation={[0, 0.4, 0]} castShadow>
+        <boxGeometry args={[0.05, 0.22, 1.1]} />
+        <meshStandardMaterial color="#e8e0d0" roughness={0.9} />
+      </mesh>
+      {/* Glowing rune on cover */}
+      <mesh position={[0, 0.3, 0]}>
+        <circleGeometry args={[0.2, 8]} />
+        <meshStandardMaterial color="#88aaff" emissive="#88aaff" emissiveIntensity={0.8} roughness={0} />
+      </mesh>
+    </group>
+  );
+}
+
+function MagicCrystalProp({ position }: { position: [number, number, number] }) {
+  const groupRef = useRef<THREE.Group>(null!);
+  const matRef = useRef<THREE.MeshStandardMaterial>(null!);
+  useFrame(({ clock }) => {
+    if (groupRef.current) {
+      groupRef.current.rotation.y = clock.elapsedTime * 0.8;
+    }
+    if (matRef.current) {
+      matRef.current.emissiveIntensity = 0.8 + Math.sin(clock.elapsedTime * 3.0) * 0.3;
+    }
+  });
+  return (
+    <group position={position}>
+      {/* Base */}
+      <mesh position={[0, 0.15, 0]} castShadow>
+        <cylinderGeometry args={[0.3, 0.35, 0.3, 6]} />
+        <meshStandardMaterial color="#555566" roughness={0.7} metalness={0.3} />
+      </mesh>
+      <group ref={groupRef} position={[0, 1.0, 0]}>
+        <mesh castShadow>
+          <octahedronGeometry args={[0.55]} />
+          <meshStandardMaterial ref={matRef} color="#88ffcc" emissive="#88ffcc" emissiveIntensity={0.8}
+            roughness={0} metalness={0.1} transparent opacity={0.85} />
+        </mesh>
+      </group>
+      <pointLight position={[0, 1.0, 0]} intensity={0.8} color="#88ffcc" distance={5} />
+    </group>
+  );
+}
+
+function StoneFountainProp({ position }: { position: [number, number, number] }) {
+  return (
+    <group position={position}>
+      <mesh position={[0, 0.25, 0]} castShadow>
+        <cylinderGeometry args={[1.4, 1.6, 0.5, 12]} />
+        <meshStandardMaterial color="#8a7a60" roughness={0.85} />
+      </mesh>
+      <mesh position={[0, 0.8, 0]} castShadow>
+        <cylinderGeometry args={[0.15, 0.15, 0.7, 8]} />
+        <meshStandardMaterial color="#9a8a70" roughness={0.8} />
+      </mesh>
+      {/* Water surface in basin */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.52, 0]}>
+        <circleGeometry args={[1.2, 12]} />
+        <meshStandardMaterial color="#88bbff" emissive="#88bbff" emissiveIntensity={0.3} roughness={0} transparent opacity={0.7} />
+      </mesh>
+      <pointLight position={[0, 0.6, 0]} intensity={0.5} color="#88ccff" distance={4} />
+    </group>
+  );
+}
+
+function VendorStallProp({ position }: { position: [number, number, number] }) {
+  return (
+    <group position={position}>
+      {/* Counter */}
+      <mesh position={[0, 0.5, 0]} castShadow>
+        <boxGeometry args={[2.5, 1.0, 0.8]} />
+        <meshStandardMaterial color="#1a1a2e" roughness={0.7} metalness={0.3} />
+      </mesh>
+      {/* Awning */}
+      <mesh position={[0, 1.3, -0.1]} castShadow>
+        <boxGeometry args={[2.8, 0.1, 1.2]} />
+        <meshStandardMaterial color="#cc2244" emissive="#cc2244" emissiveIntensity={0.3} roughness={0.5} />
+      </mesh>
+      {/* Posts */}
+      {[-1.2, 1.2].map((x, i) => (
+        <mesh key={i} position={[x, 0.7, -0.6]} castShadow>
+          <cylinderGeometry args={[0.04, 0.04, 1.4, 6]} />
+          <meshStandardMaterial color="#2a2a3a" roughness={0.6} metalness={0.5} />
+        </mesh>
+      ))}
+      <pointLight position={[0, 1.3, 0]} intensity={0.5} color="#ff4466" distance={4} />
+    </group>
+  );
+}
+
+function CrystalOrbProp({ position }: { position: [number, number, number] }) {
+  const matRef = useRef<THREE.MeshStandardMaterial>(null!);
+  useFrame(({ clock }) => {
+    if (matRef.current) {
+      matRef.current.emissiveIntensity = 1.0 + Math.sin(clock.elapsedTime * 1.5) * 0.5;
+    }
+  });
+  return (
+    <group position={position}>
+      {/* Pedestal */}
+      <mesh position={[0, 0.3, 0]} castShadow>
+        <cylinderGeometry args={[0.2, 0.28, 0.6, 8]} />
+        <meshStandardMaterial color="#3a3060" roughness={0.5} metalness={0.4} />
+      </mesh>
+      {/* The orb */}
+      <mesh position={[0, 0.85, 0]}>
+        <sphereGeometry args={[0.38, 14, 10]} />
+        <meshStandardMaterial ref={matRef} color="#dd88ff" emissive="#dd88ff" emissiveIntensity={1.0}
+          roughness={0} metalness={0.1} transparent opacity={0.9} />
+      </mesh>
+      <pointLight position={[0, 0.85, 0]} intensity={1.0} color="#cc66ff" distance={5} />
+    </group>
+  );
+}
+
 // ─── Module registry ──────────────────────────────────────────────────────────
 
 const MODULE_COMPONENTS: Record<string, React.ComponentType<ModuleProps>> = {
   forest_path_A: ForestPathModule,
   forest_clearing_B: ForestClearingModule,
   forest_overlook_C: ForestOverlookModule,
+  forest_grove_D: ForestGroveModule,
+  forest_ruins_E: ForestRuinsModule,
   castle_courtyard_A: CastleCourtyardModule,
   castle_hallway_B: CastleHallwayModule,
   castle_tower_C: CastleTowerModule,
+  castle_library_D: CastleLibraryModule,
+  castle_garden_E: CastleGardenModule,
   city_plaza_A: CityPlazaModule,
   city_alley_B: CityAlleyModule,
   city_rooftop_C: CityRooftopModule,
+  city_market_D: CityMarketModule,
+  city_subway_E: CitySubwayModule,
+  academy_courtyard_A: AcademyCourtyardModule,
+  academy_hallway_B: AcademyHallwayModule,
+  academy_library_C: AcademyLibraryModule,
+  academy_tower_D: AcademyTowerModule,
+  academy_garden_E: AcademyGardenModule,
 };
 
 function WorldModule({ mod }: { mod: ResolvedModule }) {
@@ -789,6 +1384,12 @@ const PROP_COMPONENTS: Record<string, PropComponent> = {
   knight_statue: KnightStatueProp,
   neon_sign: NeonSignProp,
   holoboard: HoloboardProp,
+  glowing_mushroom: GlowingMushroomProp,
+  ancient_tome: AncientTomeProp,
+  magic_crystal: MagicCrystalProp,
+  stone_fountain: StoneFountainProp,
+  vendor_stall: VendorStallProp,
+  crystal_orb: CrystalOrbProp,
 };
 
 function WorldProp({ prop }: { prop: ResolvedProp }) {
@@ -834,6 +1435,15 @@ function WorldAtmosphere({ worldFamily }: { worldFamily: string }) {
           <ambientLight intensity={0.15} color="#0a0015" />
           <directionalLight position={[0, 20, 0]} intensity={0.2} color="#4400aa" castShadow />
           <pointLight position={[0, 3, 0]} intensity={0.5} color="#6600cc" distance={30} />
+        </>
+      );
+    case 'wizard_academy':
+      return (
+        <>
+          <ambientLight intensity={0.2} color="#1a1035" />
+          <directionalLight position={[3, 14, 5]} intensity={0.4} color="#8866dd" castShadow />
+          <pointLight position={[0, 8, 0]} intensity={0.6} color="#aa66ff" distance={35} />
+          <pointLight position={[-10, 4, -10]} intensity={0.3} color="#4488ff" distance={20} />
         </>
       );
     default:

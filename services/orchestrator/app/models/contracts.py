@@ -149,6 +149,7 @@ class PlannerResponse(BaseModel):
     tool_results: list[ToolResult] = Field(default_factory=list)
     validation_issues: list[ValidationIssue] = Field(default_factory=list)
     critique: CritiqueReport | None = None
+    feedback_critique: str | None = None  # K2 visual critique text if second pass ran
 
 
 class ModelMessage(BaseModel):

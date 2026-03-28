@@ -8,6 +8,7 @@ from typing import Any
 from app.clients.base import BaseChatClient
 from app.clients.k2_think import K2ThinkClient
 from app.clients.openrouter import OpenRouterClient
+from app.clients.scene_feedback import SceneFeedbackClient
 from app.clients.tool_bridge import ToolBridgeClient
 from app.config import Settings
 from app.models.contracts import (
@@ -31,16 +32,29 @@ magical_forest:
 - forest_path_A (tags: forest,path,night_friendly | connectors: entry_south,exit_north | anchors: anchor_lantern_02,anchor_crate_01)
 - forest_clearing_B (tags: forest,conversation,open_space | connectors: entry_south,exit_north,entry_west | anchors: anchor_lantern_01,anchor_stool_01,anchor_focus_01)
 - forest_overlook_C (tags: forest,vista,elevated | connectors: entry_south,exit_east | anchors: anchor_signal_01,anchor_bench_01)
+- forest_grove_D (tags: forest,dense,magical,night_friendly | connectors: entry_south,exit_north,exit_west | anchors: anchor_mushroom_01,anchor_lantern_03)
+- forest_ruins_E (tags: forest,ruins,ancient,magical | connectors: entry_south,exit_east | anchors: anchor_obelisk_01,anchor_torch_04)
 
 enchanted_castle:
 - castle_courtyard_A (tags: castle,outdoor,courtyard,stone,medieval | connectors: entry_south,exit_north,exit_east | anchors: anchor_torch_01,anchor_statue_01,anchor_bench_01)
 - castle_hallway_B (tags: castle,indoor,hallway,stone,medieval | connectors: entry_south,exit_north | anchors: anchor_torch_02,anchor_torch_03)
 - castle_tower_C (tags: castle,outdoor,tower,stone,medieval,vista | connectors: entry_south,exit_west | anchors: anchor_beacon_01,anchor_crate_02)
+- castle_library_D (tags: castle,indoor,library,stone,medieval,study | connectors: entry_south,exit_north | anchors: anchor_shelf_01,anchor_candle_01)
+- castle_garden_E (tags: castle,outdoor,garden,medieval,open_space | connectors: entry_south,exit_west | anchors: anchor_fountain_01,anchor_bench_03)
 
 neon_city:
 - city_plaza_A (tags: urban,neon,night,scifi,plaza,open_space | connectors: entry_south,exit_north,exit_east | anchors: anchor_sign_01,anchor_bench_02,anchor_kiosk_01)
 - city_alley_B (tags: urban,neon,night,scifi,alley,path | connectors: entry_south,exit_north | anchors: anchor_sign_02,anchor_sign_03)
 - city_rooftop_C (tags: urban,neon,night,scifi,rooftop,elevated | connectors: entry_south,exit_west | anchors: anchor_antenna_01,anchor_vent_01)
+- city_market_D (tags: urban,neon,night,scifi,market,open_space,conversation | connectors: entry_south,exit_north,exit_west | anchors: anchor_sign_04,anchor_vendor_01)
+- city_subway_E (tags: urban,neon,night,scifi,underground,path,transit | connectors: entry_south,exit_north | anchors: anchor_sign_05,anchor_sign_06)
+
+wizard_academy:
+- academy_courtyard_A (tags: wizard,academy,outdoor,stone,magical,conversation,open_space | connectors: entry_south,exit_north,exit_east | anchors: anchor_crystal_01,anchor_bench_04,anchor_lantern_04)
+- academy_hallway_B (tags: wizard,academy,indoor,stone,magical,corridor,hallway | connectors: entry_south,exit_north | anchors: anchor_torch_05,anchor_torch_06)
+- academy_library_C (tags: wizard,academy,indoor,library,magical,study | connectors: entry_south,exit_west | anchors: anchor_tome_01,anchor_crystal_02)
+- academy_tower_D (tags: wizard,academy,outdoor,tower,magical,elevated,vista | connectors: entry_south,exit_east | anchors: anchor_beacon_02,anchor_crystal_03)
+- academy_garden_E (tags: wizard,academy,outdoor,garden,magical,open_space | connectors: entry_south,exit_west | anchors: anchor_herb_01,anchor_stone_01)
 
 Props:
 - lantern_hanging (requires anchor tags: hanging)
@@ -50,6 +64,12 @@ Props:
 - knight_statue (requires: ground,stone)
 - neon_sign (requires: hanging,neon)
 - holoboard (requires: focal)
+- glowing_mushroom (requires: ground,magical)
+- ancient_tome (requires: ground,focal)
+- magic_crystal (requires: focal,magical)
+- stone_fountain (requires: ground,focal)
+- vendor_stall (requires: ground,conversation)
+- crystal_orb (requires: focal,elevated)
 
 DSL version: "0.1"
 Prop anchor_ref format: "<instance_id>.<anchor_id>" e.g. "m1.anchor_lantern_02"
@@ -106,6 +126,9 @@ class PlannerService:
         self.settings = settings
         self.clients = clients if clients is not None else self._build_clients(settings)
         self.bridge = ToolBridgeClient(settings)
+        self.feedback_client: SceneFeedbackClient | None = (
+            SceneFeedbackClient(settings) if settings.scene_feedback_enabled else None
+        )
 
     def _build_clients(self, settings: Settings) -> dict[PlannerProvider, BaseChatClient]:
         clients: dict[PlannerProvider, BaseChatClient] = {}
@@ -131,6 +154,58 @@ class PlannerService:
         # Phase 2: OpenRouter/Hermes refines via tool calls (skipped if not configured)
         tool_results, compiled_manifest = await self._hermes_refine_loop(draft, max_iters)
 
+        # Phase 3: Visual critique (only if enabled and we got a compiled manifest)
+        feedback_critique: str | None = None
+        if self.feedback_client is not None and compiled_manifest is not None:
+            try:
+                critique_result = await self.feedback_client.get_critique(
+                    manifest=compiled_manifest,
+                    original_prompt=request.prompt,
+                )
+                if critique_result.get("ok") and critique_result.get("feedback"):
+                    feedback = critique_result["feedback"]
+                    feedback_critique = feedback.get("text", "")
+                    issues = feedback.get("issues", [])
+                    # If there are issues, run one more K2 revision with the critique
+                    if issues and len(issues) > 0:
+                        critique_prompt = (
+                            f"Original prompt: {request.prompt}\n\n"
+                            f"Visual critique of current scene:\n{feedback_critique}\n\n"
+                            f"Specific issues to fix:\n"
+                            + "\n".join(f"- {i}" for i in issues)
+                            + "\n\nOutput a revised SceneSpecDraft JSON addressing these issues:"
+                        )
+                        revised_request = PlannerRequest(
+                            prompt=critique_prompt,
+                            world_family_hint=request.world_family_hint,
+                            max_iterations=request.max_iterations,
+                            provider=request.provider,
+                        )
+                        revised_intent = PromptIntent(
+                            prompt=critique_prompt,
+                            world_family_hint=intent.world_family_hint,
+                            environment_tags=intent.environment_tags,
+                            mood_tags=intent.mood_tags,
+                            object_motifs=intent.object_motifs,
+                            complexity=intent.complexity,
+                            interaction_tone=intent.interaction_tone,
+                        )
+                        revised_envelope = await self._k2_generate_draft(
+                            revised_request,
+                            revised_intent,
+                        )
+                        if revised_envelope.scene_id != "moonlit-forest-v0":
+                            # Re-run the Hermes loop on the revised draft
+                            revised_manifest, revised_tools = await self._hermes_refine_loop(
+                                revised_envelope,
+                                max_iters,
+                            )
+                            if revised_manifest is not None:
+                                compiled_manifest = revised_manifest
+                                tool_results.extend(revised_tools)
+            except Exception:
+                pass  # feedback loop is best-effort, never fail the main plan
+
         tool_calls = build_default_tool_calls(intent, draft)
 
         # Build notes, including configured model names for observability
@@ -154,6 +229,7 @@ class PlannerService:
             director_turn=director_turn,
             tool_results=tool_results,
             validation_issues=[],
+            feedback_critique=feedback_critique,
         )
 
     async def _fetch_catalog_async(self, intent: PromptIntent) -> dict[str, Any] | str:
@@ -352,7 +428,8 @@ def infer_prompt_intent(prompt: str, world_family_hint: str | None) -> PromptInt
     normalized = prompt.lower()
 
     environment_tags = _dedupe(
-        _extract_tags(normalized, ["forest", "castle", "cavern", "hallway", "outdoor"]),
+        _extract_tags(normalized, ["forest", "castle", "cavern", "hallway", "outdoor"])
+        + _extract_tags_whole_word(normalized, ["wizard", "academy", "magic"]),
     )
     mood_tags = _dedupe(
         _extract_tags(normalized, ["moonlit", "night", "fog", "tense", "calm", "bright"]),
@@ -387,8 +464,9 @@ def infer_world_family_from_intent(intent: PromptIntent) -> str | None:
     """Derive a world_family slug from a PromptIntent's environment_tags.
 
     Priority order: forest → magical_forest, castle → enchanted_castle,
-    city/neon/urban → neon_city.  Falls back to the first environment tag (raw)
-    if no recognised keyword matches, or None when there are no tags.
+    city/neon/urban → neon_city, wizard/academy/magic → wizard_academy.
+    Falls back to the first environment tag (raw) if no recognised keyword
+    matches, or None when there are no tags.
     """
     tags = [t.lower() for t in intent.environment_tags]
     for tag in tags:
@@ -398,10 +476,14 @@ def infer_world_family_from_intent(intent: PromptIntent) -> str | None:
             return "enchanted_castle"
         if tag in ("city", "neon", "urban"):
             return "neon_city"
-    # Secondary pass: check if any tag contains city/neon/urban as a substring
+        if tag in ("wizard", "academy", "magic"):
+            return "wizard_academy"
+    # Secondary pass: check if any tag contains city/neon/urban/wizard/academy/magic as a substring
     for tag in tags:
         if "city" in tag or "neon" in tag or "urban" in tag:
             return "neon_city"
+        if "wizard" in tag or "academy" in tag or "magic" in tag:
+            return "wizard_academy"
     return tags[0] if tags else None
 
 
@@ -448,6 +530,11 @@ def _extract_json_object(text: str) -> dict:
 
 def _extract_tags(prompt: str, candidates: list[str]) -> list[str]:
     return [candidate for candidate in candidates if candidate in prompt]
+
+
+def _extract_tags_whole_word(prompt: str, candidates: list[str]) -> list[str]:
+    """Like _extract_tags but requires whole-word matches (using regex word boundaries)."""
+    return [candidate for candidate in candidates if re.search(rf"\b{re.escape(candidate)}\b", prompt)]
 
 
 def _dedupe(values: list[str]) -> list[str]:

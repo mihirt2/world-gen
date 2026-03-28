@@ -62,14 +62,26 @@
 - [x] All 9 Python tests pass, 5/5 TS typecheck tasks pass
 - [x] Commit as clean checkpoint (d86a5cb)
 
-## Next Up: Live smoke test + K2 visual feedback (Slice 5)
+## Active Slice: Agentic Loop Hardening + Visual Layer (Slice 5) ✅
 
-- [ ] Start Python orchestrator (`cd services/orchestrator && uvicorn app.main:app --reload`) and Next.js (`pnpm dev`)
-- [ ] Navigate to `/create`, enter a prompt, verify K2 generates a real scene end-to-end
-- [ ] Check Python logs for tool call sequence (list_modules → validate_scene → compile_scene)
-- [ ] Add K2 visual feedback: capture canvas screenshot, POST to `/api/scene-feedback`, show K2 reasoning panel
-- [ ] Wire `infer_prompt_intent()` keyword list for castle/city/scifi terms
-- [ ] Add more world families or deepen existing ones (5+ modules per family)
+- [x] Wire `infer_prompt_intent()` keyword list for castle/city/scifi/neon terms
+- [x] Parallel Phase 1 catalog fetch: asyncio.gather(list_modules, list_props) before K2 draft
+- [x] Inject live catalog JSON into K2 system prompt (valid IDs only)
+- [x] Enrich validator errors with `suggestion` field (MODULE_NOT_FOUND, PROP_ANCHOR_NOT_FOUND, etc.)
+- [x] Build procedural R3F environment components (`WorldModuleRenderer.tsx` — 867 lines, all 9 modules + 7 props with animations)
+- [x] Build K2 visual critique: `POST /api/scene-feedback` (canvas → Gemini vision → structured feedback)
+- [x] Show K2 feedback panel in `/create` UI (collapsible, amber bullets, issues list)
+- [x] 14 new integration tests: think-chain parsing, self-correction loop, bridge failures, intent inference
+- [x] All 23 Python + 10 TS tests pass; 5/5 typecheck clean — committed ef6da40
+
+## Next Up: Production Hardening + Expanded Catalog (Slice 6)
+
+- [ ] Live end-to-end smoke test: start both servers, fire a real prompt, verify full K2→Mistral→render pipeline
+- [ ] Expand asset registry to 5+ modules per world family (currently 3 each)
+- [ ] Add `wizard_academy` world family as 4th family (per "done" vision in evaluator framework)
+- [ ] Wire Convex persistence: save completed scenes, enable world resume
+- [ ] Multi-pass K2 refinement: feed `scene-feedback` critique back into planner for a second K2 revision
+- [ ] Add scene fixture tests for new world families
 
 ## Review
 

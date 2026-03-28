@@ -7,7 +7,7 @@ import type { CompiledSceneManifest } from '@world-gen/scene-schema';
 // Returns: { ok: boolean, feedback: string, issues: string[] }
 
 interface FeedbackRequestBody {
-  screenshot_base64: string;
+  screenshot_base64: string | null;
   manifest: CompiledSceneManifest;
   original_prompt: string;
 }
@@ -108,10 +108,6 @@ export async function POST(request: NextRequest): Promise<NextResponse<FeedbackR
 
   const { screenshot_base64, manifest, original_prompt } = body as Partial<FeedbackRequestBody>;
 
-  if (typeof screenshot_base64 !== 'string' || screenshot_base64.length === 0) {
-    return NextResponse.json({ ok: false, feedback: 'Missing screenshot_base64.', issues: [] }, { status: 400 });
-  }
-
   if (typeof original_prompt !== 'string' || original_prompt.trim() === '') {
     return NextResponse.json({ ok: false, feedback: 'Missing original_prompt.', issues: [] }, { status: 400 });
   }
@@ -120,27 +116,27 @@ export async function POST(request: NextRequest): Promise<NextResponse<FeedbackR
     return NextResponse.json({ ok: false, feedback: 'Missing manifest.', issues: [] }, { status: 400 });
   }
 
+  // Build message content — screenshot is optional (server-side calls omit it)
+  type ContentPart =
+    | { type: 'text'; text: string }
+    | { type: 'image_url'; image_url: { url: string } };
+
+  const contentParts: ContentPart[] = [];
+  if (typeof screenshot_base64 === 'string' && screenshot_base64.length > 0) {
+    contentParts.push({
+      type: 'image_url',
+      image_url: { url: `data:image/png;base64,${screenshot_base64}` },
+    });
+  }
+  contentParts.push({ type: 'text', text: buildVisionPrompt(manifest, original_prompt.trim()) });
+
   // Call K2 vision model
   try {
     const client = getClient();
 
     const completion = await client.chat.completions.create({
       model: VISION_MODEL,
-      messages: [
-        {
-          role: 'user',
-          content: [
-            {
-              type: 'image_url',
-              image_url: { url: `data:image/png;base64,${screenshot_base64}` },
-            },
-            {
-              type: 'text',
-              text: buildVisionPrompt(manifest, original_prompt.trim()),
-            },
-          ],
-        },
-      ],
+      messages: [{ role: 'user', content: contentParts }],
       temperature: 0.3,
       max_tokens: 500,
     });

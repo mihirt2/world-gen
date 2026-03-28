@@ -518,3 +518,27 @@ def test_infer_intent_interaction_tone_tense() -> None:
 def test_infer_intent_interaction_tone_calm() -> None:
     intent = infer_prompt_intent("a gentle calm meadow", None)
     assert intent.interaction_tone == "calm"
+
+
+# ---------------------------------------------------------------------------
+# Test 9: feedback_critique field wiring
+# ---------------------------------------------------------------------------
+
+@pytest.mark.asyncio
+async def test_feedback_critique_stored_in_response() -> None:
+    """With scene_feedback_enabled=False (default), feedback_critique must be None."""
+    settings = Settings(_env_file=None)
+    # Confirm the flag defaults to False
+    assert settings.scene_feedback_enabled is False
+
+    planner = PlannerService(settings=settings, clients={})
+    # No clients configured → K2 falls back to seed, Hermes is skipped
+    bridge_mock = AsyncMock()
+    bridge_mock.execute = AsyncMock(return_value={"ok": True, "modules": [], "props": []})
+    planner.bridge = bridge_mock
+
+    response = await planner.plan(
+        PlannerRequest(prompt="A forest scene.", provider=PlannerProvider.STUB)
+    )
+
+    assert response.feedback_critique is None
