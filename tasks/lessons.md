@@ -1,6 +1,11 @@
 # Lessons
 
 - After any user correction, update this file immediately and reflect the change in the active plan before continuing.
+- Re-ground the repo on the latest `HEAD` before starting a major implementation slice; do not execute against stale assumptions after teammates or other agents have landed updates.
+- Use subagents aggressively for large slices, but keep the main thread responsible for the contract, integration, and verification story.
+- Keep `tasks/todo.md` current as the execution ledger so chunk boundaries, verification, and remaining work stay explicit.
+- When API keys are configured, verify important pipeline changes with bounded real smoke tests in addition to local unit/type/build checks.
+- Design the render/runtime layer around reusable structural categories (navigable core, boundary/background dressing, mid-size props, micro props, interactives, atmosphere) instead of one-off scene assets so agents can compose scenes in real time without hardcoded frontend branches.
 - Build this repo in small, reviewable slices and create a separate commit for each verified chunk so backtracking stays easy.
 - Pause at clean slice boundaries before starting the next chunk so the user can push and resolve teammate conflicts.
 - Keep the first runnable surface area small: one fixture scene draft, one deterministic compiler path, one preview canvas, one debug panel.

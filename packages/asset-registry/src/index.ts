@@ -1,7 +1,124 @@
 import type { Vector3 } from "@world-gen/scene-schema";
 
 export type ConnectorType = "path";
-export type AnchorKind = "prop";
+export type AnchorKind =
+  | "prop"
+  | "character_spawn"
+  | "interaction"
+  | "focal"
+  | "look_target";
+export type WorldThemeId = "forest" | "castle" | "neon" | "academy";
+export type ModuleTemplateId =
+  | "path_segment"
+  | "clearing"
+  | "vista_platform"
+  | "courtyard"
+  | "corridor"
+  | "tower"
+  | "library"
+  | "plaza"
+  | "alley"
+  | "rooftop"
+  | "garden"
+  | "market"
+  | "subway"
+  | "ruins";
+export type PropTemplateId =
+  | "lantern"
+  | "torch"
+  | "stool"
+  | "statue"
+  | "sign"
+  | "holoboard"
+  | "obelisk"
+  | "mushroom"
+  | "tome"
+  | "crystal"
+  | "fountain"
+  | "vendor_stall"
+  | "crystal_orb";
+export type SurfaceMaterialId =
+  | "forest_ground"
+  | "dirt_path"
+  | "castle_stone"
+  | "academy_stone"
+  | "neon_asphalt"
+  | "garden_ground"
+  | "ruins_stone"
+  | "library_floor"
+  | "subway_platform";
+export type ScatterKind =
+  | "trees"
+  | "rocks"
+  | "mushrooms"
+  | "crates"
+  | "bookshelves"
+  | "neon_panels"
+  | "herbs"
+  | "benches";
+export type ScatterZone = "center" | "edge" | "corners" | "perimeter";
+export type RuntimeSocketRole =
+  | "prop_attach"
+  | "npc_spawn"
+  | "interaction_focus"
+  | "look_at"
+  | "patrol";
+export type WalkableSurfaceKind =
+  | "path"
+  | "platform"
+  | "interior"
+  | "garden"
+  | "plaza";
+
+export interface ScatterLayerSpec {
+  kind: ScatterKind;
+  density: number;
+  zone: ScatterZone;
+  seed_offset?: number;
+}
+
+export interface EmbeddedLightSpec {
+  kind: "torch" | "lantern" | "neon" | "magic";
+  anchor_ids?: string[];
+  local_positions?: Vector3[];
+  intensity?: number;
+}
+
+export interface ModuleRenderRecipe {
+  template_id: ModuleTemplateId;
+  theme_variant: WorldThemeId;
+  surface_id: SurfaceMaterialId;
+  atmosphere_preset_id: string;
+  params: Record<string, string | number | boolean>;
+  scatter_layers?: ScatterLayerSpec[];
+  embedded_lights?: EmbeddedLightSpec[];
+}
+
+export interface PropRenderRecipe {
+  template_id: PropTemplateId;
+  theme_variant: WorldThemeId;
+  params: Record<string, string | number | boolean>;
+  emissive?: boolean;
+  animated?: boolean;
+  anchor_offset?: Vector3;
+}
+
+export interface RuntimeSocketDefinition {
+  id: string;
+  role: RuntimeSocketRole;
+  local_position: Vector3;
+  tags: string[];
+  source_anchor_id?: string;
+}
+
+export interface ModuleRuntimeProfile {
+  walkable_surface_kind: WalkableSurfaceKind;
+  socket_defs: RuntimeSocketDefinition[];
+}
+
+export interface PropRuntimeProfile {
+  interaction_tags: string[];
+}
 
 export interface ModuleConnectorDefinition {
   id: string;
@@ -25,6 +142,8 @@ export interface ModuleCatalogEntry {
   budget_points: number;
   connectors: ModuleConnectorDefinition[];
   anchors: ModuleAnchorDefinition[];
+  render_recipe: ModuleRenderRecipe;
+  runtime_profile: ModuleRuntimeProfile;
 }
 
 export interface PropCatalogEntry {
@@ -34,6 +153,8 @@ export interface PropCatalogEntry {
   size: Vector3;
   color: string;
   budget_points: number;
+  render_recipe: PropRenderRecipe;
+  runtime_profile: PropRuntimeProfile;
 }
 
 export interface SceneRegistry {
@@ -43,7 +164,9 @@ export interface SceneRegistry {
   propsById: Map<string, PropCatalogEntry>;
 }
 
-export const moduleCatalog: ModuleCatalogEntry[] = [
+const baseModuleCatalog: Array<
+  Omit<ModuleCatalogEntry, "render_recipe" | "runtime_profile">
+> = [
   {
     module_id: "forest_path_A",
     world_family: "magical_forest",
@@ -599,7 +722,9 @@ export const moduleCatalog: ModuleCatalogEntry[] = [
   },
 ];
 
-export const propCatalog: PropCatalogEntry[] = [
+const basePropCatalog: Array<
+  Omit<PropCatalogEntry, "render_recipe" | "runtime_profile">
+> = [
   {
     prop_id: "lantern_hanging",
     valid_anchor_kinds: ["prop"],
@@ -706,6 +831,352 @@ export const propCatalog: PropCatalogEntry[] = [
   },
 ];
 
+const moduleRenderRecipes: Record<string, ModuleRenderRecipe> = {
+  forest_path_A: {
+    template_id: "path_segment",
+    theme_variant: "forest",
+    surface_id: "dirt_path",
+    atmosphere_preset_id: "forest_moonlit",
+    params: { width: 12, depth: 12, path_width: 2.5, variant: "forest_path" },
+    scatter_layers: [
+      { kind: "trees", density: 10, zone: "edge" },
+      { kind: "rocks", density: 7, zone: "perimeter" },
+    ],
+  },
+  forest_clearing_B: {
+    template_id: "clearing",
+    theme_variant: "forest",
+    surface_id: "forest_ground",
+    atmosphere_preset_id: "forest_moonlit",
+    params: { radius: 9, variant: "forest_clearing" },
+    scatter_layers: [
+      { kind: "trees", density: 18, zone: "perimeter" },
+      { kind: "rocks", density: 5, zone: "edge" },
+    ],
+  },
+  forest_overlook_C: {
+    template_id: "vista_platform",
+    theme_variant: "forest",
+    surface_id: "ruins_stone",
+    atmosphere_preset_id: "forest_moonlit",
+    params: { width: 10, depth: 8, elevated: true, variant: "forest_overlook" },
+  },
+  forest_grove_D: {
+    template_id: "clearing",
+    theme_variant: "forest",
+    surface_id: "forest_ground",
+    atmosphere_preset_id: "forest_moonlit",
+    params: { radius: 8, variant: "forest_grove" },
+    scatter_layers: [
+      { kind: "trees", density: 22, zone: "perimeter" },
+      { kind: "mushrooms", density: 3, zone: "center" },
+    ],
+  },
+  forest_ruins_E: {
+    template_id: "ruins",
+    theme_variant: "forest",
+    surface_id: "ruins_stone",
+    atmosphere_preset_id: "forest_moonlit",
+    params: { width: 14, depth: 14, variant: "forest_ruins" },
+  },
+  castle_courtyard_A: {
+    template_id: "courtyard",
+    theme_variant: "castle",
+    surface_id: "castle_stone",
+    atmosphere_preset_id: "castle_torchlit",
+    params: { width: 20, depth: 20, variant: "castle_courtyard" },
+  },
+  castle_hallway_B: {
+    template_id: "corridor",
+    theme_variant: "castle",
+    surface_id: "castle_stone",
+    atmosphere_preset_id: "castle_torchlit",
+    params: { width: 8, depth: 20, variant: "castle_hallway" },
+    embedded_lights: [{ kind: "torch", anchor_ids: ["anchor_torch_02", "anchor_torch_03"], intensity: 1.2 }],
+  },
+  castle_tower_C: {
+    template_id: "tower",
+    theme_variant: "castle",
+    surface_id: "castle_stone",
+    atmosphere_preset_id: "castle_torchlit",
+    params: { radius: 6, height: 8, variant: "castle_tower" },
+  },
+  castle_library_D: {
+    template_id: "library",
+    theme_variant: "castle",
+    surface_id: "library_floor",
+    atmosphere_preset_id: "castle_torchlit",
+    params: { width: 12, depth: 14, variant: "castle_library" },
+    scatter_layers: [{ kind: "bookshelves", density: 3, zone: "perimeter" }],
+  },
+  castle_garden_E: {
+    template_id: "garden",
+    theme_variant: "castle",
+    surface_id: "garden_ground",
+    atmosphere_preset_id: "castle_torchlit",
+    params: { width: 18, depth: 18, variant: "castle_garden" },
+    scatter_layers: [{ kind: "benches", density: 1, zone: "edge" }],
+  },
+  city_plaza_A: {
+    template_id: "plaza",
+    theme_variant: "neon",
+    surface_id: "neon_asphalt",
+    atmosphere_preset_id: "neon_midnight",
+    params: { width: 14, depth: 14, variant: "city_plaza" },
+    scatter_layers: [{ kind: "neon_panels", density: 3, zone: "edge" }],
+  },
+  city_alley_B: {
+    template_id: "alley",
+    theme_variant: "neon",
+    surface_id: "neon_asphalt",
+    atmosphere_preset_id: "neon_midnight",
+    params: { width: 4, depth: 14, variant: "city_alley" },
+    embedded_lights: [{ kind: "neon", local_positions: [[0, 6, -3]], intensity: 1.5 }],
+  },
+  city_rooftop_C: {
+    template_id: "rooftop",
+    theme_variant: "neon",
+    surface_id: "neon_asphalt",
+    atmosphere_preset_id: "neon_midnight",
+    params: { width: 14, depth: 14, elevated: true, variant: "city_rooftop" },
+  },
+  city_market_D: {
+    template_id: "market",
+    theme_variant: "neon",
+    surface_id: "neon_asphalt",
+    atmosphere_preset_id: "neon_midnight",
+    params: { width: 14, depth: 14, variant: "city_market" },
+    scatter_layers: [{ kind: "neon_panels", density: 4, zone: "perimeter" }],
+  },
+  city_subway_E: {
+    template_id: "subway",
+    theme_variant: "neon",
+    surface_id: "subway_platform",
+    atmosphere_preset_id: "neon_midnight",
+    params: { width: 12, depth: 16, variant: "city_subway" },
+  },
+  academy_courtyard_A: {
+    template_id: "courtyard",
+    theme_variant: "academy",
+    surface_id: "academy_stone",
+    atmosphere_preset_id: "academy_arcane",
+    params: { width: 22, depth: 22, variant: "academy_courtyard" },
+  },
+  academy_hallway_B: {
+    template_id: "corridor",
+    theme_variant: "academy",
+    surface_id: "academy_stone",
+    atmosphere_preset_id: "academy_arcane",
+    params: { width: 7, depth: 22, variant: "academy_hallway" },
+    embedded_lights: [{ kind: "torch", anchor_ids: ["anchor_torch_05", "anchor_torch_06"], intensity: 0.8 }],
+  },
+  academy_library_C: {
+    template_id: "library",
+    theme_variant: "academy",
+    surface_id: "library_floor",
+    atmosphere_preset_id: "academy_arcane",
+    params: { width: 16, depth: 16, variant: "academy_library" },
+    scatter_layers: [{ kind: "bookshelves", density: 3, zone: "perimeter" }],
+  },
+  academy_tower_D: {
+    template_id: "tower",
+    theme_variant: "academy",
+    surface_id: "academy_stone",
+    atmosphere_preset_id: "academy_arcane",
+    params: { radius: 5, height: 12, variant: "academy_tower" },
+  },
+  academy_garden_E: {
+    template_id: "garden",
+    theme_variant: "academy",
+    surface_id: "garden_ground",
+    atmosphere_preset_id: "academy_arcane",
+    params: { width: 16, depth: 16, variant: "academy_garden" },
+    scatter_layers: [{ kind: "herbs", density: 4, zone: "corners" }],
+  },
+};
+
+const propRenderRecipes: Record<string, PropRenderRecipe> = {
+  lantern_hanging: {
+    template_id: "lantern",
+    theme_variant: "forest",
+    params: { variant: "hanging_lantern" },
+    emissive: true,
+    animated: true,
+  },
+  camp_stool: {
+    template_id: "stool",
+    theme_variant: "forest",
+    params: { variant: "camp_stool" },
+  },
+  rune_obelisk: {
+    template_id: "obelisk",
+    theme_variant: "forest",
+    params: { variant: "rune_obelisk" },
+    emissive: true,
+    animated: true,
+  },
+  wall_torch: {
+    template_id: "torch",
+    theme_variant: "castle",
+    params: { variant: "wall_torch" },
+    emissive: true,
+    animated: true,
+  },
+  knight_statue: {
+    template_id: "statue",
+    theme_variant: "castle",
+    params: { variant: "knight_statue" },
+  },
+  neon_sign: {
+    template_id: "sign",
+    theme_variant: "neon",
+    params: { variant: "neon_sign" },
+    emissive: true,
+  },
+  holoboard: {
+    template_id: "holoboard",
+    theme_variant: "neon",
+    params: { variant: "holoboard" },
+    emissive: true,
+    animated: true,
+  },
+  glowing_mushroom: {
+    template_id: "mushroom",
+    theme_variant: "forest",
+    params: { variant: "glowing_mushroom" },
+    emissive: true,
+  },
+  ancient_tome: {
+    template_id: "tome",
+    theme_variant: "academy",
+    params: { variant: "ancient_tome" },
+  },
+  magic_crystal: {
+    template_id: "crystal",
+    theme_variant: "academy",
+    params: { variant: "magic_crystal" },
+    emissive: true,
+  },
+  stone_fountain: {
+    template_id: "fountain",
+    theme_variant: "castle",
+    params: { variant: "stone_fountain" },
+  },
+  vendor_stall: {
+    template_id: "vendor_stall",
+    theme_variant: "neon",
+    params: { variant: "vendor_stall" },
+  },
+  crystal_orb: {
+    template_id: "crystal_orb",
+    theme_variant: "academy",
+    params: { variant: "crystal_orb" },
+    emissive: true,
+    animated: true,
+  },
+};
+
+function getModuleRenderRecipe(moduleId: string): ModuleRenderRecipe {
+  const recipe = moduleRenderRecipes[moduleId];
+
+  if (!recipe) {
+    throw new Error(`Missing render recipe for module '${moduleId}'.`);
+  }
+
+  return recipe;
+}
+
+function getPropRenderRecipe(propId: string): PropRenderRecipe {
+  const recipe = propRenderRecipes[propId];
+
+  if (!recipe) {
+    throw new Error(`Missing render recipe for prop '${propId}'.`);
+  }
+
+  return recipe;
+}
+
+function deriveModuleRuntimeProfile(module: {
+  size: Vector3;
+  tags: string[];
+  anchors: ModuleAnchorDefinition[];
+  render_recipe: ModuleRenderRecipe;
+}): ModuleRuntimeProfile {
+  const socketDefs: RuntimeSocketDefinition[] = module.anchors.map((anchor) => ({
+    id: `socket_${anchor.id}`,
+    role: "prop_attach",
+    local_position: anchor.local_position,
+    tags: anchor.tags,
+    source_anchor_id: anchor.id,
+  }));
+
+  if (module.tags.includes("conversation") || module.tags.includes("open_space")) {
+    socketDefs.push({
+      id: "npc_spawn_01",
+      role: "npc_spawn",
+      local_position: [0, 0, 0],
+      tags: ["conversation", "default_spawn"],
+    });
+    socketDefs.push({
+      id: "interaction_focus_01",
+      role: "interaction_focus",
+      local_position: [0, 0, 0],
+      tags: ["conversation", "focus"],
+    });
+  }
+
+  if (module.tags.includes("vista") || module.tags.includes("elevated")) {
+    socketDefs.push({
+      id: "look_at_01",
+      role: "look_at",
+      local_position: [0, 0, -module.size[2] / 2],
+      tags: ["vista", "focus"],
+    });
+  }
+
+  return {
+    walkable_surface_kind:
+      module.render_recipe.template_id === "path_segment"
+        ? "path"
+        : module.render_recipe.template_id === "courtyard" ||
+            module.render_recipe.template_id === "plaza" ||
+            module.render_recipe.template_id === "market"
+          ? "plaza"
+          : module.render_recipe.template_id === "garden" ||
+              module.render_recipe.template_id === "clearing" ||
+              module.render_recipe.template_id === "vista_platform"
+            ? "garden"
+            : module.render_recipe.template_id === "tower" ||
+                module.render_recipe.template_id === "rooftop"
+              ? "platform"
+              : "interior",
+    socket_defs: socketDefs,
+  };
+}
+
+function derivePropRuntimeProfile(prop: {
+  required_tags: string[];
+}): PropRuntimeProfile {
+  return {
+    interaction_tags: prop.required_tags,
+  };
+}
+
+export const moduleCatalog: ModuleCatalogEntry[] = baseModuleCatalog.map((module) => ({
+  ...module,
+  render_recipe: getModuleRenderRecipe(module.module_id),
+  runtime_profile: deriveModuleRuntimeProfile({
+    ...module,
+    render_recipe: getModuleRenderRecipe(module.module_id),
+  }),
+}));
+
+export const propCatalog: PropCatalogEntry[] = basePropCatalog.map((prop) => ({
+  ...prop,
+  render_recipe: getPropRenderRecipe(prop.prop_id),
+  runtime_profile: derivePropRuntimeProfile(prop),
+}));
+
 export function createSceneRegistry(): SceneRegistry {
   return {
     modules: moduleCatalog,
@@ -716,4 +1187,3 @@ export function createSceneRegistry(): SceneRegistry {
 }
 
 export const defaultSceneRegistry = createSceneRegistry();
-

@@ -1,5 +1,22 @@
 # Todo
 
+## Active Slice: Non-Static Prompt-to-Scene MVP
+
+- [ ] Re-ground the repo on the latest `HEAD` before each chunk so implementation reflects the current orchestrator, schema, renderer, and runtime seams.
+- [ ] Standardize on the Python orchestrator + `/create` as the only supported prompt-to-scene MVP path.
+- [x] Add compiler-owned render/runtime contracts so semantic planning is decoupled from frontend component dispatch.
+- [ ] Replace the main-path renderer with template/preset rendering for supported assets instead of `module_id`/`prop_id` switches.
+- [ ] Harden the pipeline around explicit stage traces/failures and remove silent fake-success behavior from MVP mode.
+- [ ] Verify each chunk with workspace tests plus bounded real API-backed smoke tests, then add a review summary and commit checkpoint.
+
+## Current Chunk: Contract-First Render/Runtime Plan
+
+- [x] Extend `packages/asset-registry` with render recipe metadata and forward-compatible runtime/socket metadata.
+- [x] Extend `packages/scene-schema` with `render_plan`, `runtime_surfaces`, and trace artifacts while preserving the semantic manifest layer.
+- [x] Update `packages/world-engine` compiler output to emit normalized render/runtime data for every supported catalog asset.
+- [x] Add or update tests for the new registry/schema/compiler contracts before touching the renderer.
+- [ ] Commit this chunk as a verified checkpoint before renderer migration starts.
+
 ## Active Slice: Merge `origin/integration` Into `vrathi101`
 
 - [x] Fetch the latest remote refs and inspect the exact divergence between `vrathi101` and `origin/integration`.
@@ -102,6 +119,13 @@
 - [ ] Update ORCHESTRATOR_URL in apps/web/.env.local to pick up port dynamically
 
 ## Review
+
+- Contract-first render/runtime plan review:
+  - `packages/asset-registry` now carries explicit `render_recipe` and `runtime_profile` metadata for every supported module and prop instead of leaving render/runtime expansion implicit in the frontend.
+  - `packages/scene-schema` now extends `CompiledSceneManifest` with `render_plan`, `runtime_surfaces`, and `trace`, while keeping the existing semantic manifest layer intact for validation, debugging, and future systems.
+  - `packages/world-engine` compiler now emits normalized render nodes, walkable footprints, and runtime sockets directly from registry metadata, so the renderer and later runtime systems no longer need to infer those contracts ad hoc.
+  - Verification passed with targeted package tests (`@world-gen/scene-schema`, `@world-gen/world-engine`), full workspace `pnpm typecheck`, full workspace `pnpm test`, and full workspace `pnpm build`.
+  - The earlier `pnpm test` / `pnpm build` sandbox failures were environmental (`uv` cache access); rerunning outside the sandbox verified the repo state cleanly.
 
 - Integration merge review:
   - `origin/integration` merged cleanly into `vrathi101`; Git auto-merged the only overlapping committed files, `apps/web/src/app/page.tsx` and `pnpm-lock.yaml`, without manual conflict markers.

@@ -141,5 +141,21 @@ describe("scene pipeline", () => {
     expect(firstCompile.manifest).toEqual(secondCompile.manifest);
     expect(firstCompile.manifest.props[0]?.world_position).toEqual([4, 2, -1]);
     expect(firstCompile.manifest.props[1]?.world_position).toEqual([2, 0, -17]);
+    expect(firstCompile.manifest.render_plan.nodes.length).toBeGreaterThanOrEqual(4);
+    expect(firstCompile.manifest.runtime_surfaces.walkable_footprints).toHaveLength(2);
+    expect(firstCompile.manifest.runtime_surfaces.sockets.length).toBeGreaterThan(0);
+    expect(firstCompile.manifest.trace.termination_reason).toBe("compiled");
+
+    const moduleNodes = firstCompile.manifest.render_plan.nodes.filter(
+      (node) => node.kind === "module_recipe",
+    );
+    const propNodes = firstCompile.manifest.render_plan.nodes.filter(
+      (node) => node.kind === "prop_recipe",
+    );
+
+    expect(moduleNodes).toHaveLength(2);
+    expect(propNodes).toHaveLength(2);
+    expect(moduleNodes[0]?.template_id).toBe("path_segment");
+    expect(propNodes[0]?.template_id).toBe("lantern");
   });
 });

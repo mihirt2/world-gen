@@ -4,6 +4,9 @@ import { defaultSceneRegistry, type SceneRegistry } from "@world-gen/asset-regis
 import {
   CompiledSceneManifestSchema,
   type CompiledSceneManifest,
+  type RenderLightNode,
+  type RenderModuleNode,
+  type RenderPropNode,
   type SceneSpecDraft,
   type ValidationIssue,
   type Vector3,
@@ -47,17 +50,66 @@ function fromVector3(value: ThreeVector3): Vector3 {
   return [value.x, value.y, value.z];
 }
 
-function transformPoint(localPoint: Vector3, transform: SceneSpecDraft["layout"]["modules"][number]["transform"]): Vector3 {
+function transformPoint(
+  localPoint: Vector3,
+  transform: SceneSpecDraft["layout"]["modules"][number]["transform"],
+): Vector3 {
   const point = toVector3(localPoint);
   const scale = toVector3(transform.scale);
   const position = toVector3(transform.position);
-  const rotation = new Euler(transform.rotation[0], transform.rotation[1], transform.rotation[2], "XYZ");
+  const rotation = new Euler(
+    transform.rotation[0],
+    transform.rotation[1],
+    transform.rotation[2],
+    "XYZ",
+  );
 
   point.multiply(scale);
   point.applyEuler(rotation);
   point.add(position);
 
   return fromVector3(point);
+}
+
+function openingSidesForConnectors(connectorIds: string[]): Array<"north" | "south" | "east" | "west"> {
+  const sides = new Set<"north" | "south" | "east" | "west">();
+
+  for (const connectorId of connectorIds) {
+    if (connectorId.endsWith("_north")) sides.add("north");
+    if (connectorId.endsWith("_south")) sides.add("south");
+    if (connectorId.endsWith("_east")) sides.add("east");
+    if (connectorId.endsWith("_west")) sides.add("west");
+  }
+
+  return [...sides];
+}
+
+function lightColor(kind: "torch" | "lantern" | "neon" | "magic"): string {
+  switch (kind) {
+    case "torch":
+      return "#ff7a2f";
+    case "lantern":
+      return "#ffd86b";
+    case "neon":
+      return "#ff00ff";
+    case "magic":
+      return "#aa88ff";
+  }
+}
+
+function paletteIdForWorld(worldFamily: string): string {
+  switch (worldFamily) {
+    case "magical_forest":
+      return "forest";
+    case "enchanted_castle":
+      return "castle";
+    case "neon_city":
+      return "neon";
+    case "wizard_academy":
+      return "academy";
+    default:
+      return "default";
+  }
 }
 
 export function compileScene(
@@ -78,7 +130,9 @@ export function compileScene(
     const module = registry.modulesById.get(moduleRef.module_id);
 
     if (!module) {
-      throw new Error(`Module '${moduleRef.module_id}' was validated but is missing during compilation.`);
+      throw new Error(
+        `Module '${moduleRef.module_id}' was validated but is missing during compilation.`,
+      );
     }
 
     return {
@@ -122,11 +176,17 @@ export function compileScene(
     const toRef = parseReference(connection.to);
     const fromModule = moduleMap.get(fromRef.instanceId);
     const toModule = moduleMap.get(toRef.instanceId);
-    const fromConnector = fromModule?.connectors.find((connector) => connector.id === fromRef.targetId);
-    const toConnector = toModule?.connectors.find((connector) => connector.id === toRef.targetId);
+    const fromConnector = fromModule?.connectors.find(
+      (connector) => connector.id === fromRef.targetId,
+    );
+    const toConnector = toModule?.connectors.find(
+      (connector) => connector.id === toRef.targetId,
+    );
 
     if (!fromModule || !toModule || !fromConnector || !toConnector) {
-      throw new Error(`Connection '${connection.from} -> ${connection.to}' is missing compiled connector data.`);
+      throw new Error(
+        `Connection '${connection.from} -> ${connection.to}' is missing compiled connector data.`,
+      );
     }
 
     return {
@@ -148,7 +208,9 @@ export function compileScene(
     const resolvedAnchor = anchorMap.get(propRef.anchor_ref);
 
     if (!prop || !resolvedAnchor) {
-      throw new Error(`Prop '${propRef.prop_id}' could not resolve anchor '${propRef.anchor_ref}'.`);
+      throw new Error(
+        `Prop '${propRef.prop_id}' could not resolve anchor '${propRef.anchor_ref}'.`,
+      );
     }
 
     return {
@@ -161,6 +223,129 @@ export function compileScene(
     };
   });
 
+  const renderModuleNodes: RenderModuleNode[] = draft.layout.modules.map((moduleRef) => {
+    const module = registry.modulesById.get(moduleRef.module_id);
+
+    if (!module) {
+      throw new Error(
+        `Module '${moduleRef.module_id}' is missing registry metadata for render plan generation.`,
+      );
+    }
+
+    return {
+      node_id: `module:${moduleRef.instance_id}`,
+      kind: "module_recipe",
+      source_module_instance_id: moduleRef.instance_id,
+      source_module_id: module.module_id,
+      template_id: module.render_recipe.template_id,
+      theme_variant: module.render_recipe.theme_variant,
+      surface_id: module.render_recipe.surface_id,
+      transform: moduleRef.transform,
+      size: module.size,
+      opening_sides: openingSidesForConnectors(
+        module.connectors.map((connector) => connector.id),
+      ),
+      params: module.render_recipe.params,
+    };
+  });
+
+  const renderPropNodes: RenderPropNode[] = draft.props.map((propRef) => {
+    const prop = registry.propsById.get(propRef.prop_id);
+    const resolvedAnchor = anchorMap.get(propRef.anchor_ref);
+
+    if (!prop || !resolvedAnchor) {
+      throw new Error(
+        `Prop '${propRef.prop_id}' is missing render metadata for '${propRef.anchor_ref}'.`,
+      );
+    }
+
+    return {
+      node_id: `prop:${propRef.anchor_ref}`,
+      kind: "prop_recipe",
+      source_prop_id: prop.prop_id,
+      source_anchor_ref: propRef.anchor_ref,
+      template_id: prop.render_recipe.template_id,
+      theme_variant: prop.render_recipe.theme_variant,
+      world_position: resolvedAnchor.anchor.world_position,
+      anchor_offset: prop.render_recipe.anchor_offset,
+      params: prop.render_recipe.params,
+    };
+  });
+
+  const renderLightNodes: RenderLightNode[] = draft.layout.modules.flatMap((moduleRef) => {
+    const module = registry.modulesById.get(moduleRef.module_id);
+
+    if (!module?.render_recipe.embedded_lights?.length) {
+      return [];
+    }
+
+    return module.render_recipe.embedded_lights.flatMap((lightSpec, lightIndex) => {
+      const positions: Vector3[] = [];
+
+      for (const anchorId of lightSpec.anchor_ids ?? []) {
+        const anchor = module.anchors.find((entry) => entry.id === anchorId);
+        if (anchor) {
+          positions.push(transformPoint(anchor.local_position, moduleRef.transform));
+        }
+      }
+
+      for (const localPosition of lightSpec.local_positions ?? []) {
+        positions.push(transformPoint(localPosition, moduleRef.transform));
+      }
+
+      return positions.map((position, positionIndex) => ({
+        node_id: `light:${moduleRef.instance_id}:${lightIndex}:${positionIndex}`,
+        kind: "light",
+        light_type: "point",
+        position,
+        color: lightColor(lightSpec.kind),
+        intensity: lightSpec.intensity ?? 1,
+        distance: 8,
+      }));
+    });
+  });
+
+  const runtimeSurfaces: CompiledSceneManifest["runtime_surfaces"] = {
+    walkable_footprints: draft.layout.modules.map((moduleRef) => {
+      const module = registry.modulesById.get(moduleRef.module_id);
+
+      if (!module) {
+        throw new Error(
+          `Module '${moduleRef.module_id}' is missing runtime metadata for walkable footprint generation.`,
+        );
+      }
+
+      return {
+        module_instance_id: moduleRef.instance_id,
+        surface_kind: module.runtime_profile.walkable_surface_kind,
+        transform: moduleRef.transform,
+        size: module.size,
+      };
+    }),
+    sockets: draft.layout.modules.flatMap((moduleRef) => {
+      const module = registry.modulesById.get(moduleRef.module_id);
+
+      if (!module) {
+        throw new Error(
+          `Module '${moduleRef.module_id}' is missing runtime metadata for socket generation.`,
+        );
+      }
+
+      return module.runtime_profile.socket_defs.map((socket) => ({
+        socket_id: `${moduleRef.instance_id}.${socket.id}`,
+        role: socket.role,
+        module_instance_id: moduleRef.instance_id,
+        world_position: transformPoint(socket.local_position, moduleRef.transform),
+        tags: socket.tags,
+        source_anchor_id: socket.source_anchor_id,
+      }));
+    }),
+  };
+
+  const firstModule = draft.layout.modules[0]
+    ? registry.modulesById.get(draft.layout.modules[0].module_id)
+    : undefined;
+
   const manifest = CompiledSceneManifestSchema.parse({
     scene_id: draft.scene_id,
     dsl_version: draft.dsl_version,
@@ -172,6 +357,25 @@ export function compileScene(
     ui: draft.ui,
     constraints: draft.constraints,
     budget: validation.budget,
+    render_plan: {
+      version: "0.1",
+      theme: {
+        world_family: draft.world_family,
+        palette_id: paletteIdForWorld(draft.world_family),
+        lighting_preset_id: draft.atmosphere.lighting,
+        environment_preset_id: draft.atmosphere.skybox,
+        ground_preset_id: firstModule?.render_recipe.surface_id ?? "default",
+      },
+      nodes: [...renderModuleNodes, ...renderPropNodes, ...renderLightNodes],
+    },
+    runtime_surfaces: runtimeSurfaces,
+    trace: {
+      request_id: "local-compile",
+      snapshot_id: "registry-live",
+      iteration_count: 0,
+      termination_reason: "compiled",
+      stage_latencies_ms: {},
+    },
   });
 
   return {

@@ -84,6 +84,101 @@ export const BudgetReportSchema = z.object({
   max_budget_points: z.number().int().positive(),
 });
 
+const PrimitiveValueSchema = z.union([z.string(), finiteNumber, z.boolean()]);
+
+export const RenderPlanThemeSchema = z.object({
+  world_family: z.string().min(1),
+  palette_id: z.string().min(1),
+  lighting_preset_id: z.string().min(1),
+  environment_preset_id: z.string().min(1),
+  ground_preset_id: z.string().min(1),
+});
+
+export const RenderModuleNodeSchema = z.object({
+  node_id: z.string().min(1),
+  kind: z.literal("module_recipe"),
+  source_module_instance_id: z.string().min(1),
+  source_module_id: z.string().min(1),
+  template_id: z.string().min(1),
+  theme_variant: z.string().min(1),
+  surface_id: z.string().min(1),
+  transform: TransformSchema,
+  size: Vector3Schema,
+  opening_sides: z.array(z.enum(["north", "south", "east", "west"])),
+  params: z.record(z.string(), PrimitiveValueSchema),
+});
+
+export const RenderPropNodeSchema = z.object({
+  node_id: z.string().min(1),
+  kind: z.literal("prop_recipe"),
+  source_prop_id: z.string().min(1),
+  source_anchor_ref: z.string().min(1),
+  template_id: z.string().min(1),
+  theme_variant: z.string().min(1),
+  world_position: Vector3Schema,
+  anchor_offset: Vector3Schema.optional(),
+  params: z.record(z.string(), PrimitiveValueSchema),
+});
+
+export const RenderLightNodeSchema = z.object({
+  node_id: z.string().min(1),
+  kind: z.literal("light"),
+  light_type: z.enum(["ambient", "directional", "point"]),
+  position: Vector3Schema.optional(),
+  color: z.string().min(1),
+  intensity: finiteNumber.nonnegative(),
+  distance: finiteNumber.positive().optional(),
+});
+
+export const RenderNodeSchema = z.discriminatedUnion("kind", [
+  RenderModuleNodeSchema,
+  RenderPropNodeSchema,
+  RenderLightNodeSchema,
+]);
+
+export const RenderPlanSchema = z.object({
+  version: z.literal("0.1"),
+  theme: RenderPlanThemeSchema,
+  nodes: z.array(RenderNodeSchema),
+});
+
+export const RuntimeSocketSchema = z.object({
+  socket_id: z.string().min(1),
+  role: z.enum([
+    "prop_attach",
+    "npc_spawn",
+    "interaction_focus",
+    "look_at",
+    "patrol",
+  ]),
+  module_instance_id: z.string().min(1),
+  world_position: Vector3Schema,
+  tags: z.array(z.string()),
+  source_anchor_id: z.string().min(1).optional(),
+});
+
+export const WalkableFootprintSchema = z.object({
+  module_instance_id: z.string().min(1),
+  surface_kind: z.string().min(1),
+  transform: TransformSchema,
+  size: Vector3Schema,
+});
+
+export const RuntimeSurfacesSchema = z.object({
+  walkable_footprints: z.array(WalkableFootprintSchema),
+  sockets: z.array(RuntimeSocketSchema),
+});
+
+export const SceneTraceSchema = z.object({
+  request_id: z.string().min(1).default("local-compile"),
+  snapshot_id: z.string().min(1).default("registry-live"),
+  director_model: z.string().min(1).optional(),
+  refiner_model: z.string().min(1).optional(),
+  iteration_count: z.number().int().nonnegative().default(0),
+  termination_reason: z.string().min(1).default("compiled"),
+  stage_latencies_ms: z.record(z.string(), finiteNumber).default({}),
+});
+
 export const ResolvedConnectorSchema = z.object({
   id: z.string().min(1),
   type: z.string().min(1),
@@ -141,6 +236,9 @@ export const CompiledSceneManifestSchema = z.object({
   ui: UISchema,
   constraints: ConstraintsSchema,
   budget: BudgetReportSchema,
+  render_plan: RenderPlanSchema,
+  runtime_surfaces: RuntimeSurfacesSchema,
+  trace: SceneTraceSchema,
 });
 
 export type Vector3 = z.infer<typeof Vector3Schema>;
@@ -154,6 +252,16 @@ export type SceneConstraints = z.infer<typeof ConstraintsSchema>;
 export type SceneSpecDraft = z.infer<typeof SceneSpecDraftSchema>;
 export type ValidationIssue = z.infer<typeof ValidationIssueSchema>;
 export type BudgetReport = z.infer<typeof BudgetReportSchema>;
+export type RenderPlanTheme = z.infer<typeof RenderPlanThemeSchema>;
+export type RenderModuleNode = z.infer<typeof RenderModuleNodeSchema>;
+export type RenderPropNode = z.infer<typeof RenderPropNodeSchema>;
+export type RenderLightNode = z.infer<typeof RenderLightNodeSchema>;
+export type RenderNode = z.infer<typeof RenderNodeSchema>;
+export type RenderPlan = z.infer<typeof RenderPlanSchema>;
+export type RuntimeSocket = z.infer<typeof RuntimeSocketSchema>;
+export type WalkableFootprint = z.infer<typeof WalkableFootprintSchema>;
+export type RuntimeSurfaces = z.infer<typeof RuntimeSurfacesSchema>;
+export type SceneTrace = z.infer<typeof SceneTraceSchema>;
 export type ResolvedConnector = z.infer<typeof ResolvedConnectorSchema>;
 export type ResolvedAnchor = z.infer<typeof ResolvedAnchorSchema>;
 export type ResolvedModule = z.infer<typeof ResolvedModuleSchema>;
