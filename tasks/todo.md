@@ -74,14 +74,32 @@
 - [x] 14 new integration tests: think-chain parsing, self-correction loop, bridge failures, intent inference
 - [x] All 23 Python + 10 TS tests pass; 5/5 typecheck clean — committed ef6da40
 
-## Next Up: Production Hardening + Expanded Catalog (Slice 6)
+## Active Slice: Catalog Expansion + Multi-pass Feedback (Slice 6) ✅
 
-- [ ] Live end-to-end smoke test: start both servers, fire a real prompt, verify full K2→Mistral→render pipeline
-- [ ] Expand asset registry to 5+ modules per world family (currently 3 each)
-- [ ] Add `wizard_academy` world family as 4th family (per "done" vision in evaluator framework)
-- [ ] Wire Convex persistence: save completed scenes, enable world resume
-- [ ] Multi-pass K2 refinement: feed `scene-feedback` critique back into planner for a second K2 revision
-- [ ] Add scene fixture tests for new world families
+- [x] Expand asset registry to 5 modules per family: added forest_grove_D, forest_ruins_E, castle_library_D, castle_garden_E, city_market_D, city_subway_E
+- [x] Add 4th world family wizard_academy: 5 modules (courtyard, hallway, library, tower, garden), 6 new props
+- [x] Add fixture scene for wizard_academy (content/scenes/wizard_academy_01.json)
+- [x] Procedural R3F components for all 20 modules + all 13 props — all with unique geometry and lighting
+- [x] Multi-pass K2 feedback: SceneFeedbackClient, SCENE_FEEDBACK_ENABLED flag, Phase 3 critique→revision loop
+- [x] feedback_critique field in PlannerResponse
+- [x] 24 Python + 10 TS tests pass; 5/5 typecheck clean — committed 8f36155
+
+## Active Slice: Smoke Test + Manifest Fix (Slice 7) ✅
+
+- [x] Live smoke test confirmed: enchanted_castle prompt → castle_courtyard_A + castle_garden_E (new module!) + 5 props (stone_fountain new prop!) — Hermes validate→compile in 2 calls
+- [x] Wizard academy prompt: 5 tool calls, Hermes self-corrected (validate→fail→list_modules→list_props→validate→compile) ✅
+- [x] Fix: compiled_manifest now surfaces at top-level PlannerResponse field (was nested in payload only)
+- [x] Fix: frontend PlannerResponse interface updated to properly type ToolResult.payload structure
+- [x] Fix: tool bridge URL updated to port 3001 when Next.js dev picks an alternate port
+- [x] 24 Python + 10 TS tests + 5/5 typecheck — committed efdd03e
+
+## Next Up: Convex Persistence + PR to Main (Slice 8)
+
+- [ ] Push vrathi101 branch to remote and open PR to main
+- [ ] Wire Convex persistence: save completed scenes to worldInstances table, enable world resume
+- [ ] Add session continuity: returning to /create shows last world
+- [ ] Add /worlds gallery page listing all saved worlds
+- [ ] Update ORCHESTRATOR_URL in apps/web/.env.local to pick up port dynamically
 
 ## Review
 
