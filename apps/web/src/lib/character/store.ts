@@ -167,28 +167,31 @@ export const useCharacterStore = create<CharacterStore>((set) => ({
     }),
 
   clearBlendshapes: (instanceId) =>
-    set((state) => ({
-      characters: {
-        ...state.characters,
-        [instanceId]: { ...state.characters[instanceId], blendshapeWeights: {} },
-      },
-    })),
+    set((state) => {
+      const char = state.characters[instanceId];
+      if (!char) return {};
+      return {
+        characters: { ...state.characters, [instanceId]: { ...char, blendshapeWeights: {} } },
+      };
+    }),
 
   setListening: (instanceId, isListening) =>
-    set((state) => ({
-      characters: {
-        ...state.characters,
-        [instanceId]: { ...state.characters[instanceId], isListening },
-      },
-    })),
+    set((state) => {
+      const char = state.characters[instanceId];
+      if (!char) return {};
+      return {
+        characters: { ...state.characters, [instanceId]: { ...char, isListening } },
+      };
+    }),
 
   setSpeaking: (instanceId, isSpeaking) =>
-    set((state) => ({
-      characters: {
-        ...state.characters,
-        [instanceId]: { ...state.characters[instanceId], isSpeaking },
-      },
-    })),
+    set((state) => {
+      const char = state.characters[instanceId];
+      if (!char) return {};
+      return {
+        characters: { ...state.characters, [instanceId]: { ...char, isSpeaking } },
+      };
+    }),
 
   addDialogueTurn: (instanceId, turn) =>
     set((state) => ({

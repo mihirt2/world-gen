@@ -44,22 +44,19 @@ function findFirstSkinnedMesh(object: THREE.Object3D): THREE.SkinnedMesh | null 
 
 // ─── Hook ─────────────────────────────────────────────────────────────────────
 // IMPORTANT: This hook calls useGLTF which suspends. It must be called inside a
-// component that is wrapped in <Suspense>. The caller (CharacterAvatar) handles
-// this by separating the GLTF-using inner component from the Suspense boundary.
-//
-// Returns null if avatarAssetId is not in the registry.
-export function useCharacterGLTF(avatarAssetId: string): CharacterGLTFResult | null {
+// component wrapped in <Suspense>. CharacterAvatar only mounts the GLTFAvatar
+// inner component (which calls this hook) when it has already confirmed that the
+// avatarAssetId is in AVATAR_ASSET_REGISTRY — so the url is always defined here.
+export function useCharacterGLTF(avatarAssetId: string): CharacterGLTFResult {
   const url = AVATAR_ASSET_REGISTRY[avatarAssetId];
-
   if (!url) {
-    console.warn(
+    // This should never happen if CharacterAvatar guards correctly.
+    throw new Error(
       `[useCharacterGLTF] Unknown avatarAssetId: "${avatarAssetId}". ` +
-        'Add it to AVATAR_ASSET_REGISTRY or drop the GLB into public/avatars/.'
+        'Add it to AVATAR_ASSET_REGISTRY or drop the GLB into public/avatars/.',
     );
-    return null;
   }
 
-  // eslint-disable-next-line react-hooks/rules-of-hooks
   // useGLTF suspends until loaded — the Suspense boundary in CharacterAvatar
   // catches this and shows the placeholder fallback in the meantime.
   const gltf = useGLTF(url);
