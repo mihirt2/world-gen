@@ -1,7 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 
-function resolveOrchestratorUrl(): string {
-  const raw = process.env.ORCHESTRATOR_URL ?? 'http://127.0.0.1:8000';
+function resolveOrchestratorUrl(): string | null {
+  const raw = process.env.ORCHESTRATOR_URL?.trim();
+  if (!raw) {
+    return null;
+  }
 
   try {
     const url = new URL(raw);
@@ -18,6 +21,15 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   try {
     const body = await req.json();
     const orchestratorUrl = resolveOrchestratorUrl();
+    if (!orchestratorUrl) {
+      return NextResponse.json(
+        {
+          error: 'orchestrator_unconfigured',
+          detail: 'ORCHESTRATOR_URL is not configured for visual revision.',
+        },
+        { status: 503 },
+      );
+    }
 
     const response = await fetch(`${orchestratorUrl}/visual-revise`, {
       method: 'POST',
@@ -37,6 +49,8 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     return NextResponse.json(await response.json());
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Unknown error';
-    return NextResponse.json({ error: message }, { status: 500 });
+    const status =
+      message.includes('ECONNREFUSED') || message.includes('fetch failed') ? 503 : 500;
+    return NextResponse.json({ error: message }, { status });
   }
 }

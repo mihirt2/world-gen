@@ -6,11 +6,17 @@ import {
   inferVoiceProfileId,
   type VoiceProfileId,
 } from '@/lib/voice/voiceProfile';
+import {
+  createLoggedChatCompletion,
+  createOpenRouterClient,
+  resolveOpenRouterModel,
+} from '@/lib/llm/client';
 
-const CHARACTER_MODEL =
-  process.env.OPENROUTER_CHARACTER_MODEL ??
-  process.env.OPENROUTER_ACTOR_MODEL ??
-  'meta-llama/llama-3.3-70b-instruct:free';
+const CHARACTER_MODEL = resolveOpenRouterModel(
+  process.env.OPENROUTER_CHARACTER_MODEL,
+  process.env.OPENROUTER_ACTOR_MODEL,
+  'meta-llama/llama-3.3-70b-instruct:free'
+);
 
 const ALLOWED_VOICES = ALLOWED_VOICE_PROFILES;
 
@@ -37,19 +43,7 @@ interface GeneratedCharacterPayload {
 }
 
 function getClient(): OpenAI {
-  const apiKey = process.env.OPENROUTER_API_KEY;
-  if (!apiKey) {
-    throw new Error('OPENROUTER_API_KEY is not set');
-  }
-
-  return new OpenAI({
-    baseURL: 'https://openrouter.ai/api/v1',
-    apiKey,
-    defaultHeaders: {
-      'HTTP-Referer': 'http://localhost:3000',
-      'X-Title': 'world-gen',
-    },
-  });
+  return createOpenRouterClient();
 }
 
 function sanitizeId(input: string): string {
@@ -184,7 +178,8 @@ Rules:
 
     try {
       const client = getClient();
-      const completion = await client.chat.completions.create({
+      void client;
+      const completion = await createLoggedChatCompletion('openrouter', 'generate-characters', {
         model: CHARACTER_MODEL,
         messages: [
           { role: 'system', content: systemPrompt },

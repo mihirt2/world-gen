@@ -1,3 +1,4 @@
+import { mkdir, writeFile } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
@@ -21,9 +22,114 @@ import {
   getPropSupportedVisualControls,
 } from '@world-gen/asset-registry';
 
-const OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
-const SEER_MODEL = process.env.OPENROUTER_SEER_MODEL ?? 'google/gemini-3-flash-preview';
 const APP_TITLE = 'world-gen';
+const DEFAULT_CAPTURE_DIR = path.join(process.cwd(), '.scene-captures');
+
+function resolveSeerBaseUrl(): string {
+  return (
+    process.env.VLLM_SEER_BASE_URL?.trim() ||
+    process.env.VLLM_BASE_URL?.trim() ||
+    process.env.OPENROUTER_BASE_URL?.trim() ||
+    'https://openrouter.ai/api/v1'
+  ).replace(/\/+$/, '');
+}
+
+function resolveSeerModel(): string {
+  return (
+    process.env.VLLM_SEER_MODEL?.trim() ||
+    process.env.VLLM_MODEL?.trim() ||
+    process.env.OPENROUTER_SEER_MODEL?.trim() ||
+    'google/gemini-3-flash-preview'
+  );
+}
+
+function resolveSeerApiKey(): string {
+  const key =
+    process.env.VLLM_SEER_API_KEY?.trim() ||
+    process.env.VLLM_API_KEY?.trim() ||
+    process.env.OPENROUTER_API_KEY?.trim();
+
+  if (!key) {
+    throw new Error('Set VLLM_SEER_API_KEY, VLLM_API_KEY, or OPENROUTER_API_KEY.');
+  }
+
+  return key;
+}
+
+function isOpenRouterUrl(baseUrl: string): boolean {
+  return /openrouter\.ai/i.test(baseUrl);
+}
+
+function truncateForLog(value: string, maxChars = 4000): string {
+  if (value.length <= maxChars) {
+    return value;
+  }
+
+  return `${value.slice(0, maxChars)}\n... [truncated ${value.length - maxChars} chars]`;
+}
+
+function sanitizePathSegment(value: string, fallback: string): string {
+  const sanitized = value
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 64);
+
+  return sanitized || fallback;
+}
+
+function resolveCaptureDir(): string {
+  return process.env.VLLM_CAPTURE_DIR?.trim() || DEFAULT_CAPTURE_DIR;
+}
+
+async function persistScreenshots(
+  manifest: CompiledSceneManifest,
+  originalPrompt: string,
+  screenshots: VisualViewCapture[],
+  passIndex: number,
+  source = 'seer',
+): Promise<string[]> {
+  const sceneDirName = sanitizePathSegment(manifest.scene_id, 'scene');
+  const sourceDirName = sanitizePathSegment(source, 'seer');
+  const passDirName = `${sourceDirName}-pass-${String(passIndex).padStart(2, '0')}`;
+  const baseDir = path.join(resolveCaptureDir(), sceneDirName, passDirName);
+
+  await mkdir(baseDir, { recursive: true });
+
+  const metadata = {
+    saved_at: new Date().toISOString(),
+    scene_id: manifest.scene_id,
+    world_family: manifest.world_family,
+    pass_index: passIndex,
+    source,
+    original_prompt: originalPrompt,
+    screenshot_count: screenshots.length,
+    screenshots: screenshots.map((shot) => ({
+      view_id: shot.view_id,
+      yaw_deg: shot.yaw_deg,
+      pitch_deg: shot.pitch_deg,
+      distance: shot.distance,
+      file_name: `${sanitizePathSegment(shot.view_id, 'view')}.png`,
+    })),
+  };
+
+  await writeFile(
+    path.join(baseDir, 'metadata.json'),
+    JSON.stringify(metadata, null, 2),
+    'utf8',
+  );
+
+  const savedPaths = await Promise.all(
+    screenshots.map(async (shot) => {
+      const filePath = path.join(baseDir, `${sanitizePathSegment(shot.view_id, 'view')}.png`);
+      await writeFile(filePath, Buffer.from(shot.image_base64, 'base64'));
+      return filePath;
+    }),
+  );
+
+  return savedPaths;
+}
 
 type LegacyFeedbackBody = {
   screenshot_base64?: string | null;
@@ -33,6 +139,8 @@ type LegacyFeedbackBody = {
   screenshots?: VisualViewCapture[];
   pass_index?: number;
   review_history?: VisualReviewHistoryEntry[];
+  save_only?: boolean;
+  source?: string;
 };
 
 let cachedPrompt: string | null = null;
@@ -378,10 +486,9 @@ async function callSeer(
   passIndex: number,
   reviewHistory: VisualReviewHistoryEntry[],
 ): Promise<VisualSeerReport> {
-  const apiKey = process.env.OPENROUTER_API_KEY;
-  if (!apiKey) {
-    throw new Error('OPENROUTER_API_KEY is not set');
-  }
+  const baseUrl = resolveSeerBaseUrl();
+  const model = resolveSeerModel();
+  const apiKey = resolveSeerApiKey();
 
   const userContent = [
     {
@@ -396,28 +503,54 @@ async function callSeer(
     })),
   ];
 
-  const response = await fetch(OPENROUTER_URL, {
+  const requestBody = {
+    model,
+    response_format: seerResponseFormat(),
+    messages: [
+      { role: 'system', content: loadSystemPrompt() },
+      { role: 'user', content: userContent },
+    ],
+    temperature: 0.2,
+  };
+
+  console.info('[scene-feedback] seer-request', {
+    baseUrl,
+    model,
+    screenshotCount: screenshots.length,
+    screenshotViews: screenshots.map((shot) => ({
+      view_id: shot.view_id,
+      yaw_deg: shot.yaw_deg,
+      pitch_deg: shot.pitch_deg,
+      distance: shot.distance,
+      image_bytes_estimate: Math.round((shot.image_base64.length * 3) / 4),
+    })),
+    request: truncateForLog(JSON.stringify(requestBody, null, 2)),
+  });
+
+  const response = await fetch(`${baseUrl}/chat/completions`, {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${apiKey}`,
       'Content-Type': 'application/json',
-      'HTTP-Referer': 'http://localhost:3001',
-      'X-OpenRouter-Title': APP_TITLE,
+      ...(isOpenRouterUrl(baseUrl)
+        ? {
+            'HTTP-Referer': 'http://localhost:3001',
+            'X-OpenRouter-Title': APP_TITLE,
+          }
+        : {}),
     },
-    body: JSON.stringify({
-      model: SEER_MODEL,
-      response_format: seerResponseFormat(),
-      messages: [
-        { role: 'system', content: loadSystemPrompt() },
-        { role: 'user', content: userContent },
-      ],
-      temperature: 0.2,
-    }),
+    body: JSON.stringify(requestBody),
   });
 
   if (!response.ok) {
     const text = await response.text();
-    throw new Error(`OpenRouter seer failed: ${response.status} ${text}`);
+    console.error('[scene-feedback] seer-http-error', {
+      baseUrl,
+      model,
+      status: response.status,
+      body: truncateForLog(text),
+    });
+    throw new Error(`Seer request failed: ${response.status} ${text}`);
   }
 
   const payload = await response.json() as {
@@ -426,8 +559,14 @@ async function callSeer(
   const raw = payload.choices?.[0]?.message?.content;
 
   if (typeof raw !== 'string' || raw.trim().length === 0) {
-    throw new Error('OpenRouter seer returned empty content');
+    throw new Error('Seer returned empty content');
   }
+
+  console.info('[scene-feedback] seer-response', {
+    baseUrl,
+    model,
+    raw: truncateForLog(raw),
+  });
 
   const parsed = JSON.parse(raw) as VisualSeerReport;
   return parsed;
@@ -452,15 +591,44 @@ export async function POST(request: NextRequest): Promise<NextResponse<VisualFee
 
   try {
     const normalized = normalizeRequest(body);
-    const seerReport = await callSeer(
-      normalized.original_prompt,
+    const savedScreenshotPaths = await persistScreenshots(
       normalized.manifest,
-      normalized.draft,
+      normalized.original_prompt,
       normalized.screenshots,
-      normalized.render_node_summaries,
       normalized.pass_index,
-      normalized.review_history,
+      body.source ?? (body.save_only ? 'runtime' : 'seer'),
     );
+    console.info('[scene-feedback] screenshots-saved', {
+      captureDir: resolveCaptureDir(),
+      passIndex: normalized.pass_index,
+      count: savedScreenshotPaths.length,
+      files: savedScreenshotPaths,
+    });
+    if (body.save_only) {
+      const response = VisualFeedbackResponseSchema.parse({
+        ok: true,
+        feedback: 'Screenshots saved',
+        issues: [],
+        images_analyzed: normalized.screenshots.length,
+      });
+
+      return NextResponse.json(response);
+    }
+    const seerReport: VisualSeerReport = {
+      summary: 'Seer temporarily disabled.',
+      overall_score: 1,
+      should_revise: false,
+      confidence: 1,
+      blocking_visual_issues: [],
+      recommended_revisions: [],
+      view_findings: [],
+      visual_override_patch: {
+        module_overrides: [],
+        prop_overrides: [],
+        light_overrides: [],
+        atmosphere_override: null,
+      },
+    };
 
     const response = VisualFeedbackResponseSchema.parse({
       ok: true,

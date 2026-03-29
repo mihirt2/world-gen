@@ -7,6 +7,7 @@ import Link from 'next/link';
 import { PCFShadowMap } from 'three';
 import { NPCManager } from '@/components/npc/NPCManager';
 import type { CharacterRenderStatus } from '@/components/npc/CharacterAvatar';
+import { SceneScreenshotCapture } from '@/components/scene/SceneScreenshotCapture';
 import { CharacterSetupPanel } from '@/components/ui/CharacterSetupPanel';
 import { DialogueOverlay } from '@/components/ui/DialogueOverlay';
 import { ControlsHUD } from '@/components/ui/ControlsHUD';
@@ -34,14 +35,22 @@ import {
   buildPersistedWorldSnapshot,
   buildRestoredCharacterRenderStates,
   parsePersistedWorldSnapshot,
+  PersistedWorldSnapshot,
+  PersistedWorldSnapshotMeta,
   shouldAutoResumeStoredWorld,
   toPersistedWorldSnapshotMeta,
-  type PersistedWorldSnapshot,
-  type PersistedWorldSnapshotMeta,
 } from '@/lib/persistence/worldSnapshot';
+import { downloadSceneCaptures } from '@/lib/scene/downloadCaptures';
 import type { CharacterSpawnConfig } from '@/lib/character/spawnPlan';
 import type { CharacterPipelineResult } from '@/lib/character-pipeline/types';
-import type { CompiledSceneManifest } from '@world-gen/scene-schema';
+import type {
+  CompiledSceneManifest,
+  ReasonerReview,
+  SceneSpecDraft,
+  VisualSeerReport,
+  VisualReviewHistoryEntry,
+  VisualViewCapture,
+} from '@world-gen/scene-schema';
 
 // ─── Scene config ─────────────────────────────────────────────────────────────
 const DEFAULT_WORLD_PROMPT = 'A moonlit magical forest clearing with ancient stone ruins, drifting lanterns, and soft blue fog.';
@@ -65,9 +74,13 @@ const DEFAULT_CHARACTER_IDEAS = [
 ] as const;
 const DEFAULT_CHARACTER_COUNT: number = DEFAULT_CHARACTER_IDEAS.length;
 const AZURE_VOICE_FALLBACK: VoiceProfileId = 'en-US-JennyNeural';
+const MAX_RUNTIME_WORLD_REVIEW_PASSES = 1;
 
 interface WorldPlannerResponse {
   compiled_manifest?: CompiledSceneManifest | null;
+  director_turn?: {
+    draft?: SceneSpecDraft | null;
+  } | null;
   error?: string;
   detail?: string;
 }
@@ -81,18 +94,22 @@ function titleCasePhrase(value: string): string {
 }
 
 function deriveWorldTitle(prompt: string, manifest: CompiledSceneManifest | null): string {
-  if (manifest?.scene_id) {
-    return titleCasePhrase(manifest.scene_id.replace(/[_-]+/g, ' '));
-  }
-
   const source = prompt
     .replace(/[.,!?]/g, ' ')
     .trim()
     .split(/\s+/)
-    .slice(0, 4)
+    .slice(0, 5)
     .join(' ');
 
-  return source ? titleCasePhrase(source) : 'Interactive World';
+  if (source) {
+    return titleCasePhrase(source);
+  }
+
+  if (manifest?.scene_id) {
+    return titleCasePhrase(manifest.scene_id.replace(/[_-]+/g, ' '));
+  }
+
+  return 'Interactive World';
 }
 
 function deriveSceneTags(prompt: string, manifest: CompiledSceneManifest | null): string[] {
@@ -385,6 +402,7 @@ export default function HomePage() {
   const [isWorldSelectOpen, setIsWorldSelectOpen] = useState(false);
   const [worldPrompt, setWorldPrompt] = useState(DEFAULT_WORLD_PROMPT);
   const [worldManifest, setWorldManifest] = useState<CompiledSceneManifest | null>(null);
+  const [worldDraft, setWorldDraft] = useState<SceneSpecDraft | null>(null);
   const [worldTitle, setWorldTitle] = useState('Moonlit Forest');
   const [worldFacts, setWorldFacts] = useState<string[]>(DEFAULT_WORLD_FACTS);
   const [sceneTags, setSceneTags] = useState<string[]>(DEFAULT_SCENE_TAGS);
@@ -393,6 +411,7 @@ export default function HomePage() {
   const [worldBuildEvents, setWorldBuildEvents] = useState<PlannerEvent[]>([]);
   const [worldBuildStartedAt, setWorldBuildStartedAt] = useState<number | null>(null);
   const [worldBuildElapsed, setWorldBuildElapsed] = useState(0);
+  const [isWorldAgentPipelineComplete, setIsWorldAgentPipelineComplete] = useState(false);
   const [characterCount, setCharacterCount] = useState(DEFAULT_CHARACTER_COUNT);
   const [characterIdeas, setCharacterIdeas] = useState<string[]>(
     [...DEFAULT_CHARACTER_IDEAS]
@@ -413,6 +432,10 @@ export default function HomePage() {
   const [pendingGeneratedRenderIds, setPendingGeneratedRenderIds] = useState<
     Record<string, true>
   >({});
+  const [runtimeCaptureCycle, setRuntimeCaptureCycle] = useState(0);
+  const [runtimeCaptureStatus, setRuntimeCaptureStatus] = useState<string | null>(null);
+  const runtimeReviewInFlightRef = useRef(false);
+  const runtimeReviewHistoryRef = useRef<VisualReviewHistoryEntry[]>([]);
   const orbitControlsRef = useRef<OrbitControlsHandle | null>(null);
 
   const activeId = activeInteractionId;
@@ -431,13 +454,19 @@ export default function HomePage() {
       return status?.stage === 'ready' || status?.stage === 'placeholder';
     });
   const isBootstrappingScene = configuredSpawns.length > 0 && !allCharactersRendered;
-  const showWorldSetup = !worldManifest;
-  const showSetupPanel = !showWorldSetup && (configuredSpawns.length === 0 || isBootstrappingScene);
+  const showWorldSetup = !worldManifest || !isWorldAgentPipelineComplete;
+  const showSetupPanel =
+    !showWorldSetup &&
+    isWorldAgentPipelineComplete &&
+    (configuredSpawns.length === 0 || isBootstrappingScene);
+  const showWorldAgentProgress =
+    !isWorldAgentPipelineComplete && worldBuildEvents.length > 0;
   const firstPersonReady = FPS_MODE_ENABLED && allCharactersRendered;
   const applyWorldSnapshot = useCallback((snapshot: PersistedWorldSnapshot) => {
     setActiveWorldId(snapshot.activeWorldId ?? null);
     setWorldPrompt(snapshot.worldPrompt);
     setWorldManifest(snapshot.worldManifest);
+    setWorldDraft(null);
     setWorldTitle(snapshot.worldTitle);
     setWorldFacts([...snapshot.worldFacts]);
     setSceneTags([...snapshot.sceneTags]);
@@ -455,12 +484,21 @@ export default function HomePage() {
     setWorldError(null);
     setSetupError(null);
     setIsGeneratingWorld(false);
+    setIsWorldAgentPipelineComplete(Boolean(snapshot.worldManifest));
     setIsApplyingSetup(false);
     setIsGeneratingAssets(false);
     setAssetPipelineError(null);
     setAssetPipelineResults([]);
     setResumeSnapshotMeta(toPersistedWorldSnapshotMeta(snapshot));
   }, []);
+
+  useEffect(() => {
+    if (!worldBuildStartedAt || isWorldAgentPipelineComplete) return;
+    const id = setInterval(() => {
+      setWorldBuildElapsed(Date.now() - worldBuildStartedAt);
+    }, 100);
+    return () => clearInterval(id);
+  }, [isWorldAgentPipelineComplete, worldBuildStartedAt]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -557,12 +595,237 @@ export default function HomePage() {
   }, []);
 
   useEffect(() => {
-    if (!isGeneratingWorld || worldBuildStartedAt === null) return;
-    const id = window.setInterval(() => {
-      setWorldBuildElapsed(Date.now() - worldBuildStartedAt);
-    }, 100);
-    return () => window.clearInterval(id);
-  }, [isGeneratingWorld, worldBuildStartedAt]);
+    if (!worldManifest || !isWorldAgentPipelineComplete) {
+      if (!worldManifest) {
+        setRuntimeCaptureStatus(null);
+      }
+      return;
+    }
+    setRuntimeCaptureStatus('Capturing scene screenshots...');
+    setRuntimeCaptureCycle((value) => value + 1);
+  }, [isWorldAgentPipelineComplete, worldManifest?.scene_id]);
+
+  const appendWorldBuildEvent = useCallback((event: PlannerEvent) => {
+    setWorldBuildEvents((previous) => [...previous, event]);
+  }, []);
+
+  const handleRuntimeSceneCapture = useCallback(
+    async (captures: VisualViewCapture[]) => {
+      if (!worldManifest) return;
+
+      if (!isWorldAgentPipelineComplete && worldDraft) {
+        if (runtimeReviewInFlightRef.current) return;
+        runtimeReviewInFlightRef.current = true;
+        const passIndex = runtimeReviewHistoryRef.current.length + 1;
+
+        if (passIndex > MAX_RUNTIME_WORLD_REVIEW_PASSES) {
+          setIsWorldAgentPipelineComplete(true);
+          setIsGeneratingWorld(false);
+          runtimeReviewInFlightRef.current = false;
+          return;
+        }
+
+        try {
+          appendWorldBuildEvent({
+            stage: 'seer_start',
+            progress: 0.9,
+            message: `Seer analyzing ${captures.length} views`,
+            data: {
+              pass_index: passIndex,
+              capture_count: captures.length,
+              scene_id: worldManifest.scene_id,
+            },
+          });
+          setRuntimeCaptureStatus(`Seer analyzing ${captures.length} views...`);
+
+          await downloadSceneCaptures(worldManifest.scene_id, captures, 'runtime', passIndex);
+
+          const seerResponse = await fetch('/api/scene-feedback', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              screenshots: captures,
+              manifest: worldManifest,
+              draft: worldDraft,
+              original_prompt: worldPrompt,
+              pass_index: passIndex,
+              review_history: runtimeReviewHistoryRef.current,
+            }),
+            signal: AbortSignal.timeout(30_000),
+          });
+
+          const seerPayload = (await seerResponse.json().catch(() => null)) as
+            | {
+                ok?: boolean;
+                images_analyzed?: number;
+                seer_report?: VisualSeerReport;
+              }
+            | null;
+
+          if (!seerResponse.ok || !seerPayload?.ok || !seerPayload.seer_report) {
+            throw new Error('Seer review failed.');
+          }
+
+          appendWorldBuildEvent({
+            stage: 'seer_review',
+            progress: 0.95,
+            message: `Seer score ${((seerPayload.seer_report.overall_score ?? 0) * 100).toFixed(0)}%`,
+            data: {
+              pass_index: passIndex,
+              scene_id: worldManifest.scene_id,
+              overall_score: seerPayload.seer_report.overall_score ?? null,
+              should_revise: seerPayload.seer_report.should_revise,
+              images_analyzed: seerPayload.images_analyzed ?? captures.length,
+            },
+          });
+
+          let revisedManifest = worldManifest;
+          let revisedDraft = worldDraft;
+          let reasonerReview: ReasonerReview | null = null;
+
+          if (seerPayload.seer_report.should_revise) {
+            appendWorldBuildEvent({
+              stage: 'seer_reasoner',
+              progress: 0.97,
+              message: 'Builder applying Seer feedback',
+              data: {
+                pass_index: passIndex,
+                scene_id: worldManifest.scene_id,
+              },
+            });
+
+            const reviseResponse = await fetch('/api/visual-revise', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                prompt: worldPrompt.trim(),
+                draft: worldDraft,
+                manifest: worldManifest,
+                seer_report: seerPayload.seer_report,
+                pass_index: passIndex,
+                review_history: runtimeReviewHistoryRef.current,
+                iterate_with_builder: true,
+              }),
+              signal: AbortSignal.timeout(120_000),
+            });
+
+            const revisePayload = (await reviseResponse.json().catch(() => null)) as
+              | (WorldPlannerResponse & {
+                  reasoner_review?: ReasonerReview | null;
+                  tool_results?: Array<{
+                    tool_name?: string;
+                    ok?: boolean;
+                    payload?: { manifest?: CompiledSceneManifest };
+                  }>;
+                })
+              | null;
+
+            if (!reviseResponse.ok || !revisePayload) {
+              throw new Error('Builder revision failed after Seer review.');
+            }
+
+            reasonerReview = revisePayload.reasoner_review ?? null;
+            revisedManifest =
+              revisePayload.compiled_manifest ??
+              revisePayload.tool_results?.find(
+                (result) =>
+                  result.tool_name === 'compile_scene' && result.ok && result.payload?.manifest,
+              )?.payload?.manifest ??
+              worldManifest;
+            revisedDraft = revisePayload.director_turn?.draft ?? worldDraft;
+          }
+
+          runtimeReviewHistoryRef.current = [
+            ...runtimeReviewHistoryRef.current,
+            {
+              pass_index: passIndex,
+              seer_summary: seerPayload.seer_report.summary,
+              seer_should_revise: seerPayload.seer_report.should_revise,
+              seer_blocking_issues: seerPayload.seer_report.blocking_visual_issues,
+              reasoner_summary: reasonerReview?.summary ?? null,
+              reasoner_satisfied: reasonerReview?.satisfied ?? null,
+            },
+          ];
+
+          setWorldManifest(revisedManifest);
+          setWorldDraft(revisedDraft);
+          setWorldTitle(deriveWorldTitle(worldPrompt, revisedManifest));
+          setWorldFacts(deriveWorldFacts(worldPrompt, revisedManifest));
+          setSceneTags(deriveSceneTags(worldPrompt, revisedManifest));
+          setIsWorldAgentPipelineComplete(true);
+          setIsGeneratingWorld(false);
+          appendWorldBuildEvent({
+            stage: 'seer_done',
+            progress: 1,
+            message: seerPayload.seer_report.should_revise
+              ? 'Seer review applied and scene updated'
+              : 'Seer accepted the scene',
+            data: {
+              pass_index: passIndex,
+              scene_id: revisedManifest.scene_id,
+              reasoner_satisfied: reasonerReview?.satisfied ?? null,
+            },
+          });
+          setRuntimeCaptureStatus(
+            seerPayload.seer_report.should_revise
+              ? 'Seer review applied. Preparing character setup...'
+              : 'Seer accepted the scene. Preparing character setup...',
+          );
+          setTimeout(() => setRuntimeCaptureStatus(null), 4000);
+          return;
+        } catch (error) {
+          const message = error instanceof Error ? error.message : 'Visual review failed';
+          appendWorldBuildEvent({
+            stage: 'error',
+            progress: 1,
+            message,
+            data: {
+              scene_id: worldManifest.scene_id,
+              pass_index: passIndex,
+            },
+          });
+          setWorldError(message);
+          setRuntimeCaptureStatus(message);
+          setIsGeneratingWorld(false);
+          return;
+        } finally {
+          runtimeReviewInFlightRef.current = false;
+        }
+      }
+
+      try {
+        console.info('[runtime-scene-capture] downloading screenshots', {
+          scene_id: worldManifest.scene_id,
+          captureCount: captures.length,
+        });
+        await downloadSceneCaptures(worldManifest.scene_id, captures, 'runtime', 1);
+
+        console.info('[runtime-scene-capture] screenshots-saved', {
+          scene_id: worldManifest.scene_id,
+          saved_count: captures.length,
+        });
+        setRuntimeCaptureStatus(
+          `Downloaded ${captures.length} runtime screenshots`,
+        );
+        setTimeout(() => setRuntimeCaptureStatus(null), 5000);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'Runtime scene capture failed';
+        console.error('[runtime-scene-capture] save failed', {
+          message,
+          scene_id: worldManifest.scene_id,
+          captureCount: captures.length,
+        });
+        setRuntimeCaptureStatus(`Screenshot save failed: ${message}`);
+      }
+    },
+    [
+      appendWorldBuildEvent,
+      isWorldAgentPipelineComplete,
+      worldDraft,
+      worldManifest,
+      worldPrompt,
+    ],
+  );
 
   const handleWorldSetupSubmit = useCallback(async () => {
     const trimmedPrompt = worldPrompt.trim();
@@ -573,10 +836,14 @@ export default function HomePage() {
 
     setWorldError(null);
     setIsGeneratingWorld(true);
+    setIsWorldAgentPipelineComplete(false);
     setWorldBuildEvents([]);
+    setWorldDraft(null);
     const buildStartedAt = Date.now();
     setWorldBuildStartedAt(buildStartedAt);
     setWorldBuildElapsed(0);
+    runtimeReviewHistoryRef.current = [];
+    runtimeReviewInFlightRef.current = false;
 
     try {
       const response = await fetch('/api/orchestrate-stream', {
@@ -605,10 +872,19 @@ export default function HomePage() {
         }
 
         const fallbackManifest = fallbackPayload.compiled_manifest;
+        const fallbackDraft = fallbackPayload.director_turn?.draft ?? null;
         setWorldManifest(fallbackManifest);
+        setWorldDraft(fallbackDraft);
         setWorldTitle(deriveWorldTitle(trimmedPrompt, fallbackManifest));
         setWorldFacts(deriveWorldFacts(trimmedPrompt, fallbackManifest));
         setSceneTags(deriveSceneTags(trimmedPrompt, fallbackManifest));
+        if (fallbackDraft) {
+          setRuntimeCaptureStatus('Capturing scene screenshots for Seer review...');
+          setRuntimeCaptureCycle((value) => value + 1);
+        } else {
+          setIsWorldAgentPipelineComplete(true);
+          setIsGeneratingWorld(false);
+        }
         return;
       }
 
@@ -658,18 +934,30 @@ export default function HomePage() {
       }
 
       const manifest = finalResponse.compiled_manifest;
+      const nextDraft = finalResponse.director_turn?.draft ?? null;
       setWorldManifest(manifest);
+      setWorldDraft(nextDraft);
       setWorldTitle(deriveWorldTitle(trimmedPrompt, manifest));
       setWorldFacts(deriveWorldFacts(trimmedPrompt, manifest));
       setSceneTags(deriveSceneTags(trimmedPrompt, manifest));
+      if (nextDraft) {
+        setRuntimeCaptureStatus('Capturing scene screenshots for Seer review...');
+        setRuntimeCaptureCycle((value) => value + 1);
+      } else {
+        setIsWorldAgentPipelineComplete(true);
+        setIsGeneratingWorld(false);
+      }
     } catch (error) {
       setWorldError(
         error instanceof Error ? error.message : 'World generation failed.'
       );
-    } finally {
       setIsGeneratingWorld(false);
+    } finally {
+      if (!worldManifest) {
+        setIsGeneratingWorld(false);
+      }
     }
-  }, [worldPrompt]);
+  }, [worldManifest, worldPrompt]);
 
   const handleCharacterCountChange = useCallback((count: number) => {
     setCharacterCount(count);
@@ -729,6 +1017,7 @@ export default function HomePage() {
     setActiveWorldId(null);
     setWorldPrompt(DEFAULT_WORLD_PROMPT);
     setWorldManifest(null);
+    setWorldDraft(null);
     setWorldTitle('Moonlit Forest');
     setWorldFacts([...DEFAULT_WORLD_FACTS]);
     setSceneTags([...DEFAULT_SCENE_TAGS]);
@@ -741,6 +1030,7 @@ export default function HomePage() {
     setWorldError(null);
     setSetupError(null);
     setIsGeneratingWorld(false);
+    setIsWorldAgentPipelineComplete(false);
     setIsApplyingSetup(false);
     setIsGeneratingAssets(false);
     setAssetPipelineError(null);
@@ -1266,6 +1556,18 @@ export default function HomePage() {
             enabled={Boolean(activeId)}
             controlsRef={orbitControlsRef}
           />
+          {worldManifest ? (
+            <SceneScreenshotCapture
+              key={`${worldManifest.scene_id}-${runtimeCaptureCycle}`}
+              manifest={worldManifest}
+              captureCycle={runtimeCaptureCycle}
+              onCapture={handleRuntimeSceneCapture}
+              disabled={false}
+              logPrefix="[runtime-scene-capture]"
+              maxViews={3}
+              maxWidth={960}
+            />
+          ) : null}
         </Suspense>
       </Canvas>
 
@@ -1289,16 +1591,13 @@ export default function HomePage() {
         {Object.keys(characters).length} NPC{Object.keys(characters).length !== 1 ? 's' : ''} in scene
       </div>
 
-      <div className="absolute top-4 right-4 z-[80] flex flex-wrap items-center justify-end gap-2">
-        {worldManifest && (
-          <button
-            onClick={handleReturnToMainMenu}
-            className="bg-black/60 hover:bg-black/75 text-white text-xs px-3 py-1.5 rounded-lg transition-colors border border-white/10"
-          >
-            Main Menu
-          </button>
-        )}
+      {runtimeCaptureStatus ? (
+        <div className="absolute top-16 left-4 z-20 rounded-lg border border-white/10 bg-black/60 px-3 py-2 text-xs text-white/75">
+          {runtimeCaptureStatus}
+        </div>
+      ) : null}
 
+      <div className="absolute top-4 right-4 z-10 flex items-center gap-3">
         <button
           onClick={() => setIsWorldSelectOpen(true)}
           className="bg-black/60 hover:bg-black/75 text-white text-xs px-3 py-1.5 rounded-lg transition-colors border border-white/10"
@@ -1395,13 +1694,13 @@ export default function HomePage() {
                 value={worldPrompt}
                 onChange={(event) => setWorldPrompt(event.target.value)}
                 rows={4}
-                disabled={isGeneratingWorld}
+                disabled={isGeneratingWorld || (!isWorldAgentPipelineComplete && !!worldManifest)}
                 placeholder="A moonlit magical forest with ancient ruins, drifting lanterns, and soft blue fog…"
                 className="w-full rounded-2xl border border-white/10 bg-white/5 px-4 py-3 text-sm text-white placeholder:text-white/20 outline-none focus:border-indigo-400/60 transition-colors resize-none"
               />
             </div>
 
-            {isGeneratingWorld && (
+            {showWorldAgentProgress && (
               <div className="mt-4 rounded-2xl border border-white/10 bg-black/35 p-2">
                 <div className="relative min-h-[300px] overflow-hidden rounded-[18px] border border-white/6 bg-black/25">
                   <AgentProgress
@@ -1451,10 +1750,16 @@ export default function HomePage() {
               <button
                 type="button"
                 onClick={handleWorldSetupSubmit}
-                disabled={isGeneratingWorld || !worldPrompt.trim()}
+                disabled={
+                  isGeneratingWorld ||
+                  (!isWorldAgentPipelineComplete && !!worldManifest) ||
+                  !worldPrompt.trim()
+                }
                 className="rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-40"
               >
-                {isGeneratingWorld ? 'Building…' : 'Continue →'}
+                {isGeneratingWorld || (!isWorldAgentPipelineComplete && !!worldManifest)
+                  ? 'Building…'
+                  : 'Continue →'}
               </button>
             </div>
           </div>

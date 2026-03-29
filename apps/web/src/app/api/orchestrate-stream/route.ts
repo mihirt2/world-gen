@@ -1,7 +1,12 @@
 import { NextRequest } from 'next/server';
+import { orchestrateScene, type OrchestratorStage } from '@/lib/scene/sceneOrchestrator';
 
-function resolveOrchestratorUrl(): string {
-  const raw = process.env.ORCHESTRATOR_URL ?? 'http://127.0.0.1:8000';
+function resolveOrchestratorUrl(): string | null {
+  const raw = process.env.ORCHESTRATOR_URL?.trim();
+  if (!raw) {
+    return null;
+  }
+
   try {
     const url = new URL(raw);
     if (url.hostname === 'localhost') {
@@ -26,6 +31,137 @@ export async function POST(req: NextRequest): Promise<Response> {
     }
 
     const orchestratorUrl = resolveOrchestratorUrl();
+    if (!orchestratorUrl) {
+      const encoder = new TextEncoder();
+      const stageToEvent = (
+        stage: OrchestratorStage,
+        data: Record<string, unknown> | null,
+      ): { stage: string; progress: number; message: string; data: Record<string, unknown> } => {
+        switch (stage) {
+          case 'generating':
+            return {
+              stage: 'k2_drafting',
+              progress: 0.08,
+              message: 'Director is reasoning about your world...',
+              data: data ?? {},
+            };
+          case 'validating':
+            return {
+              stage: 'k2_done',
+              progress: 0.22,
+              message: 'Draft updated and validated',
+              data: data ?? {},
+            };
+          case 'critiquing':
+            return {
+              stage: 'hermes_start',
+              progress: 0.38,
+              message: 'Critic is reviewing the scene draft...',
+              data: data ?? {},
+            };
+          case 'refining':
+            return {
+              stage: 'hermes_iteration',
+              progress: 0.62,
+              message: 'Builder is revising the scene layout...',
+              data: data ?? {},
+            };
+          case 'compiling':
+            return {
+              stage: 'compiled',
+              progress: 0.9,
+              message: 'Compiling scene draft...',
+              data: data ?? {},
+            };
+          case 'done':
+            return {
+              stage: 'compiled',
+              progress: 0.95,
+              message: 'Scene compiled successfully',
+              data: data ?? {},
+            };
+          case 'failed':
+            return {
+              stage: 'error',
+              progress: 1,
+              message: typeof data?.error === 'string' ? data.error : 'Scene generation failed',
+              data: data ?? {},
+            };
+        }
+      };
+
+      const stream = new ReadableStream({
+        async start(controller) {
+          const send = (event: { stage: string; progress: number; message: string; data: Record<string, unknown> }) => {
+            controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`));
+          };
+
+          try {
+            const result = await orchestrateScene(prompt.trim(), {
+              maxRefinementIterations: 2,
+              approvalThreshold: 0.65,
+              onProgress(stage, rawData) {
+                const data =
+                  rawData && typeof rawData === 'object'
+                    ? (rawData as Record<string, unknown>)
+                    : {};
+                send(stageToEvent(stage, data));
+              },
+            });
+
+            if (!result.ok || !result.manifest) {
+              send({
+                stage: 'error',
+                progress: 1,
+                message: result.error ?? 'Local scene orchestration failed.',
+                data: {
+                  draft: result.draft ?? null,
+                  critique: result.critique ?? null,
+                },
+              });
+              controller.close();
+              return;
+            }
+
+            send({
+              stage: 'complete',
+              progress: 1,
+              message: 'Done - local orchestrator finished',
+              data: {
+                response: {
+                  provider: 'local-web-orchestrator',
+                  director_turn: {
+                    draft: result.draft ?? null,
+                    notes: result.critique?.revision_instructions ?? null,
+                  },
+                  compiled_manifest: result.manifest,
+                  critique: result.critique ?? null,
+                },
+              },
+            });
+          } catch (error) {
+            const message = error instanceof Error ? error.message : 'Unknown error';
+            send({
+              stage: 'error',
+              progress: 1,
+              message,
+              data: {},
+            });
+          } finally {
+            controller.close();
+          }
+        },
+      });
+
+      return new Response(stream, {
+        headers: {
+          'Content-Type': 'text/event-stream',
+          'Cache-Control': 'no-cache',
+          Connection: 'keep-alive',
+          'X-Accel-Buffering': 'no',
+        },
+      });
+    }
 
     const upstream = await fetch(`${orchestratorUrl}/plan-stream`, {
       method: 'POST',

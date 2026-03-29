@@ -7,6 +7,11 @@ import {
   inferVoiceProfileId,
   type VoiceProfileId,
 } from '@/lib/voice/voiceProfile';
+import {
+  createLoggedChatCompletion,
+  createOpenRouterClient,
+  resolveOpenRouterModel,
+} from '@/lib/llm/client';
 
 interface CharacterSetupRequest {
   characters?: Array<{
@@ -73,25 +78,14 @@ function getSpecialCharacterOverlay(prompt: string): {
   return null;
 }
 
-const CHARACTER_SETUP_MODEL =
-  process.env.OPENROUTER_CHARACTER_SETUP_MODEL ??
-  process.env.OPENROUTER_ACTOR_MODEL ??
-  'meta-llama/llama-3.3-70b-instruct:free';
+const CHARACTER_SETUP_MODEL = resolveOpenRouterModel(
+  process.env.OPENROUTER_CHARACTER_SETUP_MODEL,
+  process.env.OPENROUTER_ACTOR_MODEL,
+  'meta-llama/llama-3.3-70b-instruct:free'
+);
 
 function getClient(): OpenAI {
-  const apiKey = process.env.OPENROUTER_API_KEY;
-  if (!apiKey) {
-    throw new Error('OPENROUTER_API_KEY is not set');
-  }
-
-  return new OpenAI({
-    baseURL: 'https://openrouter.ai/api/v1',
-    apiKey,
-    defaultHeaders: {
-      'HTTP-Referer': 'http://localhost:3000',
-      'X-Title': 'world-gen',
-    },
-  });
+  return createOpenRouterClient();
 }
 
 function toTitleCase(input: string): string {
@@ -231,7 +225,7 @@ Return only valid JSON in this shape:
 
   const user = JSON.stringify({ characters: prompts }, null, 2);
 
-  const completion = await client.chat.completions.create({
+  const completion = await createLoggedChatCompletion('openrouter', 'character-setup', {
     model: CHARACTER_SETUP_MODEL,
     messages: [
       { role: 'system', content: system },

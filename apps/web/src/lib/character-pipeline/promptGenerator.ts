@@ -1,26 +1,20 @@
 import OpenAI from 'openai';
 import type { CharacterInput, GeneratedCharacterPrompt } from './types';
+import {
+  createLoggedChatCompletion,
+  createOpenRouterClient,
+  resolveOpenRouterModel,
+} from '@/lib/llm/client';
 
-const PROMPT_MODEL =
-  process.env.OPENROUTER_CHARACTER_PIPELINE_MODEL ??
-  process.env.OPENROUTER_CHARACTER_SETUP_MODEL ??
-  process.env.OPENROUTER_ACTOR_MODEL ??
-  'meta-llama/llama-3.3-70b-instruct:free';
+const PROMPT_MODEL = resolveOpenRouterModel(
+  process.env.OPENROUTER_CHARACTER_PIPELINE_MODEL,
+  process.env.OPENROUTER_CHARACTER_SETUP_MODEL,
+  process.env.OPENROUTER_ACTOR_MODEL,
+  'meta-llama/llama-3.3-70b-instruct:free'
+);
 
 function getClient(): OpenAI {
-  const apiKey = process.env.OPENROUTER_API_KEY;
-  if (!apiKey) {
-    throw new Error('OPENROUTER_API_KEY is not set');
-  }
-
-  return new OpenAI({
-    baseURL: 'https://openrouter.ai/api/v1',
-    apiKey,
-    defaultHeaders: {
-      'HTTP-Referer': 'http://localhost:3000',
-      'X-Title': 'world-gen',
-    },
-  });
+  return createOpenRouterClient();
 }
 
 function sanitizeRequestId(index: number, preferredName?: string): string {
@@ -189,7 +183,7 @@ Rules:
   });
 
   try {
-    const completion = await client.chat.completions.create({
+    const completion = await createLoggedChatCompletion('openrouter', 'character-prompt-generator', {
       model: PROMPT_MODEL,
       messages: [
         { role: 'system', content: system },

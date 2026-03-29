@@ -52,13 +52,20 @@ export function buildSceneCaptureViews(manifest: CompiledSceneManifest): SceneCa
   const spanZ = bounds.maxZ - bounds.minZ;
   const radius = Math.max(10, Math.max(spanX, spanZ) * 1.15);
   const target: [number, number, number] = [centerX, centerY, centerZ];
+  const closeDistance = Math.max(8, radius * 0.72);
 
   return [
+    { view_id: 'orbit_north_wide', yaw_deg: 0, pitch_deg: 22, distance: radius, target },
     { view_id: 'orbit_ne_wide', yaw_deg: 45, pitch_deg: 22, distance: radius, target },
+    { view_id: 'orbit_east_wide', yaw_deg: 90, pitch_deg: 22, distance: radius, target },
     { view_id: 'orbit_nw_wide', yaw_deg: 135, pitch_deg: 22, distance: radius, target },
+    { view_id: 'orbit_south_wide', yaw_deg: 180, pitch_deg: 22, distance: radius, target },
     { view_id: 'orbit_sw_wide', yaw_deg: 225, pitch_deg: 22, distance: radius, target },
+    { view_id: 'orbit_west_wide', yaw_deg: 270, pitch_deg: 22, distance: radius, target },
     { view_id: 'orbit_se_wide', yaw_deg: 315, pitch_deg: 22, distance: radius, target },
-    { view_id: 'hero_oblique_close', yaw_deg: 30, pitch_deg: 14, distance: Math.max(8, radius * 0.72), target },
+    { view_id: 'hero_front_close', yaw_deg: 0, pitch_deg: 14, distance: closeDistance, target },
+    { view_id: 'hero_oblique_close', yaw_deg: 30, pitch_deg: 14, distance: closeDistance, target },
+    { view_id: 'hero_side_close', yaw_deg: 90, pitch_deg: 14, distance: closeDistance, target },
     { view_id: 'overview_high', yaw_deg: 0, pitch_deg: 55, distance: Math.max(12, radius * 1.08), target },
   ];
 }

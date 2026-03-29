@@ -1,26 +1,23 @@
 import OpenAI from 'openai';
 import type { SceneSpecDraft } from '@world-gen/scene-schema';
 import type { ValidationResult, CritiqueReport, SceneQualityRubric } from './sceneTypes';
+import {
+  createLoggedChatCompletion,
+  createSceneLlmClient,
+  resolveSceneModel,
+} from '@/lib/llm/client';
 
 // ─── OpenRouter client (OpenAI-compatible) ────────────────────────────────────
 
 function getClient(): OpenAI {
-  const apiKey = process.env.OPENROUTER_API_KEY;
-  if (!apiKey) throw new Error('OPENROUTER_API_KEY is not set');
-  return new OpenAI({
-    baseURL: 'https://openrouter.ai/api/v1',
-    apiKey,
-    defaultHeaders: {
-      'HTTP-Referer': 'http://localhost:3000',
-      'X-Title': 'world-gen',
-    },
-  });
+  return createSceneLlmClient();
 }
 
-const CRITIC_MODEL =
-  process.env.OPENROUTER_CRITIC_MODEL ??
-  process.env.OPENROUTER_ACTOR_MODEL ??
-  'nousresearch/hermes-3-llama-3.1-405b';
+const CRITIC_MODEL = resolveSceneModel(
+  process.env.OPENROUTER_CRITIC_MODEL,
+  process.env.OPENROUTER_ACTOR_MODEL,
+  'nousresearch/hermes-3-llama-3.1-405b'
+);
 
 const APPROVAL_THRESHOLD = 0.65;
 
@@ -205,9 +202,9 @@ export async function getCritique(
 ): Promise<CritiqueReport> {
   // If validation already failed hard, we can still run the critic for
   // quality signals, but we surface the validation issues prominently.
-  const client = getClient();
+  getClient();
 
-  const completion = await client.chat.completions.create({
+  const completion = await createLoggedChatCompletion('scene', 'scene-critic', {
     model: CRITIC_MODEL,
     messages: [
       { role: 'system', content: buildSystemPrompt() },

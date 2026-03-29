@@ -24,6 +24,31 @@ importers:
         specifier: ^4.1.2
         version: 4.1.2(@types/node@25.5.0)(vite@8.0.3(@emnapi/core@1.9.1)(@emnapi/runtime@1.9.1)(@types/node@25.5.0)(esbuild@0.27.0)(jiti@1.21.7))
 
+  apps/vllm-ui-prototype:
+    dependencies:
+      '@world-gen/vllm-feedback-types':
+        specifier: workspace:*
+        version: link:../../packages/vllm-feedback-types
+      next:
+        specifier: ^16.2.1
+        version: 16.2.1(react-dom@19.2.4(react@19.2.4))(react@19.2.4)
+      react:
+        specifier: ^19.2.4
+        version: 19.2.4
+      react-dom:
+        specifier: ^19.2.4
+        version: 19.2.4(react@19.2.4)
+    devDependencies:
+      '@types/node':
+        specifier: ^24.6.0
+        version: 24.12.0
+      '@types/react':
+        specifier: ^19.2.14
+        version: 19.2.14
+      '@types/react-dom':
+        specifier: ^19.2.3
+        version: 19.2.3(@types/react@19.2.14)
+
   apps/web:
     dependencies:
       '@react-three/drei':
@@ -112,6 +137,8 @@ importers:
         specifier: ^4.3.6
         version: 4.3.6
 
+  packages/vllm-feedback-types: {}
+
   packages/world-engine:
     dependencies:
       '@world-gen/asset-registry':
@@ -124,7 +151,17 @@ importers:
         specifier: ^0.183.2
         version: 0.183.2
 
+  services/facial-rig-service: {}
+
   services/orchestrator: {}
+
+  services/trellis-service: {}
+
+  services/vllm-feedback-service:
+    dependencies:
+      '@world-gen/vllm-feedback-types':
+        specifier: workspace:*
+        version: link:../../packages/vllm-feedback-types
 
 packages:
 
@@ -778,6 +815,9 @@ packages:
 
   '@types/estree@1.0.8':
     resolution: {integrity: sha512-dWHzHa2WqEXI/O1E9OjrocMTKJl2mSrEolh1Iomrv6U+JuNwaHXsXx9bLu5gG7BUWFIN0skIQJQ/L1rIex4X6w==}
+
+  '@types/node@24.12.0':
+    resolution: {integrity: sha512-GYDxsZi3ChgmckRT9HPU0WEhKLP08ev/Yfcq2AstjrDASOYCSXeyjDsHg4v5t4jOj7cyDX3vmprafKlWIG9MXQ==}
 
   '@types/node@25.5.0':
     resolution: {integrity: sha512-jp2P3tQMSxWugkCUKLRPVUpGaL5MVFwF8RDuSRztfwgN1wmqJeMSbKlnEtQqU8UrhTmzEmZdu2I6v2dpp7XIxw==}
@@ -1628,6 +1668,9 @@ packages:
     engines: {node: '>=14.17'}
     hasBin: true
 
+  undici-types@7.16.0:
+    resolution: {integrity: sha512-Zz+aZWSj8LE6zoxD+xrjh4VfkIG8Ya6LvYkZqtUQGJPZjYl53ypCaUwWqo7eI0x66KBGeRo+mlBEkMSeSZ38Nw==}
+
   undici-types@7.18.2:
     resolution: {integrity: sha512-AsuCzffGHJybSaRrmr5eHr81mwJU3kjw6M+uprWvCXiNeN9SOGwQ3Jn8jb8m3Z6izVgknn1R0FTCEAP2QrLY/w==}
 
@@ -2269,6 +2312,10 @@ snapshots:
   '@types/draco3d@1.4.10': {}
 
   '@types/estree@1.0.8': {}
+
+  '@types/node@24.12.0':
+    dependencies:
+      undici-types: 7.16.0
 
   '@types/node@25.5.0':
     dependencies:
@@ -3112,6 +3159,8 @@ snapshots:
       '@turbo/windows-arm64': 2.8.21
 
   typescript@6.0.2: {}
+
+  undici-types@7.16.0: {}
 
   undici-types@7.18.2: {}
 

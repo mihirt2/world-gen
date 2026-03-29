@@ -204,3 +204,20 @@ export function normalizeAvatarHeight(
     measuredHeight: size.y,
   };
 }
+
+export function groundAvatarToFloor(
+  root: THREE.Object3D,
+  floorY = 0.01
+): number {
+  root.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(root);
+
+  if (!Number.isFinite(box.min.y)) {
+    return 0;
+  }
+
+  const correction = floorY - box.min.y;
+  root.position.y += correction;
+  root.updateMatrixWorld(true);
+  return correction;
+}

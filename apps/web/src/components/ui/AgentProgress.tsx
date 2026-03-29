@@ -24,7 +24,19 @@ interface AgentProgressProps {
   events: PlannerEvent[];
   prompt: string;
   elapsed: number; // ms since start
+  showSceneSnapshot?: boolean;
 }
+
+type SceneSnapshot = {
+  scene_id?: string;
+  world_family?: string;
+  layout?: {
+    modules?: Array<{ instance_id?: string; module_id?: string }>;
+    connections?: Array<{ from?: string; to?: string }>;
+  };
+  props?: Array<{ prop_id?: string; anchor_ref?: string }>;
+  modules?: Array<{ instance_id?: string; module_id?: string }>;
+};
 
 // ─── Stage definitions ────────────────────────────────────────────────────────
 
@@ -34,6 +46,12 @@ const STAGE_DEFS: { id: string; label: string; icon: string; matchStages: string
   { id: 'preflight', label: 'Preflight repairs', icon: '◇', matchStages: ['preflight', 'preflight_done'] },
   { id: 'builder', label: 'Builder refining', icon: '▣', matchStages: ['hermes_start', 'hermes_thinking', 'hermes_tool', 'hermes_iteration'] },
   { id: 'compile', label: 'Compiling scene', icon: '◎', matchStages: ['compiled'] },
+  {
+    id: 'seer',
+    label: 'Seer visual review',
+    icon: '◉',
+    matchStages: ['seer_start', 'seer_review', 'seer_reasoner', 'seer_iteration', 'seer_done'],
+  },
 ];
 
 function deriveStages(events: PlannerEvent[]): AgentStage[] {
@@ -44,11 +62,12 @@ function deriveStages(events: PlannerEvent[]): AgentStage[] {
     status: 'pending' as const,
   }));
 
-  let activeIdx = -1;
-
   for (const ev of events) {
+    let matchedStage = false;
+
     for (let i = 0; i < STAGE_DEFS.length; i++) {
       if (STAGE_DEFS[i].matchStages.includes(ev.stage)) {
+        matchedStage = true;
         // Mark all previous stages as done
         for (let j = 0; j <= i; j++) {
           if (j < i && stages[j].status !== 'done') {
@@ -62,14 +81,30 @@ function deriveStages(events: PlannerEvent[]): AgentStage[] {
         if (ev.data.duration_ms) {
           stages[i].durationMs = ev.data.duration_ms as number;
         }
-        if (i > activeIdx) activeIdx = i;
         break;
       }
+    }
+
+    if (ev.stage === 'complete') {
+      const lastTrackedStage = [...stages]
+        .reverse()
+        .find((stage) => stage.status === 'active' || stage.status === 'done');
+      if (lastTrackedStage) {
+        lastTrackedStage.status = 'done';
+        lastTrackedStage.message = ev.message || lastTrackedStage.message;
+      }
+      continue;
     }
 
     if (ev.stage === 'error') {
       const lastActive = stages.findIndex((s) => s.status === 'active');
       if (lastActive >= 0) stages[lastActive].status = 'error';
+      continue;
+    }
+
+    if (!matchedStage && stages.every((stage) => stage.status === 'pending')) {
+      stages[0].status = 'active';
+      stages[0].message = ev.message;
     }
   }
 
@@ -138,9 +173,93 @@ function IntentTags({ events }: { events: PlannerEvent[] }) {
   );
 }
 
+function extractLatestSnapshot(events: PlannerEvent[]): { label: string; snapshot: SceneSnapshot } | null {
+  for (let index = events.length - 1; index >= 0; index -= 1) {
+    const event = events[index]!;
+    const data = event.data as {
+      draft?: SceneSnapshot;
+      manifest?: SceneSnapshot;
+      response?: { compiled_manifest?: SceneSnapshot; director_turn?: { draft?: SceneSnapshot } };
+    };
+
+    if (data.manifest) {
+      return { label: 'Compiled scene', snapshot: data.manifest };
+    }
+    if (data.draft) {
+      return { label: 'Current draft', snapshot: data.draft };
+    }
+    if (data.response?.compiled_manifest) {
+      return { label: 'Compiled scene', snapshot: data.response.compiled_manifest };
+    }
+    if (data.response?.director_turn?.draft) {
+      return { label: 'Current draft', snapshot: data.response.director_turn.draft };
+    }
+  }
+
+  return null;
+}
+
+function SceneSnapshotPanel({ events }: { events: PlannerEvent[] }) {
+  const snapshotEntry = extractLatestSnapshot(events);
+  if (!snapshotEntry) return null;
+
+  const snapshot = snapshotEntry.snapshot;
+  const modules = snapshot.layout?.modules ?? snapshot.modules ?? [];
+  const connections = snapshot.layout?.connections ?? [];
+  const props = snapshot.props ?? [];
+
+  return (
+    <div className="mt-4 rounded-2xl border border-white/10 bg-white/[0.04] px-4 py-3">
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-[10px] uppercase tracking-[0.28em] text-white/35">
+          {snapshotEntry.label}
+        </p>
+        <p className="text-[10px] text-white/35">
+          {snapshot.scene_id ?? 'scene'}
+        </p>
+      </div>
+      <div className="mt-2 grid grid-cols-3 gap-2 text-xs">
+        <div className="rounded-xl border border-white/10 bg-black/20 px-3 py-2 text-white/70">
+          <p className="text-[10px] uppercase tracking-[0.2em] text-white/35">Family</p>
+          <p className="mt-1">{snapshot.world_family ?? 'unknown'}</p>
+        </div>
+        <div className="rounded-xl border border-white/10 bg-black/20 px-3 py-2 text-white/70">
+          <p className="text-[10px] uppercase tracking-[0.2em] text-white/35">Modules</p>
+          <p className="mt-1">{modules.length}</p>
+        </div>
+        <div className="rounded-xl border border-white/10 bg-black/20 px-3 py-2 text-white/70">
+          <p className="text-[10px] uppercase tracking-[0.2em] text-white/35">Props</p>
+          <p className="mt-1">{props.length}</p>
+        </div>
+      </div>
+      <pre className="mt-3 max-h-56 overflow-auto rounded-xl border border-white/10 bg-black/25 p-3 text-[11px] leading-relaxed text-white/65">
+        {JSON.stringify(
+          {
+            scene_id: snapshot.scene_id,
+            world_family: snapshot.world_family,
+            modules: modules.map((module) => ({
+              instance_id: module.instance_id,
+              module_id: module.module_id,
+            })),
+            connections,
+            props,
+          },
+          null,
+          2,
+        )}
+      </pre>
+    </div>
+  );
+}
+
 // ─── Main component ───────────────────────────────────────────────────────────
 
-export function AgentProgress({ events, prompt, elapsed }: AgentProgressProps) {
+export function AgentProgress({
+  events,
+  prompt,
+  elapsed,
+  showSceneSnapshot = false,
+}: AgentProgressProps) {
   const stages = deriveStages(events);
   const lastEvent = events[events.length - 1];
   const progress = lastEvent?.progress ?? 0;
@@ -238,6 +357,9 @@ export function AgentProgress({ events, prompt, elapsed }: AgentProgressProps) {
 
         {/* Tool call feed */}
         <ToolFeed events={events} />
+
+        {/* Scene snapshots */}
+        {showSceneSnapshot ? <SceneSnapshotPanel events={events} /> : null}
 
         {/* Elapsed time + prompt */}
         <div className="mt-6 flex items-center justify-between">

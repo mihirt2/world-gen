@@ -25,6 +25,7 @@ import {
   applyBlendshapeWeightsToMesh,
   applyJawBoneFallback,
   findJawBone,
+  groundAvatarToFloor,
   hasSpeechMorphTargets,
   normalizeAvatarHeight,
   resetJawBoneFallback,
@@ -173,6 +174,7 @@ function GLTFAvatar({
   const speechProxyRef = useRef<THREE.Mesh | null>(null);
   const speechProxyAnchorRef = useRef<THREE.Vector3 | null>(null);
   const appliedBlendshapeIndicesRef = useRef<number[]>([]);
+  const floorCorrectionRef = useRef(0);
   const bobPhase = useRef(0);
   const speakingElapsedRef = useRef(0);
 
@@ -188,6 +190,7 @@ function GLTFAvatar({
     if (renderSource === 'generated') {
       normalizeAvatarHeight(sceneRef.current);
     }
+    floorCorrectionRef.current = groundAvatarToFloor(sceneRef.current);
     animationsRef.current = gltfResult.animations;
     let firstMorphMesh: MorphCapableMesh | null = null;
     sceneRef.current.traverse((child) => {
@@ -316,6 +319,12 @@ function GLTFAvatar({
           0,
           Math.min(1, delta * 8)
         );
+      }
+
+      // Keep the lowest vertex slightly above the floor so imported rigs do not sink.
+      const floorCorrection = groundAvatarToFloor(modelRootRef.current);
+      if (Math.abs(floorCorrection) > 0.0001) {
+        floorCorrectionRef.current += floorCorrection;
       }
     }
 

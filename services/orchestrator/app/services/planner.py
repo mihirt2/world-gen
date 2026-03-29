@@ -609,6 +609,7 @@ class PlannerService:
                 "module_count": len(draft.layout.modules),
                 "world_family": draft.world_family,
                 "duration_ms": round(_elapsed_ms(draft_started)),
+                "draft": draft.model_dump(mode="json", by_alias=True),
             },
         )
 
@@ -627,6 +628,7 @@ class PlannerService:
             data={
                 "actions": preflight_actions,
                 "duration_ms": round(_elapsed_ms(preflight_started)),
+                "draft": working_draft.model_dump(mode="json", by_alias=True),
             },
         )
 
@@ -692,6 +694,7 @@ class PlannerService:
                     "module_count": len(compiled_manifest.get("modules", [])),
                     "prop_count": len(compiled_manifest.get("props", [])),
                     "render_node_count": len(compiled_manifest.get("render_plan", {}).get("nodes", [])),
+                    "manifest": compiled_manifest,
                 },
             )
 

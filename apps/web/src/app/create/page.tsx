@@ -16,6 +16,7 @@ import type {
 } from '@world-gen/scene-schema';
 import { WorldModuleRenderer } from '@/components/scene/WorldModuleRenderer';
 import { buildSceneCaptureViews } from '@/lib/scene/captureViews';
+import { downloadSceneCaptures } from '@/lib/scene/downloadCaptures';
 import {
   PlannerDebugDrawer,
   type PlannerFeedback,
@@ -163,6 +164,12 @@ function PlaceholderScene() {
 type PageState = 'idle' | 'loading' | 'result' | 'error';
 
 const VISUAL_REVIEW_LOOP_TIMEOUT_MS = 180_000;
+const VISUAL_REVIEW_MODEL_CALLS_PER_PASS = 2;
+const MAX_VISUAL_REVIEW_MODEL_CALLS = 8;
+const MAX_VISUAL_REVIEW_PASSES = Math.max(
+  1,
+  Math.floor(MAX_VISUAL_REVIEW_MODEL_CALLS / VISUAL_REVIEW_MODEL_CALLS_PER_PASS)
+);
 
 function buildReviewSignature(
   manifest: CompiledSceneManifest | null,
@@ -194,13 +201,48 @@ export default function CreatePage() {
   const captureStartedRef = useRef(false);
   const reviewLoopStartedAtRef = useRef(0);
   const reviewHistoryRef = useRef<VisualReviewHistoryEntry[]>([]);
+  const seerStageStartedAtRef = useRef(0);
+
+  const appendPlannerEvent = useCallback((event: PlannerEvent) => {
+    setStreamEvents((previous) => [...previous, event]);
+  }, []);
 
   const handleCapture = useCallback(async (captures: VisualViewCapture[]) => {
     if (!manifest || !draft || captureStartedRef.current || !reviewLoopEnabled) return;
     captureStartedRef.current = true;
     const passIndex = reviewHistoryRef.current.length + 1;
+
+    if (passIndex > MAX_VISUAL_REVIEW_PASSES) {
+      setReviewLoopEnabled(false);
+      appendPlannerEvent({
+        stage: 'seer_done',
+        progress: 1,
+        message: `Seer stopped after ${MAX_VISUAL_REVIEW_MODEL_CALLS} model calls.`,
+        data: {
+          pass_index: passIndex - 1,
+          model_call_limit: MAX_VISUAL_REVIEW_MODEL_CALLS,
+        },
+      });
+      setSeerStatus(
+        `Review loop stopped after ${MAX_VISUAL_REVIEW_MODEL_CALLS} model calls (${MAX_VISUAL_REVIEW_PASSES} passes).`
+      );
+      return;
+    }
+
+    seerStageStartedAtRef.current = performance.now();
+    appendPlannerEvent({
+      stage: 'seer_start',
+      progress: 0.88,
+      message: `Seer analyzing ${captures.length} views for pass ${passIndex}`,
+      data: {
+        pass_index: passIndex,
+        capture_count: captures.length,
+        scene_id: manifest.scene_id,
+      },
+    });
     setSeerStatus(`Seer analyzing ${captures.length} views for pass ${passIndex}...`);
     try {
+      await downloadSceneCaptures(manifest.scene_id, captures, 'create', passIndex);
       const res = await fetch('/api/scene-feedback', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -215,6 +257,16 @@ export default function CreatePage() {
         signal: AbortSignal.timeout(30_000),
       });
       if (!res.ok) {
+        appendPlannerEvent({
+          stage: 'seer_done',
+          progress: 1,
+          message: 'Seer review failed',
+          data: {
+            pass_index: passIndex,
+            scene_id: manifest.scene_id,
+            ok: false,
+          },
+        });
         setSeerStatus('Seer review failed');
         setReviewLoopEnabled(false);
         return;
@@ -227,6 +279,16 @@ export default function CreatePage() {
         seer_report?: VisualSeerReport;
       };
       if (!data.ok || !data.seer_report) {
+        appendPlannerEvent({
+          stage: 'seer_done',
+          progress: 1,
+          message: data.ok ? 'Seer returned no report' : 'Visual critique unavailable',
+          data: {
+            pass_index: passIndex,
+            scene_id: manifest.scene_id,
+            ok: false,
+          },
+        });
         setSeerStatus(data.ok ? 'Seer returned no report' : 'Visual critique unavailable');
         setReviewLoopEnabled(false);
         return;
@@ -240,9 +302,31 @@ export default function CreatePage() {
         });
       }
 
+      appendPlannerEvent({
+        stage: 'seer_review',
+        progress: 0.93,
+        message: `Seer pass ${passIndex}: score ${((data.seer_report.overall_score ?? 0) * 100).toFixed(0)}%`,
+        data: {
+          pass_index: passIndex,
+          scene_id: manifest.scene_id,
+          images_analyzed: data.images_analyzed ?? captures.length,
+          overall_score: data.seer_report.overall_score ?? null,
+          should_revise: data.seer_report.should_revise,
+          blocking_visual_issues: data.seer_report.blocking_visual_issues,
+        },
+      });
       setSeerStatus(
         `Seer pass ${passIndex}: score ${((data.seer_report.overall_score ?? 0) * 100).toFixed(0)}% — consulting reasoner...`,
       );
+      appendPlannerEvent({
+        stage: 'seer_reasoner',
+        progress: 0.96,
+        message: `Reasoner reviewing Seer pass ${passIndex}`,
+        data: {
+          pass_index: passIndex,
+          scene_id: manifest.scene_id,
+        },
+      });
 
       const reviseRes = await fetch('/api/visual-revise', {
         method: 'POST',
@@ -277,6 +361,32 @@ export default function CreatePage() {
       ];
 
       if (!reviseRes.ok || revised.error) {
+        if (!data.seer_report.should_revise) {
+          setReviewLoopEnabled(false);
+          appendPlannerEvent({
+            stage: 'seer_done',
+            progress: 1,
+            message: `Seer satisfied after pass ${passIndex}; no further revision needed`,
+            data: {
+              pass_index: passIndex,
+              scene_id: manifest.scene_id,
+              duration_ms: Math.round(performance.now() - seerStageStartedAtRef.current),
+            },
+          });
+          setSeerStatus(`Seer satisfied after pass ${passIndex}; no further revision needed`);
+          setTimeout(() => setSeerStatus(null), 5000);
+          return;
+        }
+        appendPlannerEvent({
+          stage: 'seer_done',
+          progress: 1,
+          message: 'Reasoner revision failed',
+          data: {
+            pass_index: passIndex,
+            scene_id: manifest.scene_id,
+            duration_ms: Math.round(performance.now() - seerStageStartedAtRef.current),
+          },
+        });
         setSeerStatus('Reasoner revision failed');
         setReviewLoopEnabled(false);
         return;
@@ -297,6 +407,16 @@ export default function CreatePage() {
 
       if (Date.now() - reviewLoopStartedAtRef.current > VISUAL_REVIEW_LOOP_TIMEOUT_MS) {
         setReviewLoopEnabled(false);
+        appendPlannerEvent({
+          stage: 'seer_done',
+          progress: 1,
+          message: 'Review loop stopped after hitting the visual-review timeout',
+          data: {
+            pass_index: passIndex,
+            scene_id: manifest.scene_id,
+            duration_ms: Math.round(performance.now() - seerStageStartedAtRef.current),
+          },
+        });
         setSeerStatus('Review loop stopped after hitting the visual-review timeout');
         return;
       }
@@ -307,39 +427,101 @@ export default function CreatePage() {
 
       if (stalled) {
         setReviewLoopEnabled(false);
+        appendPlannerEvent({
+          stage: 'seer_done',
+          progress: 1,
+          message: 'Review loop stalled because the latest pass produced no visible scene change',
+          data: {
+            pass_index: passIndex,
+            scene_id: manifest.scene_id,
+            duration_ms: Math.round(performance.now() - seerStageStartedAtRef.current),
+          },
+        });
         setSeerStatus('Review loop stalled because the latest pass produced no visible scene change');
         return;
       }
 
       if (seerSatisfied && reasonerSatisfied) {
         setReviewLoopEnabled(false);
+        appendPlannerEvent({
+          stage: 'seer_done',
+          progress: 1,
+          message: `Seer and reasoner satisfied after pass ${passIndex}`,
+          data: {
+            pass_index: passIndex,
+            scene_id: manifest.scene_id,
+            duration_ms: Math.round(performance.now() - seerStageStartedAtRef.current),
+            reasoner_satisfied: reasonerSatisfied,
+          },
+        });
         setSeerStatus(`Seer and reasoner satisfied after pass ${passIndex}`);
         setTimeout(() => setSeerStatus(null), 5000);
         return;
       }
 
+      if (passIndex >= MAX_VISUAL_REVIEW_PASSES) {
+        setReviewLoopEnabled(false);
+        appendPlannerEvent({
+          stage: 'seer_done',
+          progress: 1,
+          message: `Review loop stopped after ${MAX_VISUAL_REVIEW_MODEL_CALLS} model calls.`,
+          data: {
+            pass_index: passIndex,
+            scene_id: manifest.scene_id,
+            duration_ms: Math.round(performance.now() - seerStageStartedAtRef.current),
+            model_call_limit: MAX_VISUAL_REVIEW_MODEL_CALLS,
+          },
+        });
+        setSeerStatus(
+          `Review loop stopped after ${MAX_VISUAL_REVIEW_MODEL_CALLS} model calls (${MAX_VISUAL_REVIEW_PASSES} passes).`
+        );
+        return;
+      }
+
       captureStartedRef.current = false;
       setCaptureCycle((value) => value + 1);
+      appendPlannerEvent({
+        stage: 'seer_iteration',
+        progress: 0.97,
+        message: `Pass ${passIndex} complete — seer=${seerSatisfied ? 'ok' : 'revise'}, reasoner=${reasonerSatisfied ? 'ok' : 'continue'}; recapturing...`,
+        data: {
+          pass_index: passIndex,
+          scene_id: manifest.scene_id,
+          duration_ms: Math.round(performance.now() - seerStageStartedAtRef.current),
+          reasoner_satisfied: reasonerSatisfied,
+          should_revise: !seerSatisfied,
+        },
+      });
       setSeerStatus(
         `Pass ${passIndex} complete — seer=${seerSatisfied ? 'ok' : 'revise'}, reasoner=${reasonerSatisfied ? 'ok' : 'continue'}; recapturing...`,
       );
       return;
     } catch {
+      appendPlannerEvent({
+        stage: 'seer_done',
+        progress: 1,
+        message: 'Visual review loop failed',
+        data: {
+          pass_index: passIndex,
+          scene_id: manifest.scene_id,
+          duration_ms: Math.round(performance.now() - seerStageStartedAtRef.current),
+        },
+      });
       setSeerStatus('Visual review loop failed');
       setReviewLoopEnabled(false);
     } finally {
       captureStartedRef.current = false;
     }
-  }, [draft, manifest, prompt, reviewLoopEnabled]);
+  }, [appendPlannerEvent, draft, manifest, prompt, reviewLoopEnabled]);
 
   // Elapsed timer during loading
   useEffect(() => {
-    if (pageState !== 'loading') return;
+    if (pageState !== 'loading' && !(pageState === 'result' && reviewLoopEnabled)) return;
     const id = setInterval(() => {
       setElapsed(Date.now() - buildStartTime);
     }, 100);
     return () => clearInterval(id);
-  }, [pageState, buildStartTime]);
+  }, [pageState, buildStartTime, reviewLoopEnabled]);
 
   const handleBuild = useCallback(async () => {
     if (!prompt.trim() || pageState === 'loading') return;
@@ -375,7 +557,9 @@ export default function CreatePage() {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ prompt: prompt.trim() }),
         });
-        const data: PlannerResponse = await fallbackRes.json();
+        const data = await fallbackRes.json() as PlannerResponse & {
+          draft?: SceneSpecDraft | null;
+        };
         setPlannerResponse(data);
         if (!fallbackRes.ok || data.error) {
           setErrorMsg(data.detail ?? data.error ?? `HTTP ${fallbackRes.status}`);
@@ -383,8 +567,10 @@ export default function CreatePage() {
           return;
         }
         const m = data.compiled_manifest ?? null;
+        const nextDraft = data.director_turn?.draft ?? data.draft ?? null;
         setManifest(m);
-        setDraft(data.director_turn?.draft ?? null);
+        setDraft(nextDraft);
+        setReviewLoopEnabled(Boolean(m && nextDraft));
         setPageState('result');
         return;
       }
@@ -430,8 +616,10 @@ export default function CreatePage() {
       if (finalResponse) {
         setPlannerResponse(finalResponse);
         const m = finalResponse.compiled_manifest ?? null;
+        const nextDraft = finalResponse.director_turn?.draft ?? null;
         setManifest(m);
-        setDraft(finalResponse.director_turn?.draft ?? null);
+        setDraft(nextDraft);
+        setReviewLoopEnabled(Boolean(m && nextDraft));
 
         if (finalResponse.feedback_critique) {
           setFeedback({
@@ -509,7 +697,7 @@ export default function CreatePage() {
       )}
 
       {/* ── LOADING: Live agent progress ── */}
-      {pageState === 'loading' && (
+      {(pageState === 'loading' || (pageState === 'result' && reviewLoopEnabled)) && (
         <AgentProgress events={streamEvents} prompt={prompt} elapsed={elapsed} />
       )}
 
