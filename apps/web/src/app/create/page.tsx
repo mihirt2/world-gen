@@ -19,6 +19,7 @@ import {
   type PlannerFeedback,
   type PlannerResponse,
 } from '../../../components/debug-panel';
+import { AgentProgress, type PlannerEvent } from '@/components/ui/AgentProgress';
 
 // ─── Screenshot capture — must live inside <Canvas> to access useThree ────────
 interface ScreenshotCaptureProps {
@@ -107,13 +108,6 @@ function PlaceholderScene() {
 // ─── Main page ─────────────────────────────────────────────────────────────────
 type PageState = 'idle' | 'loading' | 'result' | 'error';
 
-const LOADING_STEPS = [
-  'K2 is reasoning about your world...',
-  'Selecting modules and atmosphere...',
-  'Validating scene layout...',
-  'Compiling world manifest...',
-] as const;
-
 export default function CreatePage() {
   const [prompt, setPrompt] = useState('');
   const [pageState, setPageState] = useState<PageState>('idle');
@@ -121,7 +115,9 @@ export default function CreatePage() {
   const [manifest, setManifest] = useState<CompiledSceneManifest | null>(null);
   const [draft, setDraft] = useState<SceneSpecDraft | null>(null);
   const [errorMsg, setErrorMsg] = useState<string>('');
-  const [loadingStep, setLoadingStep] = useState(0);
+  const [streamEvents, setStreamEvents] = useState<PlannerEvent[]>([]);
+  const [buildStartTime, setBuildStartTime] = useState(0);
+  const [elapsed, setElapsed] = useState(0);
   const [feedback, setFeedback] = useState<PlannerFeedback | null>(null);
   const captureStartedRef = useRef(false);
   const revisionTriggeredRef = useRef(false);
@@ -196,6 +192,15 @@ export default function CreatePage() {
     }
   }, [draft, manifest, prompt]);
 
+  // Elapsed timer during loading
+  useEffect(() => {
+    if (pageState !== 'loading') return;
+    const id = setInterval(() => {
+      setElapsed(Date.now() - buildStartTime);
+    }, 100);
+    return () => clearInterval(id);
+  }, [pageState, buildStartTime]);
+
   const handleBuild = useCallback(async () => {
     if (!prompt.trim() || pageState === 'loading') return;
 
@@ -205,54 +210,100 @@ export default function CreatePage() {
     setErrorMsg('');
     setFeedback(null);
     setPlannerResponse(null);
+    setStreamEvents([]);
+    setBuildStartTime(Date.now());
+    setElapsed(0);
     captureStartedRef.current = false;
     revisionTriggeredRef.current = false;
 
-    let stepIdx = 0;
-    setLoadingStep(stepIdx);
-    const stepInterval = setInterval(() => {
-      stepIdx = Math.min(stepIdx + 1, LOADING_STEPS.length - 1);
-      setLoadingStep(stepIdx);
-    }, 3000);
-
     try {
-      const res = await fetch('/api/orchestrate', {
+      // Try streaming endpoint first
+      const res = await fetch('/api/orchestrate-stream', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ prompt: prompt.trim(), max_iterations: 3 }),
       });
 
-      clearInterval(stepInterval);
-      const data: PlannerResponse = await res.json();
-      setPlannerResponse(data);
-
-      if (!res.ok || data.error) {
-        const msg = data.detail ?? data.error ?? `HTTP ${res.status}`;
-        setErrorMsg(msg);
-        setPageState('error');
+      if (!res.ok || !res.body) {
+        // Fall back to non-streaming if SSE not available
+        const fallbackRes = await fetch('/api/orchestrate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ prompt: prompt.trim(), max_iterations: 3 }),
+        });
+        const data: PlannerResponse = await fallbackRes.json();
+        setPlannerResponse(data);
+        if (!fallbackRes.ok || data.error) {
+          setErrorMsg(data.detail ?? data.error ?? `HTTP ${fallbackRes.status}`);
+          setPageState('error');
+          return;
+        }
+        const m = data.compiled_manifest ?? null;
+        setManifest(m);
+        setDraft(data.director_turn?.draft ?? null);
+        setPageState('result');
         return;
       }
 
-      // Extract compiled manifest — prefer top-level field, fall back to tool_results payload
-      const extractedManifest =
-        data.compiled_manifest ??
-        data.tool_results?.find(
-          (r) => r.tool_name === 'compile_scene' && r.ok && r.payload?.manifest
-        )?.payload?.manifest ??
-        null;
-      setManifest(extractedManifest);
-      setDraft(data.director_turn?.draft ?? null);
+      // Parse SSE stream
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+      let finalResponse: PlannerResponse | null = null;
 
-      if (data.feedback_critique) {
-        setFeedback({
-          text: data.feedback_critique,
-          issues: [],
-        });
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split('\n');
+        buffer = lines.pop() ?? '';
+
+        for (const line of lines) {
+          if (!line.startsWith('data: ')) continue;
+          const jsonStr = line.slice(6).trim();
+          if (!jsonStr) continue;
+
+          try {
+            const event: PlannerEvent = JSON.parse(jsonStr);
+            setStreamEvents((prev) => [...prev, event]);
+
+            // Extract final response from complete event
+            if (event.stage === 'complete' && event.data.response) {
+              finalResponse = event.data.response as PlannerResponse;
+            }
+            if (event.stage === 'error') {
+              setErrorMsg(event.message);
+              setPageState('error');
+              return;
+            }
+          } catch {
+            // Skip malformed events
+          }
+        }
       }
-      
-      setPageState('result');
+
+      if (finalResponse) {
+        setPlannerResponse(finalResponse);
+        const m = finalResponse.compiled_manifest ?? null;
+        setManifest(m);
+        setDraft(finalResponse.director_turn?.draft ?? null);
+
+        if (finalResponse.feedback_critique) {
+          setFeedback({
+            text: finalResponse.feedback_critique,
+            issues: [],
+            imagesAnalyzed: 0,
+            seerReport: null,
+          });
+        }
+
+        setPageState('result');
+      } else {
+        setErrorMsg('No response received from orchestrator');
+        setPageState('error');
+      }
     } catch (err) {
-      clearInterval(stepInterval);
       setErrorMsg(err instanceof Error ? err.message : 'Unknown error');
       setPageState('error');
     }
@@ -313,18 +364,9 @@ export default function CreatePage() {
         </div>
       )}
 
-      {/* ── LOADING ── */}
+      {/* ── LOADING: Live agent progress ── */}
       {pageState === 'loading' && (
-        <div className="absolute inset-0 flex flex-col items-center justify-center z-10">
-          <div
-            className="w-12 h-12 rounded-full border-2 border-indigo-500/30 border-t-indigo-400
-                        animate-spin mb-6"
-          />
-          <p className="text-white/70 text-sm font-medium animate-pulse">
-            {LOADING_STEPS[loadingStep]}
-          </p>
-          <p className="text-white/25 text-xs mt-2">&ldquo;{prompt}&rdquo;</p>
-        </div>
+        <AgentProgress events={streamEvents} prompt={prompt} elapsed={elapsed} />
       )}
 
       {(pageState === 'result' || (pageState === 'error' && (plannerResponse || errorMsg))) && (
