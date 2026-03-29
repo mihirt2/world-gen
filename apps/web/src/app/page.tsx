@@ -408,6 +408,7 @@ export default function HomePage() {
   const isBootstrappingScene = configuredSpawns.length > 0 && !allCharactersRendered;
   const showWorldSetup = !worldManifest;
   const showSetupPanel = !showWorldSetup && (configuredSpawns.length === 0 || isBootstrappingScene);
+  const firstPersonReady = FPS_MODE_ENABLED && allCharactersRendered;
   useEffect(() => {
     if (typeof window === 'undefined') return;
 
@@ -996,7 +997,7 @@ export default function HomePage() {
                 OrbitControls remains active for testing.
                 Set enabled={true} to switch to FPS mode. */}
             <PlayerController
-              enabled={FPS_MODE_ENABLED && !activeId}
+              enabled={firstPersonReady && !activeId}
               spawnPosition={[0, 0.3, 4]}
             />
           </PhysicsWorld>
@@ -1019,7 +1020,7 @@ export default function HomePage() {
             ref={(value) => {
               orbitControlsRef.current = (value as OrbitControlsHandle | null) ?? null;
             }}
-            enabled={!FPS_MODE_ENABLED || !!activeId}
+            enabled={!firstPersonReady || !!activeId}
             target={[0, 1.05, -2.5]}
             maxPolarAngle={Math.PI / 2.1}
             minDistance={2}
@@ -1035,14 +1036,18 @@ export default function HomePage() {
 
       {/* Controls HUD */}
       <ControlsHUD
-        mode={FPS_MODE_ENABLED ? 'fps' : 'orbit'}
+        mode={firstPersonReady ? 'fps' : 'orbit'}
         hideWhenTalking
         activeConversation={!!activeId}
         visible={!showSetupPanel}
       />
 
       {/* Scene title card */}
-      <SceneTitle visible={!showSetupPanel} title={worldTitle} />
+      <SceneTitle
+        visible={!showSetupPanel}
+        title={worldTitle}
+        subtitle={firstPersonReady ? 'Press F for first-person mode' : ''}
+      />
 
       {/* NPC count indicator */}
       <div className="fixed bottom-4 right-4 text-white/40 text-xs pointer-events-none">

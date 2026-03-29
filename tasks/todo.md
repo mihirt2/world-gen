@@ -1,5 +1,18 @@
 # Todo
 
+## Active Slice: Delay First-Person Hint Until Scene Ready
+
+- [x] Re-ground the `/` page state that decides when first-person affordances are visible during world setup and character bootstrap.
+- [x] Gate the first-person prompt/hotkey UI so it only appears after the world and character setup flow finish.
+- [x] Verify the relevant UI path and add a short review note.
+
+Review 2026-03-29:
+- Added a single readiness gate on the home page: first-person affordances now wait for `allCharactersRendered`.
+- `PlayerController` stays disabled until the world exists and character rendering finishes, so the `F` hotkey and in-canvas first-person prompt do not appear during the initial environment prompt flow.
+- `SceneTitle` now suppresses the subtitle when the page passes an empty string, which keeps the existing title card behavior but removes the `Press F for first-person mode` copy until the scene is ready.
+- `ControlsHUD` now stays in orbit mode until first-person is actually available, keeping the visible controls consistent with the runtime state.
+- Verification: `pnpm --filter @world-gen/web typecheck` passed.
+
 ## Active Slice: Trace Seer Screenshot Handoff
 
 - [x] Re-ground the exact browser path that captures rendered UI frames and converts them to base64.
