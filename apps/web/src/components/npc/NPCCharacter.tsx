@@ -492,15 +492,15 @@ export function NPCCharacter({
       {overlaysVisible && !character.isSpeaking && !character.isListening && (
         <Html position={[0, 2.1, 0]} center distanceFactor={5}>
           {isActiveConversation ? (
-            <div className="pointer-events-none select-none text-green-400 text-xs font-semibold bg-black/60 px-2 py-0.5 rounded-full whitespace-nowrap">
-              ● In conversation
+            <div className="pointer-events-none select-none text-white/60 text-[11px] font-medium bg-black/50 px-2.5 py-0.5 rounded-full whitespace-nowrap tracking-wide">
+              talking
             </div>
           ) : (
             <div
               onClick={() => onInteract?.(instanceId)}
-              className="animate-pulse cursor-pointer select-none text-white text-xs font-bold bg-black/60 hover:bg-black/80 px-3 py-1 rounded-full whitespace-nowrap border border-white/30 transition-colors"
+              className="cursor-pointer select-none text-white text-[11px] font-semibold bg-black/55 hover:bg-black/75 px-3 py-1 rounded-full whitespace-nowrap border border-white/20 hover:border-white/40 transition-all tracking-wide"
             >
-              ▶ Talk
+              talk
             </div>
           )}
         </Html>

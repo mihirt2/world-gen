@@ -1372,48 +1372,25 @@ export default function HomePage() {
         <div className="absolute inset-0 z-[70] bg-black/70 backdrop-blur-sm flex items-center justify-center px-4">
           <div className="w-full max-w-3xl rounded-3xl border border-white/10 bg-zinc-950/95 shadow-2xl p-6 md:p-8 text-white">
             <div className="flex flex-col gap-2">
-              <p className="text-xs uppercase tracking-[0.3em] text-white/40">
-                Environment Setup
+              <p className="text-xs uppercase tracking-[0.3em] text-white/35">
+                World Setup
               </p>
               <h1 className="text-3xl md:text-4xl font-semibold tracking-tight">
-                Choose the world first
+                Describe your world
               </h1>
-              <p className="text-sm md:text-base text-white/65 max-w-2xl leading-relaxed">
-                Start by describing the environment, like the world-builder flow on the other route.
-                Once the environment is generated, you will choose the characters who should live
-                inside that world, and their dialogue context will be grounded in it.
+              <p className="text-sm text-white/50 leading-relaxed">
+                Agents will build the scene, then you'll choose who lives in it.
               </p>
             </div>
 
-            <div className="mt-5 rounded-2xl border border-cyan-500/20 bg-cyan-500/10 p-4">
-              <div className="flex flex-wrap gap-2">
-                <span className="rounded-full border border-white/10 bg-white/10 px-3 py-1 text-[11px] uppercase tracking-[0.22em] text-cyan-100">
-                  Director Agent
-                </span>
-                <span className="rounded-full border border-white/10 bg-white/10 px-3 py-1 text-[11px] uppercase tracking-[0.22em] text-cyan-100">
-                  Builder Agent
-                </span>
-                <span className="rounded-full border border-white/10 bg-white/10 px-3 py-1 text-[11px] uppercase tracking-[0.22em] text-cyan-100">
-                  Seer Agent
-                </span>
-              </div>
-              <p className="mt-3 text-sm leading-relaxed text-cyan-50/90">
-                After you submit the environment prompt, the world-generation agents will draft,
-                refine, and render the scene before character setup begins.
-              </p>
-            </div>
-
-            <div className="mt-6 rounded-2xl border border-white/10 bg-white/5 p-4">
-              <label className="text-sm font-medium text-white/80">
-                Environment prompt
-              </label>
+            <div className="mt-6">
               <textarea
                 value={worldPrompt}
                 onChange={(event) => setWorldPrompt(event.target.value)}
-                rows={5}
+                rows={4}
                 disabled={isGeneratingWorld}
-                placeholder="Example: A moonlit magical forest clearing with ancient stone ruins, drifting lanterns, and soft blue fog."
-                className="mt-3 w-full rounded-xl border border-white/10 bg-black/30 px-3 py-3 text-sm text-white placeholder:text-white/25 outline-none focus:border-indigo-400"
+                placeholder="A moonlit magical forest with ancient ruins, drifting lanterns, and soft blue fog…"
+                className="w-full rounded-2xl border border-white/10 bg-white/5 px-4 py-3 text-sm text-white placeholder:text-white/20 outline-none focus:border-indigo-400/60 transition-colors resize-none"
               />
             </div>
 
@@ -1463,18 +1440,14 @@ export default function HomePage() {
               </div>
             )}
 
-            <div className="mt-6 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-              <p className="text-xs text-white/35 max-w-xl">
-                This step runs the environment-generation agents first. After that, the character
-                setup and character asset pipeline run against the generated world.
-              </p>
+            <div className="mt-5 flex justify-end">
               <button
                 type="button"
                 onClick={handleWorldSetupSubmit}
-                disabled={isGeneratingWorld}
-                className="rounded-xl bg-indigo-600 px-5 py-3 text-sm font-medium text-white transition-colors hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
+                disabled={isGeneratingWorld || !worldPrompt.trim()}
+                className="rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-40"
               >
-                {isGeneratingWorld ? 'Generating world...' : 'Continue to characters'}
+                {isGeneratingWorld ? 'Building…' : 'Continue →'}
               </button>
             </div>
           </div>
