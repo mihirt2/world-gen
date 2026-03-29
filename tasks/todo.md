@@ -1,5 +1,45 @@
 # Todo
 
+## Active Slice: Stream World-Build Agent Progress On `/`
+
+- [x] Re-ground the existing streamed orchestrator UI and the home-page environment-generation path.
+- [x] Reuse the streamed agent progress UI on the home-page world setup flow so agent stages and tool calls appear before character setup.
+- [x] Run one focused real browser verification and commit the verified slice.
+
+Review 2026-03-29:
+- The `/` environment prompt now uses the same streamed orchestrator path as `/create`, so the user sees live stage updates plus tool-call names before the page advances into character setup.
+- Added a production `app/api/orchestrate-stream` shim so `next start` exposes the streaming route instead of 404ing in the built app.
+- Focused verification passed:
+  - `pnpm --filter @world-gen/web typecheck`
+  - `pnpm --filter @world-gen/web build`
+  - `pnpm dlx @playwright/test@1.51.1 test --config=/tmp/playwright.home-progress.config.ts`
+
+## Active Slice: Lower First-Person Eye Height
+
+- [x] Re-ground the player camera height relative to normalized NPC avatar scale.
+- [ ] Lower the first-person eye offset slightly so the player view sits closer to NPC eye level.
+- [ ] Run a focused verification pass.
+
+## Active Slice: Investigate Long `/` Character Pipeline + Facial Rig Timeout Logs
+
+- [x] Re-ground the `/` page request sequence for world generation, character setup, and background character asset generation.
+- [x] Trace the failing facial-rigging upgrade path from the logged stack trace to the exact fetch and cache behavior.
+- [x] Verify the current env and dev-script wiring for the local facial-rig service and distinguish route latency from actual failures.
+- [x] Add a short review note explaining what the logs mean, which failures are primary vs secondary, and the most likely cause.
+
+Review 2026-03-29:
+- The logged `/` flow is: `/api/orchestrate` builds the world manifest, `/api/character-setup` generates runtime character definitions, then `/api/character-pipeline` runs in the background to attach generated avatar assets.
+- `/api/orchestrate` taking `3.5min` was application time waiting on the Python orchestrator, not Next.js overhead. The route itself proxies to the orchestrator with a `300s` timeout, while the orchestrator builder loop uses a separate overall loop timeout setting.
+- `/api/character-setup` taking `2.1min` was likewise application time inside the route's model call; the route has no explicit shorter timeout and can legitimately take that long when generating multiple characters.
+- The actual failure path was the cached-character facial-rigging upgrade inside `apps/web/src/lib/character-pipeline/pipeline.ts`, which retries whenever a cached mesh exists but facial rigging is not yet `completed`.
+- That upgrade calls `fetch(${FACIAL_RIG_SERVICE_URL}/facial-rig)` in `apps/web/src/lib/character-pipeline/facialRigging.ts` with no explicit abort timeout. When that local service hop is unreachable, the whole `/api/character-pipeline` request waits for the underlying network connect timeout, which explains the `6.4min` wall time.
+- The route still returned HTTP `200` because the pipeline treats facial-rigging failure as a per-stage warning, keeps the cached Meshy GLB, and returns a successful JSON payload with `facialRigging.status = failed` instead of throwing the whole request.
+- The repeated `previousStatus: 'failed'` messages happened because cached entries with failed facial rigging are retried on later runs; only `completed` skips the upgrade attempt.
+- Current env wiring points the web app at `FACIAL_RIG_SERVICE_URL=http://localhost:8083/`, and the repo-root `pnpm dev` script is intended to start both `@world-gen/web` and `@world-gen/facial-rig-service`. A web-only dev run would leave that service absent.
+- A live reachability check during this investigation showed nothing listening on port `8083`, which strongly supports "facial-rig service unavailable on the configured port" as the primary cause. The exact `ETIMEDOUT` in the earlier log suggests the connection stalled rather than failing fast, so at the time it may have been a hung listener, a blocked local hop, or an unavailable service behind `localhost`.
+- The later browser `[avatar-check] request failed` lines were a secondary symptom. By that point the page had already fallen back to using generated/cached GLB proxy URLs, and the dev server had just emitted `Server is approaching the used memory threshold, restarting...`. Those browser `fetch('/api/generated-avatar?...')` HEAD checks failed at network level before the proxy route could log a response, which is consistent with the dev-server restart disrupting same-origin API requests.
+- The `turbopack.root` warning is unrelated to the runtime failure. It is a workspace-root inference warning, not the cause of the facial-rig timeout or avatar proxy fetch failures.
+
 ## Active Slice: Main Menu + Resume World UX
 
 - [x] Re-ground the current `/` page state, local storage keys, and persistence gaps around leaving and resuming a world.

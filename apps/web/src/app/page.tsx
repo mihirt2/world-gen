@@ -11,6 +11,7 @@ import { CharacterSetupPanel } from '@/components/ui/CharacterSetupPanel';
 import { DialogueOverlay } from '@/components/ui/DialogueOverlay';
 import { ControlsHUD } from '@/components/ui/ControlsHUD';
 import { SceneTitle } from '@/components/ui/SceneTitle';
+import { AgentProgress, type PlannerEvent } from '@/components/ui/AgentProgress';
 import { WorldModuleRenderer } from '@/components/scene/WorldModuleRenderer';
 import { PhysicsWorld, StaticColliders } from '@/components/world/PhysicsWorld';
 import { PlayerController } from '@/components/player/PlayerController';
@@ -63,6 +64,12 @@ const DEFAULT_CHARACTER_IDEAS = [
 ] as const;
 const DEFAULT_CHARACTER_COUNT: number = DEFAULT_CHARACTER_IDEAS.length;
 const AZURE_VOICE_FALLBACK: VoiceProfileId = 'en-US-JennyNeural';
+
+interface WorldPlannerResponse {
+  compiled_manifest?: CompiledSceneManifest | null;
+  error?: string;
+  detail?: string;
+}
 
 function titleCasePhrase(value: string): string {
   return value
@@ -382,6 +389,9 @@ export default function HomePage() {
   const [sceneTags, setSceneTags] = useState<string[]>(DEFAULT_SCENE_TAGS);
   const [isGeneratingWorld, setIsGeneratingWorld] = useState(false);
   const [worldError, setWorldError] = useState<string | null>(null);
+  const [worldBuildEvents, setWorldBuildEvents] = useState<PlannerEvent[]>([]);
+  const [worldBuildStartedAt, setWorldBuildStartedAt] = useState<number | null>(null);
+  const [worldBuildElapsed, setWorldBuildElapsed] = useState(0);
   const [characterCount, setCharacterCount] = useState(DEFAULT_CHARACTER_COUNT);
   const [characterIdeas, setCharacterIdeas] = useState<string[]>(
     [...DEFAULT_CHARACTER_IDEAS]
@@ -534,6 +544,14 @@ export default function HomePage() {
     });
   }, []);
 
+  useEffect(() => {
+    if (!isGeneratingWorld || worldBuildStartedAt === null) return;
+    const id = window.setInterval(() => {
+      setWorldBuildElapsed(Date.now() - worldBuildStartedAt);
+    }, 100);
+    return () => window.clearInterval(id);
+  }, [isGeneratingWorld, worldBuildStartedAt]);
+
   const handleWorldSetupSubmit = useCallback(async () => {
     const trimmedPrompt = worldPrompt.trim();
     if (!trimmedPrompt) {
@@ -543,24 +561,91 @@ export default function HomePage() {
 
     setWorldError(null);
     setIsGeneratingWorld(true);
+    setWorldBuildEvents([]);
+    const buildStartedAt = Date.now();
+    setWorldBuildStartedAt(buildStartedAt);
+    setWorldBuildElapsed(0);
 
     try {
-      const response = await fetch('/api/orchestrate', {
+      const response = await fetch('/api/orchestrate-stream', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ prompt: trimmedPrompt, provider: 'openrouter' }),
       });
 
-      const payload = await response.json().catch(() => null);
-      if (!response.ok || !payload?.compiled_manifest) {
+      if (!response.ok || !response.body) {
+        const fallbackResponse = await fetch('/api/orchestrate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ prompt: trimmedPrompt, provider: 'openrouter' }),
+        });
+
+        const fallbackPayload = (await fallbackResponse.json().catch(() => null)) as
+          | WorldPlannerResponse
+          | null;
+
+        if (!fallbackResponse.ok || !fallbackPayload?.compiled_manifest) {
+          throw new Error(
+            fallbackPayload?.detail ??
+              fallbackPayload?.error ??
+              'World generation failed before character setup could start.'
+          );
+        }
+
+        const fallbackManifest = fallbackPayload.compiled_manifest;
+        setWorldManifest(fallbackManifest);
+        setWorldTitle(deriveWorldTitle(trimmedPrompt, fallbackManifest));
+        setWorldFacts(deriveWorldFacts(trimmedPrompt, fallbackManifest));
+        setSceneTags(deriveSceneTags(trimmedPrompt, fallbackManifest));
+        return;
+      }
+
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+      let finalResponse: WorldPlannerResponse | null = null;
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split('\n');
+        buffer = lines.pop() ?? '';
+
+        for (const line of lines) {
+          if (!line.startsWith('data: ')) continue;
+          const jsonStr = line.slice(6).trim();
+          if (!jsonStr) continue;
+
+          try {
+            const event = JSON.parse(jsonStr) as PlannerEvent;
+            setWorldBuildEvents((previous) => [...previous, event]);
+
+            if (event.stage === 'complete' && event.data.response) {
+              finalResponse = event.data.response as WorldPlannerResponse;
+            }
+
+            if (event.stage === 'error') {
+              throw new Error(event.message || 'World generation failed.');
+            }
+          } catch (error) {
+            if (error instanceof Error) {
+              throw error;
+            }
+          }
+        }
+      }
+
+      if (!finalResponse?.compiled_manifest) {
         throw new Error(
-          payload?.detail ??
-            payload?.error ??
+          finalResponse?.detail ??
+            finalResponse?.error ??
             'World generation failed before character setup could start.'
         );
       }
 
-      const manifest = payload.compiled_manifest as CompiledSceneManifest;
+      const manifest = finalResponse.compiled_manifest;
       setWorldManifest(manifest);
       setWorldTitle(deriveWorldTitle(trimmedPrompt, manifest));
       setWorldFacts(deriveWorldFacts(trimmedPrompt, manifest));
@@ -1319,6 +1404,18 @@ export default function HomePage() {
                 className="mt-3 w-full rounded-xl border border-white/10 bg-black/30 px-3 py-3 text-sm text-white placeholder:text-white/25 outline-none focus:border-indigo-400"
               />
             </div>
+
+            {isGeneratingWorld && (
+              <div className="mt-4 rounded-2xl border border-white/10 bg-black/35 p-2">
+                <div className="relative min-h-[300px] overflow-hidden rounded-[18px] border border-white/6 bg-black/25">
+                  <AgentProgress
+                    events={worldBuildEvents}
+                    prompt={worldPrompt.trim()}
+                    elapsed={worldBuildElapsed}
+                  />
+                </div>
+              </div>
+            )}
 
             {resumeSnapshotMeta && (
               <div className="mt-4 rounded-2xl border border-emerald-500/20 bg-emerald-500/10 p-4">
