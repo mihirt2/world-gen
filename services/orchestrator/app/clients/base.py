@@ -12,6 +12,7 @@ class ModelResponse(BaseModel):
     content: str = ""
     tool_calls: list[ToolCallItem] = Field(default_factory=list)
     raw: dict[str, Any] = Field(default_factory=dict)
+    thinking: str | None = None  # K2 <think>...</think> reasoning block, if present
 
 
 class BaseChatClient(ABC):

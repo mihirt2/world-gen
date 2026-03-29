@@ -11,6 +11,7 @@ import { CharacterSetupPanel } from '@/components/ui/CharacterSetupPanel';
 import { DialogueOverlay } from '@/components/ui/DialogueOverlay';
 import { ControlsHUD } from '@/components/ui/ControlsHUD';
 import { SceneTitle } from '@/components/ui/SceneTitle';
+import { WorldModuleRenderer } from '@/components/scene/WorldModuleRenderer';
 import { PhysicsWorld, StaticColliders } from '@/components/world/PhysicsWorld';
 import { PlayerController } from '@/components/player/PlayerController';
 import { NavmeshDebug } from '@/components/world/NavmeshDebug';
@@ -30,17 +31,18 @@ import { useWorldSync } from '@/lib/persistence/useWorldSync';
 import { hasGeneratedConvexApi } from '@/lib/persistence/convexAvailability';
 import type { CharacterSpawnConfig } from '@/lib/character/spawnPlan';
 import type { CharacterPipelineResult } from '@/lib/character-pipeline/types';
+import type { CompiledSceneManifest } from '@world-gen/scene-schema';
 
 // ─── Scene config ─────────────────────────────────────────────────────────────
-const WORLD_FACTS = [
+const DEFAULT_WORLD_PROMPT = 'A moonlit magical forest clearing with ancient stone ruins, drifting lanterns, and soft blue fog.';
+const DEFAULT_WORLD_FACTS = [
   'You are in a moonlit magical forest clearing.',
-  'Strange sounds have been heard in the trees to the north.',
-  'The player is searching for a lost artifact.',
+  'Ancient stone ruins and hanging lanterns surround the party.',
+  'Stay grounded in the current world and treat it as the shared scene context.',
 ];
-
-const SCENE_TAGS = ['forest', 'night', 'tense', 'magical'];
+const DEFAULT_SCENE_TAGS = ['forest', 'night', 'tense', 'magical'];
 const FPS_MODE_ENABLED = true;
-const DEFAULT_PLAYER_POSITION: [number, number, number] = [0, 0.5, 4];
+const DEFAULT_PLAYER_POSITION: [number, number, number] = [0, 0.3, 4];
 const SESSION_STORAGE_KEY = 'world-gen.session-id';
 const WORLD_STORAGE_KEY = 'world-gen.active-world-id';
 const DEFAULT_CHARACTER_IDEAS = [
@@ -51,6 +53,88 @@ const DEFAULT_CHARACTER_IDEAS = [
 ] as const;
 const DEFAULT_CHARACTER_COUNT: number = DEFAULT_CHARACTER_IDEAS.length;
 const AZURE_VOICE_FALLBACK: VoiceProfileId = 'en-US-JennyNeural';
+
+function titleCasePhrase(value: string): string {
+  return value
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
+    .join(' ');
+}
+
+function deriveWorldTitle(prompt: string, manifest: CompiledSceneManifest | null): string {
+  if (manifest?.scene_id) {
+    return titleCasePhrase(manifest.scene_id.replace(/[_-]+/g, ' '));
+  }
+
+  const source = prompt
+    .replace(/[.,!?]/g, ' ')
+    .trim()
+    .split(/\s+/)
+    .slice(0, 4)
+    .join(' ');
+
+  return source ? titleCasePhrase(source) : 'Interactive World';
+}
+
+function deriveSceneTags(prompt: string, manifest: CompiledSceneManifest | null): string[] {
+  const tagSet = new Set<string>();
+  if (manifest?.world_family) tagSet.add(manifest.world_family);
+
+  prompt
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter((token) => token.length >= 4)
+    .slice(0, 8)
+    .forEach((token) => tagSet.add(token));
+
+  return Array.from(tagSet).slice(0, 8);
+}
+
+function deriveWorldFacts(prompt: string, manifest: CompiledSceneManifest | null): string[] {
+  const facts = [
+    `You are in this environment: ${prompt.trim()}.`,
+    manifest?.world_family
+      ? `The current world family is ${manifest.world_family.replace(/[_-]+/g, ' ')}.`
+      : 'Treat the current environment as the shared world context.',
+    'All dialogue and behavior should feel native to this world.',
+  ];
+
+  return facts;
+}
+
+function DefaultRuntimeWorld() {
+  return (
+    <>
+      <fog attach="fog" args={['#0a0a1a', 15, 35]} />
+      <ambientLight intensity={0.5} color="#4060a0" />
+      <directionalLight
+        position={[5, 10, 5]}
+        intensity={0.8}
+        color="#c0d0ff"
+        castShadow
+      />
+      <pointLight position={[-3, 2, 1]} intensity={1.2} color="#ff9944" distance={8} />
+      <pointLight position={[0, 3, -2.5]} intensity={2.5} color="#6080ff" distance={8} />
+      <Environment preset="night" />
+      <Grid
+        args={[20, 20]}
+        cellSize={1}
+        cellThickness={0.5}
+        cellColor="#303050"
+        sectionSize={5}
+        sectionThickness={1}
+        sectionColor="#404080"
+        fadeDistance={20}
+        position={[0, 0, 0]}
+      />
+      <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+        <planeGeometry args={[30, 30]} />
+        <meshStandardMaterial color="#0a0a1a" roughness={1} />
+      </mesh>
+    </>
+  );
+}
 
 type OrbitControlsHandle = {
   rotateLeft: (angle: number) => void;
@@ -280,6 +364,13 @@ export default function HomePage() {
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [activeWorldId, setActiveWorldId] = useState<string | null>(null);
   const [isWorldSelectOpen, setIsWorldSelectOpen] = useState(false);
+  const [worldPrompt, setWorldPrompt] = useState(DEFAULT_WORLD_PROMPT);
+  const [worldManifest, setWorldManifest] = useState<CompiledSceneManifest | null>(null);
+  const [worldTitle, setWorldTitle] = useState('Moonlit Forest');
+  const [worldFacts, setWorldFacts] = useState<string[]>(DEFAULT_WORLD_FACTS);
+  const [sceneTags, setSceneTags] = useState<string[]>(DEFAULT_SCENE_TAGS);
+  const [isGeneratingWorld, setIsGeneratingWorld] = useState(false);
+  const [worldError, setWorldError] = useState<string | null>(null);
   const [characterCount, setCharacterCount] = useState(DEFAULT_CHARACTER_COUNT);
   const [characterIdeas, setCharacterIdeas] = useState<string[]>(
     [...DEFAULT_CHARACTER_IDEAS]
@@ -315,7 +406,8 @@ export default function HomePage() {
       return status?.stage === 'ready' || status?.stage === 'placeholder';
     });
   const isBootstrappingScene = configuredSpawns.length > 0 && !allCharactersRendered;
-  const showSetupPanel = configuredSpawns.length === 0 || isBootstrappingScene;
+  const showWorldSetup = !worldManifest;
+  const showSetupPanel = !showWorldSetup && (configuredSpawns.length === 0 || isBootstrappingScene);
   useEffect(() => {
     if (typeof window === 'undefined') return;
 
@@ -348,6 +440,46 @@ export default function HomePage() {
       // Best-effort warmup only.
     });
   }, []);
+
+  const handleWorldSetupSubmit = useCallback(async () => {
+    const trimmedPrompt = worldPrompt.trim();
+    if (!trimmedPrompt) {
+      setWorldError('Enter an environment prompt before continuing.');
+      return;
+    }
+
+    setWorldError(null);
+    setIsGeneratingWorld(true);
+
+    try {
+      const response = await fetch('/api/orchestrate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prompt: trimmedPrompt, provider: 'openrouter' }),
+      });
+
+      const payload = await response.json().catch(() => null);
+      if (!response.ok || !payload?.compiled_manifest) {
+        throw new Error(
+          payload?.detail ??
+            payload?.error ??
+            'World generation failed before character setup could start.'
+        );
+      }
+
+      const manifest = payload.compiled_manifest as CompiledSceneManifest;
+      setWorldManifest(manifest);
+      setWorldTitle(deriveWorldTitle(trimmedPrompt, manifest));
+      setWorldFacts(deriveWorldFacts(trimmedPrompt, manifest));
+      setSceneTags(deriveSceneTags(trimmedPrompt, manifest));
+    } catch (error) {
+      setWorldError(
+        error instanceof Error ? error.message : 'World generation failed.'
+      );
+    } finally {
+      setIsGeneratingWorld(false);
+    }
+  }, [worldPrompt]);
 
   const handleCharacterCountChange = useCallback((count: number) => {
     setCharacterCount(count);
@@ -702,8 +834,8 @@ export default function HomePage() {
           dialogueHistory[instanceId] ?? [],
           memory[instanceId] ?? { instanceId, entries: [], summary: '', lastSummarizedAt: 0 },
           text,
-          WORLD_FACTS,
-          SCENE_TAGS
+          worldFacts,
+          sceneTags
         );
 
         // 3. Call Actor model via API route (keeps API key server-side)
@@ -832,6 +964,8 @@ export default function HomePage() {
       setSpeaking,
       updateMemorySummary,
       resetSpeechState,
+      worldFacts,
+      sceneTags,
     ]
   );
 
@@ -846,46 +980,12 @@ export default function HomePage() {
 
       {/* 3D Scene */}
       <Canvas
-        camera={{ position: [0, 2, 5], fov: 60 }}
+        camera={{ position: [0, 1.35, 5], fov: 60 }}
         shadows={{ type: PCFShadowMap }}
         className="absolute inset-0"
       >
         <Suspense fallback={null}>
-          {/* Atmosphere */}
-          <fog attach="fog" args={['#0a0a1a', 15, 35]} />
-
-          {/* Lighting */}
-          <ambientLight intensity={0.5} color="#4060a0" />
-          <directionalLight
-            position={[5, 10, 5]}
-            intensity={0.8}
-            color="#c0d0ff"
-            castShadow
-          />
-          <pointLight position={[-3, 2, 1]} intensity={1.2} color="#ff9944" distance={8} />
-          <pointLight position={[0, 3, -2.5]} intensity={2.5} color="#6080ff" distance={8} />
-
-          {/* Environment */}
-          <Environment preset="night" />
-
-          {/* Ground grid */}
-          <Grid
-            args={[20, 20]}
-            cellSize={1}
-            cellThickness={0.5}
-            cellColor="#303050"
-            sectionSize={5}
-            sectionThickness={1}
-            sectionColor="#404080"
-            fadeDistance={20}
-            position={[0, 0, 0]}
-          />
-
-          {/* Ground plane for shadows */}
-          <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-            <planeGeometry args={[30, 30]} />
-            <meshStandardMaterial color="#0a0a1a" roughness={1} />
-          </mesh>
+          {worldManifest ? <WorldModuleRenderer manifest={worldManifest} /> : <DefaultRuntimeWorld />}
 
           {/* Physics layer — wraps colliders and player body */}
           <PhysicsWorld>
@@ -897,7 +997,7 @@ export default function HomePage() {
                 Set enabled={true} to switch to FPS mode. */}
             <PlayerController
               enabled={FPS_MODE_ENABLED && !activeId}
-              spawnPosition={[0, 0.5, 4]}
+              spawnPosition={[0, 0.3, 4]}
             />
           </PhysicsWorld>
 
@@ -920,7 +1020,7 @@ export default function HomePage() {
               orbitControlsRef.current = (value as OrbitControlsHandle | null) ?? null;
             }}
             enabled={!FPS_MODE_ENABLED || !!activeId}
-            target={[0, 1.2, -2.5]}
+            target={[0, 1.05, -2.5]}
             maxPolarAngle={Math.PI / 2.1}
             minDistance={2}
             maxDistance={15}
@@ -942,7 +1042,7 @@ export default function HomePage() {
       />
 
       {/* Scene title card */}
-      <SceneTitle visible={!showSetupPanel} />
+      <SceneTitle visible={!showSetupPanel} title={worldTitle} />
 
       {/* NPC count indicator */}
       <div className="fixed bottom-4 right-4 text-white/40 text-xs pointer-events-none">
@@ -955,7 +1055,7 @@ export default function HomePage() {
         className="absolute top-4 right-4 z-10 bg-indigo-600/80 hover:bg-indigo-500
           text-white text-xs px-3 py-1.5 rounded-lg transition-colors"
       >
-        Build a World
+        Advanced World Builder
       </Link>
 
       <button
@@ -1020,6 +1120,79 @@ export default function HomePage() {
       {/* Dialogue UI */}
       <DialogueOverlay onPlayerInput={handlePlayerInput} />
 
+      {showWorldSetup && (
+        <div className="absolute inset-0 z-[60] bg-black/70 backdrop-blur-sm flex items-center justify-center px-4">
+          <div className="w-full max-w-3xl rounded-3xl border border-white/10 bg-zinc-950/95 shadow-2xl p-6 md:p-8 text-white">
+            <div className="flex flex-col gap-2">
+              <p className="text-xs uppercase tracking-[0.3em] text-white/40">
+                Environment Setup
+              </p>
+              <h1 className="text-3xl md:text-4xl font-semibold tracking-tight">
+                Choose the world first
+              </h1>
+              <p className="text-sm md:text-base text-white/65 max-w-2xl leading-relaxed">
+                Start by describing the environment, like the world-builder flow on the other route.
+                Once the environment is generated, you will choose the characters who should live
+                inside that world, and their dialogue context will be grounded in it.
+              </p>
+            </div>
+
+            <div className="mt-5 rounded-2xl border border-cyan-500/20 bg-cyan-500/10 p-4">
+              <div className="flex flex-wrap gap-2">
+                <span className="rounded-full border border-white/10 bg-white/10 px-3 py-1 text-[11px] uppercase tracking-[0.22em] text-cyan-100">
+                  Director Agent
+                </span>
+                <span className="rounded-full border border-white/10 bg-white/10 px-3 py-1 text-[11px] uppercase tracking-[0.22em] text-cyan-100">
+                  Builder Agent
+                </span>
+                <span className="rounded-full border border-white/10 bg-white/10 px-3 py-1 text-[11px] uppercase tracking-[0.22em] text-cyan-100">
+                  Seer Agent
+                </span>
+              </div>
+              <p className="mt-3 text-sm leading-relaxed text-cyan-50/90">
+                After you submit the environment prompt, the world-generation agents will draft,
+                refine, and render the scene before character setup begins.
+              </p>
+            </div>
+
+            <div className="mt-6 rounded-2xl border border-white/10 bg-white/5 p-4">
+              <label className="text-sm font-medium text-white/80">
+                Environment prompt
+              </label>
+              <textarea
+                value={worldPrompt}
+                onChange={(event) => setWorldPrompt(event.target.value)}
+                rows={5}
+                disabled={isGeneratingWorld}
+                placeholder="Example: A moonlit magical forest clearing with ancient stone ruins, drifting lanterns, and soft blue fog."
+                className="mt-3 w-full rounded-xl border border-white/10 bg-black/30 px-3 py-3 text-sm text-white placeholder:text-white/25 outline-none focus:border-indigo-400"
+              />
+            </div>
+
+            {worldError && (
+              <div className="mt-4 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-200">
+                {worldError}
+              </div>
+            )}
+
+            <div className="mt-6 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+              <p className="text-xs text-white/35 max-w-xl">
+                This step runs the environment-generation agents first. After that, the character
+                setup and character asset pipeline run against the generated world.
+              </p>
+              <button
+                type="button"
+                onClick={handleWorldSetupSubmit}
+                disabled={isGeneratingWorld}
+                className="rounded-xl bg-indigo-600 px-5 py-3 text-sm font-medium text-white transition-colors hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {isGeneratingWorld ? 'Generating world...' : 'Continue to characters'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {showSetupPanel && (
         <CharacterSetupPanel
           count={characterCount}
@@ -1031,7 +1204,8 @@ export default function HomePage() {
           description={
             isBootstrappingScene
               ? 'The experience stays on this first screen until every requested character becomes visible in the world. Generated avatars may still resolve to placeholders if their final GLB does not render cleanly.'
-              : undefined
+              : `Your characters will be generated into this world: ${worldPrompt.trim()}`
+              
           }
           assetPipelineStatus={
             isBootstrappingScene

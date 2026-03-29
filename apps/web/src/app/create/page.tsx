@@ -1,103 +1,151 @@
 'use client';
 
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect, useRef } from 'react';
 import { Canvas } from '@react-three/fiber';
+import { useThree } from '@react-three/fiber';
 import { OrbitControls, Environment, Grid } from '@react-three/drei';
+import * as THREE from 'three';
 import Link from 'next/link';
-import type { CompiledSceneManifest, SceneSpecDraft } from '@world-gen/scene-schema';
+import type {
+  CompiledSceneManifest,
+  ReasonerReview,
+  SceneSpecDraft,
+  VisualSeerReport,
+  VisualReviewHistoryEntry,
+  VisualViewCapture,
+} from '@world-gen/scene-schema';
+import { WorldModuleRenderer } from '@/components/scene/WorldModuleRenderer';
+import { buildSceneCaptureViews } from '@/lib/scene/captureViews';
+import {
+  PlannerDebugDrawer,
+  type PlannerFeedback,
+  type PlannerResponse,
+} from '../../../components/debug-panel';
+import { AgentProgress, type PlannerEvent } from '@/components/ui/AgentProgress';
 
-// ─── API response shape ────────────────────────────────────────────────────────
-interface PlannerResponse {
-  director_turn?: {
-    draft?: SceneSpecDraft;
-    notes?: string;
-  };
-  tool_results?: Array<{
-    tool_name: string;
-    ok: boolean;
-    manifest?: CompiledSceneManifest;
-    issues?: unknown[];
-  }>;
-  error?: string;
-  detail?: string;
+// ─── Screenshot capture — must live inside <Canvas> to access useThree ────────
+interface ScreenshotCaptureProps {
+  manifest: CompiledSceneManifest;
+  onCapture: (captures: VisualViewCapture[]) => Promise<void>;
+  disabled?: boolean;
+  captureCycle: number;
 }
 
-// ─── World colors by family ────────────────────────────────────────────────────
-const FAMILY_COLORS: Record<string, { module: string; prop: string }> = {
-  magical_forest: { module: '#345f4a', prop: '#ffd86b' },
-  enchanted_castle: { module: '#8b7355', prop: '#ff6600' },
-  neon_city: { module: '#1a1a2e', prop: '#ff00ff' },
-};
-const DEFAULT_COLORS = { module: '#334455', prop: '#88aaff' };
+function capturePngBase64(
+  gl: THREE.WebGLRenderer,
+  scene: THREE.Scene,
+  camera: THREE.Camera,
+): string {
+  try {
+    const rendererSize = gl.getSize(new THREE.Vector2());
+    const pixelRatio = gl.getPixelRatio();
+    const width = Math.max(1, Math.floor(rendererSize.x * pixelRatio));
+    const height = Math.max(1, Math.floor(rendererSize.y * pixelRatio));
+    const target = new THREE.WebGLRenderTarget(width, height, {
+      format: THREE.RGBAFormat,
+      type: THREE.UnsignedByteType,
+      depthBuffer: true,
+      stencilBuffer: false,
+    });
+    const previousTarget = gl.getRenderTarget();
+    gl.setRenderTarget(target);
+    gl.render(scene, camera);
 
-// ─── Scene renderer ────────────────────────────────────────────────────────────
-function GeneratedScene({ manifest }: { manifest: CompiledSceneManifest }) {
-  const colors = FAMILY_COLORS[manifest.world_family] ?? DEFAULT_COLORS;
+    const pixels = new Uint8Array(width * height * 4);
+    gl.readRenderTargetPixels(target, 0, 0, width, height, pixels);
+    gl.setRenderTarget(previousTarget);
+    target.dispose();
 
-  return (
-    <>
-      <ambientLight intensity={0.4} color="#6080c0" />
-      <directionalLight position={[8, 12, 8]} intensity={0.9} color="#c0d8ff" castShadow />
-      <pointLight position={[-5, 3, 2]} intensity={1.5} color="#ff9944" distance={12} />
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      throw new Error('Could not create 2D context for screenshot capture');
+    }
 
-      <Environment preset="night" />
+    const imageData = ctx.createImageData(width, height);
+    const rowStride = width * 4;
+    for (let y = 0; y < height; y += 1) {
+      const srcStart = (height - 1 - y) * rowStride;
+      const dstStart = y * rowStride;
+      imageData.data.set(pixels.subarray(srcStart, srcStart + rowStride), dstStart);
+    }
+    ctx.putImageData(imageData, 0, 0);
+    return canvas.toDataURL('image/png').replace(/^data:image\/png;base64,/, '');
+  } catch (error) {
+    console.warn('[create] render-target capture failed, falling back to canvas capture', error);
+    return gl.domElement.toDataURL('image/png').replace(/^data:image\/png;base64,/, '');
+  }
+}
 
-      <Grid
-        args={[40, 40]}
-        cellSize={1}
-        cellThickness={0.4}
-        cellColor="#202040"
-        sectionSize={5}
-        sectionThickness={0.8}
-        sectionColor="#303060"
-        fadeDistance={30}
-      />
+function ScreenshotCapture({ manifest, onCapture, disabled = false, captureCycle }: ScreenshotCaptureProps) {
+  const { gl, camera, scene } = useThree();
+  const firedRef = useRef(false);
 
-      {/* Ground */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow position={[0, -0.01, 0]}>
-        <planeGeometry args={[60, 60]} />
-        <meshStandardMaterial color="#080820" roughness={1} />
-      </mesh>
+  useEffect(() => {
+    firedRef.current = false;
+  }, [captureCycle, manifest]);
 
-      {/* Modules — use resolved transform from manifest */}
-      {manifest.modules.map((mod) => (
-        <mesh
-          key={mod.instance_id}
-          position={mod.transform.position}
-          rotation={mod.transform.rotation}
-          scale={mod.transform.scale}
-          castShadow
-          receiveShadow
-        >
-          <boxGeometry args={[mod.size[0], mod.size[1], mod.size[2]]} />
-          <meshStandardMaterial
-            color={mod.color}
-            roughness={0.8}
-            metalness={0.1}
-            transparent
-            opacity={0.85}
-          />
-        </mesh>
-      ))}
+  useEffect(() => {
+    if (disabled || firedRef.current) return;
+    const timer = setTimeout(() => {
+      if (disabled || firedRef.current) return;
+      firedRef.current = true;
 
-      {/* Props */}
-      {manifest.props.map((prop, i) => (
-        <mesh
-          key={`${prop.prop_id}-${i}`}
-          position={prop.world_position}
-          castShadow
-        >
-          <sphereGeometry args={[0.4, 12, 12]} />
-          <meshStandardMaterial
-            color={colors.prop}
-            emissive={colors.prop}
-            emissiveIntensity={0.6}
-            roughness={0.2}
-          />
-        </mesh>
-      ))}
-    </>
-  );
+      void (async () => {
+        const capturePlan = buildSceneCaptureViews(manifest);
+        const originalPosition = camera.position.clone();
+        const originalQuaternion = camera.quaternion.clone();
+        const captures: VisualViewCapture[] = [];
+
+        try {
+          for (const view of capturePlan) {
+            const yaw = THREE.MathUtils.degToRad(view.yaw_deg);
+            const pitch = THREE.MathUtils.degToRad(view.pitch_deg);
+            const horizontalDistance = Math.cos(pitch) * view.distance;
+            const target = new THREE.Vector3(...view.target);
+
+            camera.position.set(
+              target.x + Math.sin(yaw) * horizontalDistance,
+              target.y + Math.sin(pitch) * view.distance,
+              target.z + Math.cos(yaw) * horizontalDistance,
+            );
+            camera.lookAt(target);
+            camera.updateProjectionMatrix();
+            camera.updateMatrixWorld();
+            scene.updateMatrixWorld(true);
+            gl.render(scene, camera);
+            await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
+
+            captures.push({
+              view_id: view.view_id,
+              yaw_deg: view.yaw_deg,
+              pitch_deg: view.pitch_deg,
+              distance: view.distance,
+              image_base64: capturePngBase64(gl, scene, camera),
+            });
+          }
+
+          if (captures.length > 0) {
+            await onCapture(captures);
+          }
+        } catch (error) {
+          console.error('[create] screenshot capture failed', error);
+          firedRef.current = false;
+        } finally {
+          camera.position.copy(originalPosition);
+          camera.quaternion.copy(originalQuaternion);
+          camera.updateProjectionMatrix();
+          camera.updateMatrixWorld();
+          gl.render(scene, camera);
+        }
+      })();
+    }, 1500);
+    return () => clearTimeout(timer);
+  }, [camera, disabled, gl, manifest, onCapture, scene]);
+
+  return null;
 }
 
 // ─── Fallback canvas when manifest is unavailable ─────────────────────────────
@@ -114,21 +162,184 @@ function PlaceholderScene() {
 // ─── Main page ─────────────────────────────────────────────────────────────────
 type PageState = 'idle' | 'loading' | 'result' | 'error';
 
-const LOADING_STEPS = [
-  'K2 is reasoning about your world...',
-  'Selecting modules and atmosphere...',
-  'Validating scene layout...',
-  'Compiling world manifest...',
-] as const;
+const VISUAL_REVIEW_LOOP_TIMEOUT_MS = 180_000;
+
+function buildReviewSignature(
+  manifest: CompiledSceneManifest | null,
+  draft: SceneSpecDraft | null,
+): string {
+  return JSON.stringify({
+    scene_id: manifest?.scene_id ?? null,
+    atmosphere: manifest?.atmosphere ?? null,
+    render_theme: manifest?.render_plan?.theme ?? null,
+    props: draft?.props ?? null,
+    visual_overrides: draft?.visual_overrides ?? null,
+  });
+}
 
 export default function CreatePage() {
   const [prompt, setPrompt] = useState('');
   const [pageState, setPageState] = useState<PageState>('idle');
+  const [plannerResponse, setPlannerResponse] = useState<PlannerResponse | null>(null);
   const [manifest, setManifest] = useState<CompiledSceneManifest | null>(null);
   const [draft, setDraft] = useState<SceneSpecDraft | null>(null);
-  const [notes, setNotes] = useState<string>('');
   const [errorMsg, setErrorMsg] = useState<string>('');
-  const [loadingStep, setLoadingStep] = useState(0);
+  const [streamEvents, setStreamEvents] = useState<PlannerEvent[]>([]);
+  const [buildStartTime, setBuildStartTime] = useState(0);
+  const [elapsed, setElapsed] = useState(0);
+  const [feedback, setFeedback] = useState<PlannerFeedback | null>(null);
+  const [seerStatus, setSeerStatus] = useState<string | null>(null);
+  const [captureCycle, setCaptureCycle] = useState(0);
+  const [reviewLoopEnabled, setReviewLoopEnabled] = useState(false);
+  const captureStartedRef = useRef(false);
+  const reviewLoopStartedAtRef = useRef(0);
+  const reviewHistoryRef = useRef<VisualReviewHistoryEntry[]>([]);
+
+  const handleCapture = useCallback(async (captures: VisualViewCapture[]) => {
+    if (!manifest || !draft || captureStartedRef.current || !reviewLoopEnabled) return;
+    captureStartedRef.current = true;
+    const passIndex = reviewHistoryRef.current.length + 1;
+    setSeerStatus(`Seer analyzing ${captures.length} views for pass ${passIndex}...`);
+    try {
+      const res = await fetch('/api/scene-feedback', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          screenshots: captures,
+          manifest,
+          draft,
+          original_prompt: prompt,
+          pass_index: passIndex,
+          review_history: reviewHistoryRef.current,
+        }),
+        signal: AbortSignal.timeout(30_000),
+      });
+      if (!res.ok) {
+        setSeerStatus('Seer review failed');
+        setReviewLoopEnabled(false);
+        return;
+      }
+      const data = await res.json() as {
+        ok: boolean;
+        feedback: string;
+        issues: string[];
+        images_analyzed?: number;
+        seer_report?: VisualSeerReport;
+      };
+      if (!data.ok || !data.seer_report) {
+        setSeerStatus(data.ok ? 'Seer returned no report' : 'Visual critique unavailable');
+        setReviewLoopEnabled(false);
+        return;
+      }
+      if (data.ok && data.feedback) {
+        setFeedback({
+          text: data.feedback,
+          issues: data.issues ?? [],
+          imagesAnalyzed: data.images_analyzed ?? captures.length,
+          seerReport: data.seer_report ?? null,
+        });
+      }
+
+      setSeerStatus(
+        `Seer pass ${passIndex}: score ${((data.seer_report.overall_score ?? 0) * 100).toFixed(0)}% — consulting reasoner...`,
+      );
+
+      const reviseRes = await fetch('/api/visual-revise', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          prompt: prompt.trim(),
+          draft,
+          manifest,
+          seer_report: data.seer_report,
+          pass_index: passIndex,
+          review_history: reviewHistoryRef.current,
+          iterate_with_builder: true,
+        }),
+        signal: AbortSignal.timeout(120_000),
+      });
+      const revised = await reviseRes.json() as PlannerResponse & {
+        reasoner_review?: ReasonerReview | null;
+      };
+      setPlannerResponse(revised);
+
+      const reasonerReview = revised.reasoner_review ?? null;
+      reviewHistoryRef.current = [
+        ...reviewHistoryRef.current,
+        {
+          pass_index: passIndex,
+          seer_summary: data.seer_report.summary,
+          seer_should_revise: data.seer_report.should_revise,
+          seer_blocking_issues: data.seer_report.blocking_visual_issues,
+          reasoner_summary: reasonerReview?.summary ?? null,
+          reasoner_satisfied: reasonerReview?.satisfied ?? null,
+        },
+      ];
+
+      if (!reviseRes.ok || revised.error) {
+        setSeerStatus('Reasoner revision failed');
+        setReviewLoopEnabled(false);
+        return;
+      }
+
+      const revisedManifest =
+        revised.compiled_manifest ??
+        revised.tool_results?.find(
+          (result) => result.tool_name === 'compile_scene' && result.ok && result.payload?.manifest,
+        )?.payload?.manifest ??
+        manifest;
+      const revisedDraft = revised.director_turn?.draft ?? draft;
+      const seerSatisfied = !data.seer_report.should_revise;
+      const reasonerSatisfied = reasonerReview?.satisfied ?? seerSatisfied;
+
+      setManifest(revisedManifest);
+      setDraft(revisedDraft);
+
+      if (Date.now() - reviewLoopStartedAtRef.current > VISUAL_REVIEW_LOOP_TIMEOUT_MS) {
+        setReviewLoopEnabled(false);
+        setSeerStatus('Review loop stopped after hitting the visual-review timeout');
+        return;
+      }
+
+      const stalled =
+        buildReviewSignature(revisedManifest, revisedDraft) === buildReviewSignature(manifest, draft) &&
+        (!seerSatisfied || !reasonerSatisfied);
+
+      if (stalled) {
+        setReviewLoopEnabled(false);
+        setSeerStatus('Review loop stalled because the latest pass produced no visible scene change');
+        return;
+      }
+
+      if (seerSatisfied && reasonerSatisfied) {
+        setReviewLoopEnabled(false);
+        setSeerStatus(`Seer and reasoner satisfied after pass ${passIndex}`);
+        setTimeout(() => setSeerStatus(null), 5000);
+        return;
+      }
+
+      captureStartedRef.current = false;
+      setCaptureCycle((value) => value + 1);
+      setSeerStatus(
+        `Pass ${passIndex} complete — seer=${seerSatisfied ? 'ok' : 'revise'}, reasoner=${reasonerSatisfied ? 'ok' : 'continue'}; recapturing...`,
+      );
+      return;
+    } catch {
+      setSeerStatus('Visual review loop failed');
+      setReviewLoopEnabled(false);
+    } finally {
+      captureStartedRef.current = false;
+    }
+  }, [draft, manifest, prompt, reviewLoopEnabled]);
+
+  // Elapsed timer during loading
+  useEffect(() => {
+    if (pageState !== 'loading') return;
+    const id = setInterval(() => {
+      setElapsed(Date.now() - buildStartTime);
+    }, 100);
+    return () => clearInterval(id);
+  }, [pageState, buildStartTime]);
 
   const handleBuild = useCallback(async () => {
     if (!prompt.trim() || pageState === 'loading') return;
@@ -136,44 +347,107 @@ export default function CreatePage() {
     setPageState('loading');
     setManifest(null);
     setDraft(null);
-    setNotes('');
     setErrorMsg('');
-
-    let stepIdx = 0;
-    setLoadingStep(stepIdx);
-    const stepInterval = setInterval(() => {
-      stepIdx = Math.min(stepIdx + 1, LOADING_STEPS.length - 1);
-      setLoadingStep(stepIdx);
-    }, 3000);
+    setFeedback(null);
+    setPlannerResponse(null);
+    setStreamEvents([]);
+    setSeerStatus(null);
+    setCaptureCycle(0);
+    setReviewLoopEnabled(false);
+    setBuildStartTime(Date.now());
+    setElapsed(0);
+    captureStartedRef.current = false;
+    reviewLoopStartedAtRef.current = Date.now();
+    reviewHistoryRef.current = [];
 
     try {
-      const res = await fetch('/api/orchestrate', {
+      // Try streaming endpoint first
+      const res = await fetch('/api/orchestrate-stream', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ prompt: prompt.trim(), max_iterations: 3 }),
+        body: JSON.stringify({ prompt: prompt.trim() }),
       });
 
-      clearInterval(stepInterval);
-      const data: PlannerResponse = await res.json();
-
-      if (!res.ok || data.error) {
-        const msg = data.detail ?? data.error ?? `HTTP ${res.status}`;
-        setErrorMsg(msg);
-        setPageState('error');
+      if (!res.ok || !res.body) {
+        // Fall back to non-streaming if SSE not available
+        const fallbackRes = await fetch('/api/orchestrate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ prompt: prompt.trim() }),
+        });
+        const data: PlannerResponse = await fallbackRes.json();
+        setPlannerResponse(data);
+        if (!fallbackRes.ok || data.error) {
+          setErrorMsg(data.detail ?? data.error ?? `HTTP ${fallbackRes.status}`);
+          setPageState('error');
+          return;
+        }
+        const m = data.compiled_manifest ?? null;
+        setManifest(m);
+        setDraft(data.director_turn?.draft ?? null);
+        setPageState('result');
         return;
       }
 
-      // Extract compiled manifest from tool_results
-      const compileResult = data.tool_results?.find(
-        (r) => r.tool_name === 'compile_scene' && r.ok && r.manifest
-      );
-      const extractedManifest = compileResult?.manifest ?? null;
-      setManifest(extractedManifest);
-      setDraft(data.director_turn?.draft ?? null);
-      setNotes(data.director_turn?.notes ?? '');
-      setPageState('result');
+      // Parse SSE stream
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+      let finalResponse: PlannerResponse | null = null;
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split('\n');
+        buffer = lines.pop() ?? '';
+
+        for (const line of lines) {
+          if (!line.startsWith('data: ')) continue;
+          const jsonStr = line.slice(6).trim();
+          if (!jsonStr) continue;
+
+          try {
+            const event: PlannerEvent = JSON.parse(jsonStr);
+            setStreamEvents((prev) => [...prev, event]);
+
+            // Extract final response from complete event
+            if (event.stage === 'complete' && event.data.response) {
+              finalResponse = event.data.response as PlannerResponse;
+            }
+            if (event.stage === 'error') {
+              setErrorMsg(event.message);
+              setPageState('error');
+              return;
+            }
+          } catch {
+            // Skip malformed events
+          }
+        }
+      }
+
+      if (finalResponse) {
+        setPlannerResponse(finalResponse);
+        const m = finalResponse.compiled_manifest ?? null;
+        setManifest(m);
+        setDraft(finalResponse.director_turn?.draft ?? null);
+
+        if (finalResponse.feedback_critique) {
+          setFeedback({
+            text: finalResponse.feedback_critique,
+            issues: [],
+            imagesAnalyzed: 0,
+            seerReport: null,
+          });
+        }
+
+        setPageState('result');
+      } else {
+        setErrorMsg('No response received from orchestrator');
+        setPageState('error');
+      }
     } catch (err) {
-      clearInterval(stepInterval);
       setErrorMsg(err instanceof Error ? err.message : 'Unknown error');
       setPageState('error');
     }
@@ -234,18 +508,21 @@ export default function CreatePage() {
         </div>
       )}
 
-      {/* ── LOADING ── */}
+      {/* ── LOADING: Live agent progress ── */}
       {pageState === 'loading' && (
-        <div className="absolute inset-0 flex flex-col items-center justify-center z-10">
-          <div
-            className="w-12 h-12 rounded-full border-2 border-indigo-500/30 border-t-indigo-400
-                        animate-spin mb-6"
-          />
-          <p className="text-white/70 text-sm font-medium animate-pulse">
-            {LOADING_STEPS[loadingStep]}
-          </p>
-          <p className="text-white/25 text-xs mt-2">&ldquo;{prompt}&rdquo;</p>
-        </div>
+        <AgentProgress events={streamEvents} prompt={prompt} elapsed={elapsed} />
+      )}
+
+      {(pageState === 'result' || (pageState === 'error' && (plannerResponse || errorMsg))) && (
+        <PlannerDebugDrawer
+          response={plannerResponse}
+          manifest={manifest}
+          draft={draft}
+          prompt={prompt}
+          feedback={feedback}
+          errorMessage={errorMsg}
+          onReset={() => setPageState('idle')}
+        />
       )}
 
       {/* ── RESULT: 3D canvas + metadata ── */}
@@ -254,61 +531,39 @@ export default function CreatePage() {
           {/* 3D Canvas */}
           <Canvas
             camera={{ position: [0, 8, 18], fov: 50 }}
+            gl={{ preserveDrawingBuffer: true }}
             shadows
             className="absolute inset-0"
           >
-            {manifest ? <GeneratedScene manifest={manifest} /> : <PlaceholderScene />}
+            {manifest ? <WorldModuleRenderer manifest={manifest} /> : <PlaceholderScene />}
             <OrbitControls
               target={[0, 1, 0]}
               maxPolarAngle={Math.PI / 2.1}
               minDistance={4}
               maxDistance={40}
             />
+            {manifest && (
+              <ScreenshotCapture
+                key={captureCycle}
+                manifest={manifest}
+                onCapture={handleCapture}
+                captureCycle={captureCycle}
+                disabled={!reviewLoopEnabled}
+              />
+            )}
           </Canvas>
 
-          {/* Metadata overlay */}
-          <div
-            className="absolute top-14 left-4 z-10 bg-black/60 backdrop-blur-sm
-                        border border-white/10 rounded-xl p-4 max-w-xs text-xs space-y-1.5"
-          >
-            <p className="text-white/60 font-semibold uppercase tracking-wider text-[10px]">
-              Generated Scene
-            </p>
-            {draft?.world_family && (
-              <p className="text-white/80">
-                <span className="text-white/40">World:</span> {draft.world_family}
-              </p>
-            )}
-            {manifest && (
-              <>
-                <p className="text-white/80">
-                  <span className="text-white/40">Modules:</span> {manifest.modules.length}
-                </p>
-                <p className="text-white/80">
-                  <span className="text-white/40">Props:</span> {manifest.props.length}
-                </p>
-                <p className="text-white/80">
-                  <span className="text-white/40">Budget:</span>{' '}
-                  {manifest.budget.total_points}/{manifest.budget.max_budget_points} pts
-                </p>
-              </>
-            )}
-            {draft?.atmosphere?.skybox && (
-              <p className="text-white/80">
-                <span className="text-white/40">Sky:</span> {draft.atmosphere.skybox}
-              </p>
-            )}
-            {!manifest && (
-              <p className="text-yellow-400/70 text-[10px]">
-                Scene compiled — start orchestrator to render live
-              </p>
-            )}
-            {notes && (
-              <p className="text-white/30 text-[10px] mt-2 border-t border-white/10 pt-2 leading-relaxed">
-                {notes}
-              </p>
-            )}
-          </div>
+          {/* Seer status banner */}
+          {seerStatus && (
+            <div
+              className="absolute top-4 left-1/2 -translate-x-1/2 z-20
+                          bg-black/60 backdrop-blur-sm border border-white/10
+                          rounded-lg px-4 py-2 text-xs text-white/70
+                          animate-pulse pointer-events-none"
+            >
+              {seerStatus}
+            </div>
+          )}
 
           {/* Controls hint */}
           <div
@@ -317,16 +572,6 @@ export default function CreatePage() {
           >
             <p>Orbit: drag · Zoom: scroll</p>
           </div>
-
-          {/* Build another */}
-          <button
-            onClick={() => setPageState('idle')}
-            className="absolute bottom-6 right-6 z-10 px-4 py-2 rounded-lg text-xs
-                       bg-white/5 hover:bg-white/10 text-white/50 hover:text-white/80
-                       border border-white/10 transition-colors"
-          >
-            Build Another
-          </button>
         </>
       )}
     </main>

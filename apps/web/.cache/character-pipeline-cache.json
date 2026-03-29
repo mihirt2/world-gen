@@ -2,55 +2,13 @@
   "version": 1,
   "entries": [
     {
-      "canonicalName": "Hermione Granger",
-      "normalizedName": "hermione granger",
-      "normalizedDescription": "hermione granger",
-      "aliases": [
-        "Hermione Granger"
-      ],
-      "updatedAt": 1774767933195,
-      "design2d": {
-        "jobId": "019d383c-e21d-7242-9b12-89081a2229f4",
-        "imageUrl": "https://v3b.fal.media/files/b/0a941394/vOrslaYSI3OcKCgJ8wy_B.jpg",
-        "provider": "fal",
-        "model": "fal-ai/flux/dev"
-      },
-      "mesh3d": {
-        "jobId": "019d383c-f7da-7a77-8394-921a37490b77",
-        "glbUrl": "https://assets.meshy.ai/40e2a3c4-4497-47c2-b2e2-b93ba9fd2ccb/tasks/019d383c-f7da-7a77-8394-921a37490b77/output/model.glb?Expires=1775024333&Signature=dsvwmKidoKk75Q7K9QKtykeNHB9JtG59cE5k~XDLF4O~CedfTlDFzhsTAYeizlLyoVkh0MJcWcXhgtGwKLGo~EJtDNkkEZtvkanG~kd5l-pfEougQNN0YQAqtykO0GaAB~ouKweKXxyg43oltg9d6-s2nAcxEV2HgzAuRuf3qecUDvysOPZC29abHpcvCvMrkFWFkwaaxMJs8h6RWeOTKjsR1UW3OGLwGHB6JXdlNSr3Z4KH-2SSZtJQh-Kw~S0rTwTAVwkhuTvEtXJz~0xukesV2sO~2FVpeHm80fvdvQvyfmskUizqHMzva92s6ALLWfbIbJW4aIIwnNsThIe5yg__&Key-Pair-Id=KL5I0C8H7HX83",
-        "meshUrl": "https://assets.meshy.ai/40e2a3c4-4497-47c2-b2e2-b93ba9fd2ccb/tasks/019d383c-f7da-7a77-8394-921a37490b77/output/model.glb?Expires=1775024333&Signature=dsvwmKidoKk75Q7K9QKtykeNHB9JtG59cE5k~XDLF4O~CedfTlDFzhsTAYeizlLyoVkh0MJcWcXhgtGwKLGo~EJtDNkkEZtvkanG~kd5l-pfEougQNN0YQAqtykO0GaAB~ouKweKXxyg43oltg9d6-s2nAcxEV2HgzAuRuf3qecUDvysOPZC29abHpcvCvMrkFWFkwaaxMJs8h6RWeOTKjsR1UW3OGLwGHB6JXdlNSr3Z4KH-2SSZtJQh-Kw~S0rTwTAVwkhuTvEtXJz~0xukesV2sO~2FVpeHm80fvdvQvyfmskUizqHMzva92s6ALLWfbIbJW4aIIwnNsThIe5yg__&Key-Pair-Id=KL5I0C8H7HX83",
-        "previewUrl": "https://assets.meshy.ai/40e2a3c4-4497-47c2-b2e2-b93ba9fd2ccb/tasks/019d383c-f7da-7a77-8394-921a37490b77/output/preview.png?Expires=1775024333&Signature=kMh-hSPl03D3fNfRmc3Yj8oZArb5qsVM2xfCexpO0abKEq9E6urQogZB9SLBvyW53SxU6yckJRGhO0rGWrsMlA5oRrJbEPHFYVi9jeC3MG~oJtxozYMaXE2KzZrq49HvjaH4p~ZV0-3C3wNg3OqPAwDfajkCxAWR585oJpd-6uBaF6WAgbHbAzxlg1GxFyiq2izr~m2aP479q0-ZK5xOTcqEVAm2ZnFvBDyQp1wsLZKU~hcsWYz67LGKi~RTzhcwKL1RDCanc9GZOzPQQd0TVdO8~2xisItOQV~zeSP9T9V865fXQ3azDwnrw2CX19ytwhELHn7ILb443x5pU-hUlQ__&Key-Pair-Id=KL5I0C8H7HX83",
-        "provider": "meshy"
-      },
-      "facialRigging": {
-        "strategy": "http_facial_rig",
-        "status": "completed",
-        "riggedGlbUrl": "http://127.0.0.1:8083/outputs/custom-character-3-13c3719eab43/facial-rigged.glb",
-        "notes": [
-          "Mock worker produced a full facial rig output with speech-ready morph targets.",
-          "Full facial morph path selected.",
-          "Enough canonical speech morph targets are available for viseme-driven runtime lip sync."
-        ]
-      },
-      "rigging": {
-        "strategy": "mixamo_manual",
-        "status": "pending_manual",
-        "riggedGlbUrl": "https://assets.meshy.ai/40e2a3c4-4497-47c2-b2e2-b93ba9fd2ccb/tasks/019d383c-f7da-7a77-8394-921a37490b77/output/model.glb?Expires=1775024333&Signature=dsvwmKidoKk75Q7K9QKtykeNHB9JtG59cE5k~XDLF4O~CedfTlDFzhsTAYeizlLyoVkh0MJcWcXhgtGwKLGo~EJtDNkkEZtvkanG~kd5l-pfEougQNN0YQAqtykO0GaAB~ouKweKXxyg43oltg9d6-s2nAcxEV2HgzAuRuf3qecUDvysOPZC29abHpcvCvMrkFWFkwaaxMJs8h6RWeOTKjsR1UW3OGLwGHB6JXdlNSr3Z4KH-2SSZtJQh-Kw~S0rTwTAVwkhuTvEtXJz~0xukesV2sO~2FVpeHm80fvdvQvyfmskUizqHMzva92s6ALLWfbIbJW4aIIwnNsThIe5yg__&Key-Pair-Id=KL5I0C8H7HX83",
-        "notes": [
-          "Upload the generated GLB to Mixamo manually.",
-          "Recommended animation pass list: idle breathing, walk cycle, talk focused, signature studying emote.",
-          "Download the rigged GLB or FBX variants for runtime integration."
-        ]
-      }
-    },
-    {
       "canonicalName": "Harry Potter",
       "normalizedName": "harry potter",
       "normalizedDescription": "harry potter",
       "aliases": [
         "Harry Potter"
       ],
-      "updatedAt": 1774767933590,
+      "updatedAt": 1774769599823,
       "design2d": {
         "jobId": "019d378c-f750-7082-a82e-5785af1e9bdb",
         "imageUrl": "https://v3b.fal.media/files/b/0a940f13/XYxmOTVXnkiQzyo9v8zud.jpg",
@@ -92,7 +50,7 @@
       "aliases": [
         "Ron Weasley"
       ],
-      "updatedAt": 1774767933700,
+      "updatedAt": 1774769599943,
       "design2d": {
         "jobId": "019d382f-f8bd-7e12-9dd1-5701b14f35de",
         "imageUrl": "https://v3b.fal.media/files/b/0a941340/vS5EewXBr-2pIko2jH22V.jpg",
@@ -128,13 +86,55 @@
       }
     },
     {
+      "canonicalName": "Hermione Granger",
+      "normalizedName": "hermione granger",
+      "normalizedDescription": "hermione granger",
+      "aliases": [
+        "Hermione Granger"
+      ],
+      "updatedAt": 1774769600060,
+      "design2d": {
+        "jobId": "019d383c-e21d-7242-9b12-89081a2229f4",
+        "imageUrl": "https://v3b.fal.media/files/b/0a941394/vOrslaYSI3OcKCgJ8wy_B.jpg",
+        "provider": "fal",
+        "model": "fal-ai/flux/dev"
+      },
+      "mesh3d": {
+        "jobId": "019d383c-f7da-7a77-8394-921a37490b77",
+        "glbUrl": "https://assets.meshy.ai/40e2a3c4-4497-47c2-b2e2-b93ba9fd2ccb/tasks/019d383c-f7da-7a77-8394-921a37490b77/output/model.glb?Expires=1775024333&Signature=dsvwmKidoKk75Q7K9QKtykeNHB9JtG59cE5k~XDLF4O~CedfTlDFzhsTAYeizlLyoVkh0MJcWcXhgtGwKLGo~EJtDNkkEZtvkanG~kd5l-pfEougQNN0YQAqtykO0GaAB~ouKweKXxyg43oltg9d6-s2nAcxEV2HgzAuRuf3qecUDvysOPZC29abHpcvCvMrkFWFkwaaxMJs8h6RWeOTKjsR1UW3OGLwGHB6JXdlNSr3Z4KH-2SSZtJQh-Kw~S0rTwTAVwkhuTvEtXJz~0xukesV2sO~2FVpeHm80fvdvQvyfmskUizqHMzva92s6ALLWfbIbJW4aIIwnNsThIe5yg__&Key-Pair-Id=KL5I0C8H7HX83",
+        "meshUrl": "https://assets.meshy.ai/40e2a3c4-4497-47c2-b2e2-b93ba9fd2ccb/tasks/019d383c-f7da-7a77-8394-921a37490b77/output/model.glb?Expires=1775024333&Signature=dsvwmKidoKk75Q7K9QKtykeNHB9JtG59cE5k~XDLF4O~CedfTlDFzhsTAYeizlLyoVkh0MJcWcXhgtGwKLGo~EJtDNkkEZtvkanG~kd5l-pfEougQNN0YQAqtykO0GaAB~ouKweKXxyg43oltg9d6-s2nAcxEV2HgzAuRuf3qecUDvysOPZC29abHpcvCvMrkFWFkwaaxMJs8h6RWeOTKjsR1UW3OGLwGHB6JXdlNSr3Z4KH-2SSZtJQh-Kw~S0rTwTAVwkhuTvEtXJz~0xukesV2sO~2FVpeHm80fvdvQvyfmskUizqHMzva92s6ALLWfbIbJW4aIIwnNsThIe5yg__&Key-Pair-Id=KL5I0C8H7HX83",
+        "previewUrl": "https://assets.meshy.ai/40e2a3c4-4497-47c2-b2e2-b93ba9fd2ccb/tasks/019d383c-f7da-7a77-8394-921a37490b77/output/preview.png?Expires=1775024333&Signature=kMh-hSPl03D3fNfRmc3Yj8oZArb5qsVM2xfCexpO0abKEq9E6urQogZB9SLBvyW53SxU6yckJRGhO0rGWrsMlA5oRrJbEPHFYVi9jeC3MG~oJtxozYMaXE2KzZrq49HvjaH4p~ZV0-3C3wNg3OqPAwDfajkCxAWR585oJpd-6uBaF6WAgbHbAzxlg1GxFyiq2izr~m2aP479q0-ZK5xOTcqEVAm2ZnFvBDyQp1wsLZKU~hcsWYz67LGKi~RTzhcwKL1RDCanc9GZOzPQQd0TVdO8~2xisItOQV~zeSP9T9V865fXQ3azDwnrw2CX19ytwhELHn7ILb443x5pU-hUlQ__&Key-Pair-Id=KL5I0C8H7HX83",
+        "provider": "meshy"
+      },
+      "facialRigging": {
+        "strategy": "http_facial_rig",
+        "status": "completed",
+        "riggedGlbUrl": "http://127.0.0.1:8083/outputs/custom-character-3-13c3719eab43/facial-rigged.glb",
+        "notes": [
+          "Mock worker produced a full facial rig output with speech-ready morph targets.",
+          "Full facial morph path selected.",
+          "Enough canonical speech morph targets are available for viseme-driven runtime lip sync."
+        ]
+      },
+      "rigging": {
+        "strategy": "mixamo_manual",
+        "status": "pending_manual",
+        "riggedGlbUrl": "https://assets.meshy.ai/40e2a3c4-4497-47c2-b2e2-b93ba9fd2ccb/tasks/019d383c-f7da-7a77-8394-921a37490b77/output/model.glb?Expires=1775024333&Signature=dsvwmKidoKk75Q7K9QKtykeNHB9JtG59cE5k~XDLF4O~CedfTlDFzhsTAYeizlLyoVkh0MJcWcXhgtGwKLGo~EJtDNkkEZtvkanG~kd5l-pfEougQNN0YQAqtykO0GaAB~ouKweKXxyg43oltg9d6-s2nAcxEV2HgzAuRuf3qecUDvysOPZC29abHpcvCvMrkFWFkwaaxMJs8h6RWeOTKjsR1UW3OGLwGHB6JXdlNSr3Z4KH-2SSZtJQh-Kw~S0rTwTAVwkhuTvEtXJz~0xukesV2sO~2FVpeHm80fvdvQvyfmskUizqHMzva92s6ALLWfbIbJW4aIIwnNsThIe5yg__&Key-Pair-Id=KL5I0C8H7HX83",
+        "notes": [
+          "Upload the generated GLB to Mixamo manually.",
+          "Recommended animation pass list: idle breathing, walk cycle, talk focused, signature studying emote.",
+          "Download the rigged GLB or FBX variants for runtime integration."
+        ]
+      }
+    },
+    {
       "canonicalName": "Albus Dumbledore",
       "normalizedName": "albus dumbledore",
       "normalizedDescription": "albus dumbledore",
       "aliases": [
         "Albus Dumbledore"
       ],
-      "updatedAt": 1774767934082,
+      "updatedAt": 1774769600311,
       "design2d": {
         "jobId": "019d383c-e21f-7fb0-adbf-e8104ca7d026",
         "imageUrl": "https://v3b.fal.media/files/b/0a941394/CwA872Ove5RFOsRsE6in3.jpg",

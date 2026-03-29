@@ -1,0 +1,96 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ORCHESTRATOR_DIR="$ROOT_DIR/services/orchestrator"
+ORCHESTRATOR_ENV="$ORCHESTRATOR_DIR/.env"
+ORCHESTRATOR_ENV_EXAMPLE="$ORCHESTRATOR_DIR/.env.example"
+ORCHESTRATOR_HOST="${ORCHESTRATOR_HOST:-127.0.0.1}"
+ORCHESTRATOR_PORT="${ORCHESTRATOR_PORT:-8000}"
+
+info() {
+  printf '[run] %s\n' "$*"
+}
+
+fail() {
+  printf '[run] error: %s\n' "$*" >&2
+  exit 1
+}
+
+require_cmd() {
+  if ! command -v "$1" >/dev/null 2>&1; then
+    fail "Missing required command: $1"
+  fi
+}
+
+require_cmd pnpm
+require_cmd uv
+
+if [ ! -f "$ORCHESTRATOR_ENV" ]; then
+  if [ -f "$ORCHESTRATOR_ENV_EXAMPLE" ]; then
+    cp "$ORCHESTRATOR_ENV_EXAMPLE" "$ORCHESTRATOR_ENV"
+    info "Created services/orchestrator/.env from .env.example"
+  else
+    fail "Could not find services/orchestrator/.env.example"
+  fi
+fi
+
+cleanup() {
+  if [ -n "${ORCHESTRATOR_PID:-}" ] && kill -0 "$ORCHESTRATOR_PID" >/dev/null 2>&1; then
+    info "Stopping orchestrator"
+    kill "$ORCHESTRATOR_PID" >/dev/null 2>&1 || true
+    wait "$ORCHESTRATOR_PID" 2>/dev/null || true
+  fi
+}
+
+trap cleanup EXIT INT TERM
+
+info "Starting Python orchestrator on http://$ORCHESTRATOR_HOST:$ORCHESTRATOR_PORT"
+(
+  cd "$ORCHESTRATOR_DIR"
+  exec uv run --project . uvicorn app.main:app --reload --host "$ORCHESTRATOR_HOST" --port "$ORCHESTRATOR_PORT"
+) &
+ORCHESTRATOR_PID=$!
+
+info "Waiting for orchestrator health check"
+for _ in $(seq 1 60); do
+  if uv run --project "$ORCHESTRATOR_DIR" python - <<'PY' >/dev/null 2>&1
+import sys
+from urllib.request import urlopen
+
+try:
+    with urlopen("http://127.0.0.1:8000/health", timeout=1) as response:
+        sys.exit(0 if response.status == 200 else 1)
+except Exception:
+    sys.exit(1)
+PY
+  then
+    info "Orchestrator is ready"
+    break
+  fi
+
+  if ! kill -0 "$ORCHESTRATOR_PID" >/dev/null 2>&1; then
+    fail "Orchestrator exited before becoming ready"
+  fi
+
+  sleep 1
+done
+
+if ! uv run --project "$ORCHESTRATOR_DIR" python - <<'PY' >/dev/null 2>&1
+import sys
+from urllib.request import urlopen
+
+try:
+    with urlopen("http://127.0.0.1:8000/health", timeout=1) as response:
+        sys.exit(0 if response.status == 200 else 1)
+except Exception:
+    sys.exit(1)
+PY
+then
+  fail "Timed out waiting for orchestrator health endpoint"
+fi
+
+info "Starting workspace dev servers"
+cd "$ROOT_DIR"
+exec pnpm dev

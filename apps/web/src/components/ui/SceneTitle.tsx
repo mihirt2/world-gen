@@ -3,7 +3,17 @@
 import { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 
-export function SceneTitle({ visible = true }: { visible?: boolean }) {
+export function SceneTitle({
+  visible = true,
+  title = 'Moonlit Forest',
+  eyebrow = 'World',
+  subtitle = 'Press F for first-person mode',
+}: {
+  visible?: boolean;
+  title?: string;
+  eyebrow?: string;
+  subtitle?: string;
+}) {
   const [isVisible, setIsVisible] = useState(true);
 
   useEffect(() => {
@@ -33,7 +43,7 @@ export function SceneTitle({ visible = true }: { visible?: boolean }) {
               transition={{ duration: 0.45, delay: 0.08 }}
               className="text-[10px] uppercase tracking-[0.34em] text-white/45"
             >
-              World
+              {eyebrow}
             </motion.p>
             <motion.h1
               initial={{ opacity: 0, y: 8 }}
@@ -41,7 +51,7 @@ export function SceneTitle({ visible = true }: { visible?: boolean }) {
               transition={{ duration: 0.5, delay: 0.16 }}
               className="mt-1 text-white text-3xl font-semibold tracking-[0.08em] drop-shadow-lg md:text-4xl"
             >
-              Moonlit Forest
+              {title}
             </motion.h1>
             <motion.p
               initial={{ opacity: 0 }}
@@ -49,7 +59,7 @@ export function SceneTitle({ visible = true }: { visible?: boolean }) {
               transition={{ duration: 0.45, delay: 0.3 }}
               className="mt-2 text-[11px] uppercase tracking-[0.24em] text-white/50"
             >
-              Press F for first-person mode
+              {subtitle}
             </motion.p>
           </div>
         </motion.div>

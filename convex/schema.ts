@@ -13,7 +13,7 @@ export default defineSchema({
   }),
 
   worldInstances: defineTable({
-    templateId: v.id('worldTemplates'),
+    templateId: v.optional(v.id('worldTemplates')),
     ownerId: v.string(),
     name: v.string(),
     sceneSpecJson: v.string(),

@@ -27,7 +27,7 @@ export const getWorld = query({
 // Creates a new worldInstance in "draft" status.
 export const createWorld = mutation({
   args: {
-    templateId: v.id('worldTemplates'),
+    templateId: v.optional(v.id('worldTemplates')),
     sessionId: v.string(),
     name: v.string(),
     sceneSpecJson: v.string(),

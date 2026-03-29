@@ -1,5 +1,9 @@
 import {
   defaultSceneRegistry,
+  getAtmosphereSupportedVisualControls,
+  getLightSupportedVisualControls,
+  getModuleSupportedVisualControls,
+  getPropSupportedVisualControls,
   type ModuleAnchorDefinition,
   type ModuleCatalogEntry,
   type SceneRegistry,
@@ -10,6 +14,8 @@ import {
   type SceneSpecDraft,
   type ValidationIssue,
 } from "@world-gen/scene-schema";
+
+import { distanceBetweenPoints, footprintBounds, transformPoint } from "./transform";
 
 interface ParsedConnectionEndpoint {
   instanceId: string;
@@ -23,13 +29,69 @@ export interface SceneValidationResult {
   budget?: BudgetReport;
 }
 
+function connectorDirection(id: string): "entry" | "exit" | null {
+  if (id.startsWith("entry_")) return "entry";
+  if (id.startsWith("exit_")) return "exit";
+  return null;
+}
+
+function connectorSide(id: string): "north" | "south" | "east" | "west" | null {
+  if (id.endsWith("_north")) return "north";
+  if (id.endsWith("_south")) return "south";
+  if (id.endsWith("_east")) return "east";
+  if (id.endsWith("_west")) return "west";
+  return null;
+}
+
+function oppositeConnectorSide(side: "north" | "south" | "east" | "west") {
+  switch (side) {
+    case "north":
+      return "south";
+    case "south":
+      return "north";
+    case "east":
+      return "west";
+    case "west":
+      return "east";
+  }
+}
+
+function rotateSideY(
+  side: "north" | "south" | "east" | "west",
+  quarterTurns: 0 | 1 | 2 | 3,
+): "north" | "south" | "east" | "west" {
+  const order = ["north", "east", "south", "west"] as const;
+  const index = order.indexOf(side);
+  return order[(index + quarterTurns) % 4]!;
+}
+
+function normalizedQuarterTurns(rotationY: number): 0 | 1 | 2 | 3 {
+  const turns = Math.round(rotationY / (Math.PI / 2));
+  return ((turns % 4) + 4) % 4 as 0 | 1 | 2 | 3;
+}
+
+function worldConnectorSide(
+  connectorId: string,
+  rotationY: number,
+): "north" | "south" | "east" | "west" | null {
+  const side = connectorSide(connectorId);
+  if (!side) {
+    return null;
+  }
+
+  return rotateSideY(side, normalizedQuarterTurns(rotationY));
+}
+
 function issue(
   code: string,
   message: string,
   path: string[] = [],
   severity: ValidationIssue["severity"] = "error",
+  suggestion?: string,
 ): ValidationIssue {
-  return { code, message, path, severity };
+  return suggestion
+    ? { code, message, path, severity, suggestion }
+    : { code, message, path, severity };
 }
 
 function parseEndpoint(reference: string): ParsedConnectionEndpoint | null {
@@ -64,6 +126,38 @@ function estimateBudget(draft: SceneSpecDraft, registry: SceneRegistry): BudgetR
     total_points: modulePoints + propPoints,
     max_budget_points: draft.constraints.max_budget_points,
   };
+}
+
+function collectExpectedLightNodeIds(
+  draft: SceneSpecDraft,
+  instanceToModule: Map<string, ModuleCatalogEntry>,
+): Set<string> {
+  const ids = new Set<string>();
+
+  for (const moduleRef of draft.layout.modules) {
+    const module = instanceToModule.get(moduleRef.instance_id);
+    if (!module?.render_recipe.embedded_lights?.length) {
+      continue;
+    }
+
+    module.render_recipe.embedded_lights.forEach((lightSpec, lightIndex) => {
+      let positionCount = 0;
+
+      for (const anchorId of lightSpec.anchor_ids ?? []) {
+        if (module.anchors.some((anchor) => anchor.id === anchorId)) {
+          ids.add(`light:${moduleRef.instance_id}:${lightIndex}:${positionCount}`);
+          positionCount += 1;
+        }
+      }
+
+      for (const _ of lightSpec.local_positions ?? []) {
+        ids.add(`light:${moduleRef.instance_id}:${lightIndex}:${positionCount}`);
+        positionCount += 1;
+      }
+    });
+  }
+
+  return ids;
 }
 
 export function validateSceneSpec(
@@ -109,22 +203,35 @@ export function validateSceneSpec(
     const module = registry.modulesById.get(moduleRef.module_id);
 
     if (!module) {
+      const familyModules = registry.modules
+        .filter((m) => m.world_family === draft.world_family)
+        .map((m) => m.module_id);
+      const suggestionList =
+        familyModules.length > 0
+          ? familyModules
+          : registry.modules.map((m) => m.module_id);
+
       issues.push(
         issue(
           "MODULE_NOT_FOUND",
           `Module '${moduleRef.module_id}' does not exist in the registry.`,
           ["layout", "modules", moduleRef.instance_id, "module_id"],
+          "error",
+          `Available modules for world_family '${draft.world_family}': ${suggestionList.join(", ")}.`,
         ),
       );
       continue;
     }
 
     if (module.world_family !== draft.world_family) {
+      const allFamilies = [...new Set(registry.modules.map((m) => m.world_family))];
       issues.push(
         issue(
           "WORLD_FAMILY_MISMATCH",
           `Module '${moduleRef.module_id}' belongs to '${module.world_family}', not '${draft.world_family}'.`,
           ["layout", "modules", moduleRef.instance_id, "module_id"],
+          "error",
+          `Either change world_family to '${module.world_family}' or pick a module from '${draft.world_family}'. Known world families: ${allFamilies.join(", ")}.`,
         ),
       );
       continue;
@@ -173,8 +280,12 @@ export function validateSceneSpec(
       return;
     }
 
-    const fromConnector = fromModule.connectors.find((connector) => connector.id === from.connectorId);
-    const toConnector = toModule.connectors.find((connector) => connector.id === to.connectorId);
+    const fromConnector = fromModule.connectors.find(
+      (connector) => connector.id === from.connectorId,
+    );
+    const toConnector = toModule.connectors.find(
+      (connector) => connector.id === to.connectorId,
+    );
 
     if (!fromConnector || !toConnector) {
       issues.push(
@@ -196,6 +307,68 @@ export function validateSceneSpec(
         ),
       );
       return;
+    }
+
+    const fromDirection = connectorDirection(from.connectorId);
+    const toDirection = connectorDirection(to.connectorId);
+
+    if (fromDirection && toDirection && fromDirection === toDirection) {
+      issues.push(
+        issue(
+          "CONNECTOR_FLOW_MISMATCH",
+          `Connection '${connection.from} -> ${connection.to}' must connect an exit_* connector to an entry_* connector.`,
+          ["layout", "connections", String(index)],
+        ),
+      );
+      return;
+    }
+
+    const fromModuleRef = draft.layout.modules.find(
+      (m) => m.instance_id === from.instanceId,
+    );
+    const toModuleRef = draft.layout.modules.find(
+      (m) => m.instance_id === to.instanceId,
+    );
+    const fromSide = fromModuleRef
+      ? worldConnectorSide(from.connectorId, fromModuleRef.transform.rotation[1])
+      : connectorSide(from.connectorId);
+    const toSide = toModuleRef
+      ? worldConnectorSide(to.connectorId, toModuleRef.transform.rotation[1])
+      : connectorSide(to.connectorId);
+
+    if (fromSide && toSide && oppositeConnectorSide(fromSide) !== toSide) {
+      issues.push(
+        issue(
+          "CONNECTOR_SIDE_MISMATCH",
+          `Connection '${connection.from} -> ${connection.to}' must connect opposite sides.`,
+          ["layout", "connections", String(index)],
+        ),
+      );
+      return;
+    }
+
+    if (fromModuleRef && toModuleRef) {
+      const fromWorld = transformPoint(
+        fromConnector.local_position,
+        fromModuleRef.transform,
+      );
+      const toWorld = transformPoint(
+        toConnector.local_position,
+        toModuleRef.transform,
+      );
+
+      const distance = distanceBetweenPoints(fromWorld, toWorld);
+
+      if (distance > 0.25) {
+        issues.push(
+          issue(
+            "CONNECTOR_GAP",
+            `Connection '${connection.from} -> ${connection.to}' leaves a ${distance.toFixed(2)} unit gap. Use snapped module placement.`,
+            ["layout", "connections", String(index)],
+          ),
+        );
+        return;
+      }
     }
 
     for (const ref of [connection.from, connection.to]) {
@@ -221,11 +394,14 @@ export function validateSceneSpec(
     const prop = registry.propsById.get(propRef.prop_id);
 
     if (!prop) {
+      const allProps = registry.props.map((p) => p.prop_id);
       issues.push(
         issue(
           "PROP_NOT_FOUND",
           `Prop '${propRef.prop_id}' does not exist in the registry.`,
           ["props", String(index), "prop_id"],
+          "error",
+          `Available props: ${allProps.join(", ")}.`,
         ),
       );
       return;
@@ -248,11 +424,14 @@ export function validateSceneSpec(
     const anchor = getAnchor(module, anchorId);
 
     if (!anchor) {
+      const availableAnchors = module.anchors.map((a) => `${instanceId}.${a.id}`);
       issues.push(
         issue(
           "PROP_ANCHOR_NOT_FOUND",
           `Anchor '${propRef.anchor_ref}' does not exist.`,
           ["props", String(index), "anchor_ref"],
+          "error",
+          `Available anchors for instance '${instanceId}': ${availableAnchors.join(", ")}.`,
         ),
       );
       return;
@@ -271,11 +450,21 @@ export function validateSceneSpec(
 
     for (const requiredTag of prop.required_tags) {
       if (!anchor.tags.includes(requiredTag)) {
+        const matchingAnchors = module.anchors
+          .filter((a) => a.tags.includes(requiredTag))
+          .map((a) => `${instanceId}.${a.id}`);
+        const matchingSuggestion =
+          matchingAnchors.length > 0
+            ? `Anchors in '${instanceId}' with tag '${requiredTag}': ${matchingAnchors.join(", ")}.`
+            : `No anchors in '${instanceId}' have tag '${requiredTag}'. Consider a different module instance or prop.`;
+
         issues.push(
           issue(
             "PROP_ANCHOR_TAG_MISMATCH",
             `Prop '${propRef.prop_id}' requires anchor tag '${requiredTag}', which '${propRef.anchor_ref}' does not provide.`,
             ["props", String(index), "anchor_ref"],
+            "error",
+            matchingSuggestion,
           ),
         );
         return;
@@ -295,6 +484,162 @@ export function validateSceneSpec(
 
     occupiedAnchorRefs.add(propRef.anchor_ref);
   });
+
+  const expectedModuleNodeIds = new Set(draft.layout.modules.map((moduleRef) => `module:${moduleRef.instance_id}`));
+  const expectedPropNodeIds = new Set(draft.props.map((propRef) => `prop:${propRef.anchor_ref}`));
+  const expectedLightNodeIds = collectExpectedLightNodeIds(draft, instanceToModule);
+  const allowedAtmosphereControls = new Set(
+    getAtmosphereSupportedVisualControls().map((control) => control.key),
+  );
+
+  draft.visual_overrides.module_overrides.forEach((override, index) => {
+    if (!expectedModuleNodeIds.has(override.node_id)) {
+      issues.push(
+        issue(
+          "VISUAL_OVERRIDE_TARGET_NOT_FOUND",
+          `Module visual override target '${override.node_id}' does not exist in this draft.`,
+          ["visual_overrides", "module_overrides", String(index), "node_id"],
+        ),
+      );
+      return;
+    }
+
+    const instanceId = override.node_id.replace(/^module:/, "");
+    const moduleRef = draft.layout.modules.find((entry) => entry.instance_id === instanceId);
+    const supportedKeys = new Set(
+      moduleRef
+        ? getModuleSupportedVisualControls(moduleRef.module_id).map((control) => control.key)
+        : [],
+    );
+
+    for (const key of Object.keys(override.params)) {
+      if (!supportedKeys.has(key)) {
+        issues.push(
+          issue(
+            "VISUAL_PARAM_UNSUPPORTED",
+            `Visual parameter '${key}' is not supported for module override '${override.node_id}'.`,
+            ["visual_overrides", "module_overrides", String(index), "params", key],
+          ),
+        );
+      }
+    }
+  });
+
+  draft.visual_overrides.prop_overrides.forEach((override, index) => {
+    if (!expectedPropNodeIds.has(override.node_id)) {
+      issues.push(
+        issue(
+          "VISUAL_OVERRIDE_TARGET_NOT_FOUND",
+          `Prop visual override target '${override.node_id}' does not exist in this draft.`,
+          ["visual_overrides", "prop_overrides", String(index), "node_id"],
+        ),
+      );
+      return;
+    }
+
+    const anchorRef = override.node_id.replace(/^prop:/, "");
+    const propRef = draft.props.find((entry) => entry.anchor_ref === anchorRef);
+    const supportedKeys = new Set(
+      propRef
+        ? getPropSupportedVisualControls(propRef.prop_id).map((control) => control.key)
+        : [],
+    );
+
+    for (const key of Object.keys(override.params)) {
+      if (!supportedKeys.has(key)) {
+        issues.push(
+          issue(
+            "VISUAL_PARAM_UNSUPPORTED",
+            `Visual parameter '${key}' is not supported for prop override '${override.node_id}'.`,
+            ["visual_overrides", "prop_overrides", String(index), "params", key],
+          ),
+        );
+      }
+    }
+  });
+
+  draft.visual_overrides.light_overrides.forEach((override, index) => {
+    if (!expectedLightNodeIds.has(override.node_id)) {
+      issues.push(
+        issue(
+          "VISUAL_OVERRIDE_TARGET_NOT_FOUND",
+          `Light visual override target '${override.node_id}' does not exist for this draft.`,
+          ["visual_overrides", "light_overrides", String(index), "node_id"],
+        ),
+      );
+      return;
+    }
+
+    const supportedKeys = new Set(getLightSupportedVisualControls().map((control) => control.key));
+    for (const key of Object.keys(override).filter((entry) => entry !== "node_id")) {
+      if (!supportedKeys.has(key)) {
+        issues.push(
+          issue(
+            "VISUAL_PARAM_UNSUPPORTED",
+            `Light visual override key '${key}' is not supported for '${override.node_id}'.`,
+            ["visual_overrides", "light_overrides", String(index), key],
+          ),
+        );
+      }
+    }
+  });
+
+  if (draft.visual_overrides.atmosphere_override) {
+    for (const key of Object.keys(draft.visual_overrides.atmosphere_override)) {
+      if (!allowedAtmosphereControls.has(key)) {
+        issues.push(
+          issue(
+            "VISUAL_PARAM_UNSUPPORTED",
+            `Atmosphere override key '${key}' is not supported.`,
+            ["visual_overrides", "atmosphere_override", key],
+          ),
+        );
+      }
+    }
+  }
+
+  const moduleEntries = draft.layout.modules
+    .map((moduleRef) => ({
+      moduleRef,
+      module: instanceToModule.get(moduleRef.instance_id),
+    }))
+    .filter(
+      (
+        entry,
+      ): entry is {
+        moduleRef: SceneSpecDraft["layout"]["modules"][number];
+        module: ModuleCatalogEntry;
+      } => Boolean(entry.module),
+    );
+
+  for (let i = 0; i < moduleEntries.length; i += 1) {
+    for (let j = i + 1; j < moduleEntries.length; j += 1) {
+      const a = moduleEntries[i]!;
+      const b = moduleEntries[j]!;
+
+      const aBox = footprintBounds(a.moduleRef.transform, a.module.size);
+      const bBox = footprintBounds(b.moduleRef.transform, b.module.size);
+
+      const overlapX = Math.max(
+        0,
+        Math.min(aBox.maxX, bBox.maxX) - Math.max(aBox.minX, bBox.minX),
+      );
+      const overlapZ = Math.max(
+        0,
+        Math.min(aBox.maxZ, bBox.maxZ) - Math.max(aBox.minZ, bBox.minZ),
+      );
+
+      if (overlapX > 0.25 && overlapZ > 0.25) {
+        issues.push(
+          issue(
+            "MODULE_OVERLAP",
+            `Modules '${a.moduleRef.instance_id}' and '${b.moduleRef.instance_id}' overlap in world space.`,
+            ["layout", "modules"],
+          ),
+        );
+      }
+    }
+  }
 
   if (draft.props.length > draft.constraints.max_props) {
     issues.push(
@@ -365,4 +710,3 @@ export function validateSceneSpec(
     budget,
   };
 }
-

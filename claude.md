@@ -1,5 +1,9 @@
 DISCLAIMER: I am working on the characters/voice part of the project and I need to integrate with the rest of the 3d Gen later.
 
+CURRENT STATUS NOTE (2026-03-28):
+This file is the original design brief and still contains aspirational sections.
+Treat `README.md`, `docs/architecture/*.md`, and the shared package/source code as the source of truth for the current implementation state.
+
 
 UI component composition spec
 

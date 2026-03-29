@@ -1,0 +1,77 @@
+{
+  "scene_id": "wizard-academy-01",
+  "dsl_version": "0.1",
+  "world_family": "wizard_academy",
+  "layout": {
+    "modules": [
+      {
+        "module_id": "academy_courtyard_A",
+        "instance_id": "m1",
+        "transform": {
+          "position": [0, 0, 0],
+          "rotation": [0, 0, 0],
+          "scale": [1, 1, 1]
+        }
+      },
+      {
+        "module_id": "academy_hallway_B",
+        "instance_id": "m2",
+        "transform": {
+          "position": [0, 0, -22],
+          "rotation": [0, 0, 0],
+          "scale": [1, 1, 1]
+        }
+      },
+      {
+        "module_id": "academy_library_C",
+        "instance_id": "m3",
+        "transform": {
+          "position": [0, 0, -44],
+          "rotation": [0, 0, 0],
+          "scale": [1, 1, 1]
+        }
+      }
+    ],
+    "connections": [
+      {
+        "from": "m1.exit_north",
+        "to": "m2.entry_south"
+      },
+      {
+        "from": "m2.exit_north",
+        "to": "m3.entry_south"
+      }
+    ]
+  },
+  "atmosphere": {
+    "skybox": "starlit_mystical",
+    "lighting": "deep_blue_arcane",
+    "fog_density": 0.15,
+    "ambient_audio": "arcane_hum_soft"
+  },
+  "props": [
+    {
+      "prop_id": "magic_crystal",
+      "anchor_ref": "m1.anchor_crystal_01"
+    },
+    {
+      "prop_id": "lantern_hanging",
+      "anchor_ref": "m1.anchor_lantern_04"
+    },
+    {
+      "prop_id": "ancient_tome",
+      "anchor_ref": "m3.anchor_tome_01"
+    }
+  ],
+  "ui": {
+    "subtitle_mode": "bottom_center",
+    "talk_prompt": true,
+    "world_journal": true,
+    "debug_panel": false
+  },
+  "constraints": {
+    "max_props": 8,
+    "max_budget_points": 35,
+    "interaction_radius": 3.0
+  }
+}

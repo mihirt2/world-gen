@@ -12,7 +12,8 @@ class K2ThinkClient(BaseChatClient):
 
     def __init__(self, settings: Settings) -> None:
         if not settings.k2_think_api_key:
-            raise ValueError("K2 Think provider selected but no K2 API key is configured.")
+            raise ValueError(
+                "K2 Think provider selected but no K2 API key is configured.")
 
         self.api_key = settings.k2_think_api_key
         self.base_url = settings.k2_think_base_url.rstrip("/")
@@ -57,22 +58,45 @@ class K2ThinkClient(BaseChatClient):
             response.raise_for_status()
             raw = response.json()
 
+        content, thinking = _extract_message_content(raw)
         return ModelResponse(
             provider=self.provider,
             model=self.model,
-            content=_extract_message_content(raw),
+            content=content,
             tool_calls=[ToolCallItem(**tc) for tc in _extract_tool_calls(raw)],
             raw=raw,
+            thinking=thinking,
         )
 
 
-def _extract_message_content(raw: dict[str, Any]) -> str:
+def _extract_message_content(raw: dict[str, Any]) -> tuple[str, str | None]:
+    """Returns (content, thinking) where thinking is the <think> block if present."""
     choices = raw.get("choices") or []
     first_choice = choices[0] if choices else {}
     message = first_choice.get("message") or {}
     content = message.get("content")
 
-    return content if isinstance(content, str) else ""
+    if isinstance(content, list):
+        parts: list[str] = []
+        for item in content:
+            if not isinstance(item, dict):
+                continue
+            text = item.get("text")
+            if isinstance(text, str):
+                parts.append(text)
+        content = "\n".join(parts).strip()
+
+    if not isinstance(content, str):
+        return "", None
+
+    thinking: str | None = None
+    think_start = content.find("<think>")
+    think_end = content.rfind("</think>")
+    if think_start != -1 and think_end != -1:
+        thinking = content[think_start + len("<think>"):think_end].strip()
+        content = content[think_end + len("</think>"):].strip()
+
+    return content, thinking
 
 
 def _extract_tool_calls(raw: dict[str, Any]) -> list[dict[str, Any]]:

@@ -1,85 +1,63 @@
 # Runtime Engine Architecture
 
-## Purpose
-This project is a constrained 3D runtime engine for reusable, prompt-driven scene composition. The engine should behave like a small game engine specialized for scene layout, deterministic validation, compiled runtime manifests, and a browser-based preview shell.
+## Current Shape
 
-The initial build is intentionally narrow:
-- No character runtime yet
-- No voice, speech, or lip sync yet
-- No live persistence or realtime sync yet
-- No arbitrary model-written runtime code
+The repo now has a real split between shared contracts, deterministic engine code, orchestration, and web runtime:
 
-The first milestone is the deterministic path:
-`prompt -> intent -> scene DSL draft -> validation -> compiled manifest -> rendered preview`
+- `packages/scene-schema`
+  Canonical schemas for drafts, manifests, traces, and planning-tool contracts.
+- `packages/asset-registry`
+  Reusable world modules and props with render recipes, runtime profiles, anchors, connectors, and budgets.
+- `packages/world-engine`
+  Deterministic validation, compilation, and tool execution.
+- `services/orchestrator`
+  Python planning service for the `/create` flow.
+- `apps/web`
+  Next.js runtime with both the prompt-to-world builder and the separate character sandbox.
+- `convex`
+  Persistence schema and server functions for worlds and character/session state.
 
-## System Boundaries
+## Primary Prompt-To-World Flow
 
-### 1. Scene Planning
-The planning layer converts user intent into a typed scene draft. It may be powered by models, but it must only emit structured data.
+The supported prompt-to-scene path is:
 
-### 2. Validation
-Validation is deterministic. It must reject invalid assets, malformed connections, impossible placements, and budget violations.
+1. User enters a prompt on `/create`.
+2. `apps/web/src/app/api/orchestrate/route.ts` proxies the request to the Python service.
+3. The orchestrator infers intent, asks K2 for a draft, and lets Hermes call deterministic tools through the tool bridge.
+4. `packages/world-engine` validates and compiles the accepted draft.
+5. The web app renders the returned `CompiledSceneManifest` via `WorldModuleRenderer`.
+6. The app may request an optional visual critique through `/api/scene-feedback`.
 
-### 3. Compilation
-The compiler transforms an accepted draft into a runtime manifest. It resolves modules, transforms, anchors, and presentation settings.
+## Runtime Data Model
 
-### 4. Preview Runtime
-The browser runtime renders the compiled manifest using reusable components. For the first slice, placeholder geometry is acceptable as long as the structure is faithful to the manifest.
+The runtime no longer relies on asset-specific branching alone.
 
-### 5. Asset Registry
-The asset registry is the source of truth for available modules, props, anchors, connector definitions, and metadata.
+The compiled manifest now exposes:
 
-## Core Invariants
-- Models do not write executable runtime code on every prompt.
-- Every accepted scene must be representable as typed data.
-- The same input draft must compile to the same manifest.
-- Invalid scenes must fail with readable, actionable errors.
-- The preview runtime must consume compiled manifests, not raw prompt output.
+- `render_plan`
+  Explicit render nodes for modules, props, and lights
+- `runtime_surfaces`
+  Walkable footprints plus runtime sockets for later gameplay/interaction systems
+- `trace`
+  Planning/compilation metadata for debugging and future observability
 
-## Initial Module Split
+This is why the frontend renderer could move to template-driven rendering instead of `module_id` and `prop_id` switches as the main contract.
 
-### `packages/scene-schema`
-Shared types and schema definitions for drafts, manifests, validation issues, and supporting metadata.
+## Web Runtime Surfaces
 
-### `packages/asset-registry`
-Catalog of reusable modules and props, plus helpers for lookup and compatibility checks.
+There are currently two different client experiences:
 
-### `packages/world-engine`
-Deterministic validation, layout resolution, anchor allocation, budgeting, and compilation.
+- `/create`
+  Prompt-driven scene generation and manifest rendering
+- `/`
+  Character sandbox with player controller, NPCs, dialogue overlay, voice, navmesh/debug, and physics
 
-### `apps/web`
-Next.js runtime that renders scenes and exposes a debug surface for manifest and validation state.
+These surfaces share packages and some runtime ideas, but they are not fully unified yet.
 
-### `services/orchestrator`
-Later-stage service for model calls, planning loops, and draft refinement. Not required for the first milestone.
+## Persistence Status
 
-## Runtime Flow
-1. User enters a prompt or selects a scene preset.
-2. The planning layer produces a `SceneSpecDraft`.
-3. Validation checks the draft against the asset registry and engine rules.
-4. The compiler produces a `CompiledSceneManifest`.
-5. The web client renders the compiled manifest.
-6. The debug panel exposes validation and compilation state.
+Convex schema and server functions exist, and `useWorldSync` is wired for character-state sync. However, the `/create` path is still primarily compile-and-render, not save-and-resume.
 
-## What Must Be Built First
-- Scene DSL schema and versioning
-- Deterministic validator
-- Deterministic compiler
-- Basic preview runtime
-- Task tracking and status docs
+## Known Architectural Seam
 
-## What Must Wait
-- Characters
-- Dialogue
-- Speech
-- Convex persistence
-- Realtime sync
-- Navmesh generation
-- Multi-agent refinement loops beyond a typed contract
-
-## Acceptance Criteria for the First Milestone
-- A scene can be described entirely in typed DSL data
-- Invalid drafts are rejected before rendering
-- Valid drafts compile into a stable manifest
-- The browser can render a placeholder version of that manifest
-- Debug output explains what happened and why
+The main open seam is that prompt-generated worlds and the richer character sandbox are still partially separate runtime paths. The shared contracts are in place for them to converge, but the repo is not there yet.
