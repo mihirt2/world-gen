@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import { useCharacterStore } from '@/lib/character/store';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
-const EYE_HEIGHT = 1.6; // metres above rigid-body origin
+const EYE_HEIGHT = 1.35; // metres above rigid-body origin
 
 // ─── Key tracking (module-level so listeners don't close over stale refs) ─────
 const heldKeys = new Set<string>();
