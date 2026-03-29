@@ -1,5 +1,35 @@
 # Todo
 
+## Active Slice: Fix the Four Confirmed Correctness Bugs
+
+- [x] Re-ground the current live contracts and confirm the exact runtime behavior for the Convex stub, planner tool schemas, transform math, and prop position semantics.
+- [x] Replace the Convex generated stub's type-only exports with real runtime placeholders.
+- [x] Unify world transform math across compiler, validator, and tooling, and normalize final prop world-position semantics so render/data agree.
+- [x] Split planner-facing tool schemas from bridge-facing tool schemas so Python-local tools are modeled without widening the TS bridge executor surface.
+- [x] Verify the real `/create` prompt flow end to end after the contract/engine changes, then commit the slice in focused chunks.
+
+Review 2026-03-28:
+- Fixed the Convex scaffolding hazard by giving `convex/_generated/api.ts` real runtime placeholder exports instead of `declare`-only type stubs.
+- Split the shared orchestrator surface into bounded bridge schemas and planner-facing schemas, while keeping compatibility aliases for existing planner imports.
+- Aligned `PlanningResponseSchema` with the live Python planner shape:
+  - payload-wrapped `tool_results`
+  - planner-local tools `apply_draft_patch` and `apply_prop_placements`
+  - `planner_trace`, `compiled_manifest`, and `feedback_critique`
+- Centralized transform math in `packages/world-engine/src/transform.ts` and reused it from compiler, validator, and planning tools so connector/world-space math is consistent across the engine.
+- Normalized prop placement semantics so `world_position` is now the final placed position after `anchor_offset`, and the renderer consumes `node.world_position` directly without double-applying offsets.
+- Focused verification passed:
+  - `pnpm --filter @world-gen/scene-schema test`
+  - `pnpm --filter @world-gen/world-engine test`
+- Live verification passed after restarting both dev servers:
+  - `HEAD /create` returned `200`
+  - `/api/orchestrate` returned `200`
+  - `/api/scene-feedback` returned `200` with `images_analyzed: 4`
+  - `/api/visual-revise` returned `200`
+  - the compiled manifest for the smoke prompt terminated with `compiled`
+- Practical bridge verification also passed on `/api/tools/execute`:
+  - a `compile_scene` call with `anchor_offset: [0, 0, 0.3]` returned `manifest.props[0].world_position == [4, 2, -0.7]`
+  - the matching render-plan prop node reported the same final `world_position`
+
 ## Active Slice: Remove Legacy TypeScript Orchestration
 
 - [x] Re-ground the current web/orchestrator path and confirm which deprecated TS planner files are still isolated from the live `/create` flow.
