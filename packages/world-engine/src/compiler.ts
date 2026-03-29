@@ -1,5 +1,3 @@
-import { Euler, Vector3 as ThreeVector3 } from "three";
-
 import { defaultSceneRegistry, type SceneRegistry } from "@world-gen/asset-registry";
 import {
   CompiledSceneManifestSchema,
@@ -15,6 +13,7 @@ import {
   type Vector3,
 } from "@world-gen/scene-schema";
 
+import { addVector3, transformPoint } from "./transform";
 import { validateSceneSpec } from "./validator";
 
 export interface CompileSuccess {
@@ -43,35 +42,6 @@ function parseReference(reference: string): ParsedReference {
   }
 
   return { instanceId, targetId };
-}
-
-function toVector3(value: Vector3): ThreeVector3 {
-  return new ThreeVector3(value[0], value[1], value[2]);
-}
-
-function fromVector3(value: ThreeVector3): Vector3 {
-  return [value.x, value.y, value.z];
-}
-
-function transformPoint(
-  localPoint: Vector3,
-  transform: SceneSpecDraft["layout"]["modules"][number]["transform"],
-): Vector3 {
-  const point = toVector3(localPoint);
-  const scale = toVector3(transform.scale);
-  const position = toVector3(transform.position);
-  const rotation = new Euler(
-    transform.rotation[0],
-    transform.rotation[1],
-    transform.rotation[2],
-    "XYZ",
-  );
-
-  point.multiply(scale);
-  point.applyEuler(rotation);
-  point.add(position);
-
-  return fromVector3(point);
 }
 
 function openingSidesForConnectors(connectorIds: string[]): Array<"north" | "south" | "east" | "west"> {
@@ -150,6 +120,20 @@ function paletteIdForWorld(worldFamily: string): string {
     default:
       return "default";
   }
+}
+
+function resolvePropPlacement(
+  anchorWorldPosition: Vector3,
+  recipeAnchorOffset: Vector3 | undefined,
+  propOverride: PropVisualOverride | undefined,
+) {
+  const baseWorldPosition = propOverride?.world_position ?? anchorWorldPosition;
+  const anchorOffset = propOverride?.anchor_offset ?? recipeAnchorOffset;
+
+  return {
+    worldPosition: addVector3(baseWorldPosition, anchorOffset ?? [0, 0, 0]),
+    anchorOffset,
+  };
 }
 
 export function compileScene(
@@ -259,12 +243,18 @@ export function compileScene(
 
     const nodeId = `prop:${propRef.anchor_ref}`;
     const propOverride = findPropOverride(draft, nodeId);
+    const placement = resolvePropPlacement(
+      resolvedAnchor.anchor.world_position,
+      prop.render_recipe.anchor_offset,
+      propOverride,
+    );
 
     return {
       prop_id: propRef.prop_id,
       anchor_ref: propRef.anchor_ref,
       attached_module_instance_id: resolvedAnchor.module.instance_id,
-      world_position: propOverride?.world_position ?? resolvedAnchor.anchor.world_position,
+      world_position: placement.worldPosition,
+      anchor_offset: placement.anchorOffset,
       size: prop.size,
       color: prop.color,
     };
@@ -320,6 +310,11 @@ export function compileScene(
 
     const nodeId = `prop:${propRef.anchor_ref}`;
     const propOverride = findPropOverride(draft, nodeId);
+    const placement = resolvePropPlacement(
+      resolvedAnchor.anchor.world_position,
+      prop.render_recipe.anchor_offset,
+      propOverride,
+    );
 
     return {
       node_id: nodeId,
@@ -328,8 +323,8 @@ export function compileScene(
       source_anchor_ref: propRef.anchor_ref,
       template_id: prop.render_recipe.template_id,
       theme_variant: prop.render_recipe.theme_variant,
-      world_position: propOverride?.world_position ?? resolvedAnchor.anchor.world_position,
-      anchor_offset: propOverride?.anchor_offset ?? prop.render_recipe.anchor_offset,
+      world_position: placement.worldPosition,
+      anchor_offset: placement.anchorOffset,
       rotation: propOverride?.rotation,
       scale: propOverride?.scale,
       params: mergeNodeParams(prop.render_recipe.params, propOverride?.params ?? {}),

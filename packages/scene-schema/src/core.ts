@@ -455,6 +455,7 @@ export const ResolvedPropSchema = z.object({
   anchor_ref: z.string().min(1),
   attached_module_instance_id: z.string().min(1),
   world_position: Vector3Schema,
+  anchor_offset: Vector3Schema.optional(),
   size: Vector3Schema,
   color: z.string().min(1),
 });

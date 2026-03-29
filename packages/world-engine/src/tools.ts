@@ -9,16 +9,16 @@ import {
   type SceneRegistry,
 } from "@world-gen/asset-registry";
 import {
-  ScenePlanningToolCallSchema,
-  ScenePlanningToolResultSchema,
+  BridgeToolCallSchema,
+  BridgeToolResultSchema,
   type ModuleCatalogSummary,
   type PropCatalogSummary,
-  type ScenePlanningToolCall,
-  type ScenePlanningToolResult,
+  type BridgeToolCall,
+  type BridgeToolResult,
 } from "@world-gen/scene-schema";
-import { Euler, Vector3 as ThreeVector3 } from "three";
 
 import { compileScene } from "./compiler";
+import { distanceBetweenPoints, footprintBounds, transformPoint } from "./transform";
 import { validateSceneSpec } from "./validator";
 
 type Side = "north" | "south" | "east" | "west";
@@ -55,22 +55,6 @@ function quarterTurnsForMapping(from: Side, to: Side): 0 | 1 | 2 | 3 {
     if (rotateSideY(from, turns) === to) return turns;
   }
   return 0;
-}
-
-function rotatePointY(
-  local: [number, number, number],
-  turns: 0 | 1 | 2 | 3,
-): [number, number, number] {
-  switch (turns) {
-    case 0:
-      return [local[0], local[1], local[2]];
-    case 1:
-      return [local[2], local[1], -local[0]];
-    case 2:
-      return [-local[0], local[1], -local[2]];
-    case 3:
-      return [-local[2], local[1], local[0]];
-  }
 }
 
 function chooseConnectorId(
@@ -130,16 +114,16 @@ function computeAutoLayout(
     const quarterTurns = quarterTurnsForMapping(nextSide, desiredNextSide);
     const rotationY = (Math.PI / 2) * quarterTurns;
 
-    const previousWorld = [
-      previousPlaced.transform.position[0] + previousConnector.local_position[0],
-      previousPlaced.transform.position[1] + previousConnector.local_position[1],
-      previousPlaced.transform.position[2] + previousConnector.local_position[2],
-    ] as [number, number, number];
-
-    const rotatedNextLocal = rotatePointY(
-      nextConnector.local_position,
-      quarterTurns,
+    const previousWorld = transformPoint(
+      previousConnector.local_position,
+      previousPlaced.transform,
     );
+
+    const rotatedNextLocal = transformPoint(nextConnector.local_position, {
+      position: [0, 0, 0],
+      rotation: [0, rotationY, 0],
+      scale: [1, 1, 1],
+    });
 
     const nextPosition: [number, number, number] = [
       previousWorld[0] - rotatedNextLocal[0],
@@ -166,54 +150,6 @@ function computeAutoLayout(
   return { modules: placed, connections };
 }
 
-function moduleFootprintBounds(
-  moduleRef: {
-    transform: {
-      position: [number, number, number];
-      rotation: [number, number, number];
-      scale: [number, number, number];
-    };
-  },
-  module: ModuleCatalogEntry,
-) {
-  const hx = (module.size[0] * moduleRef.transform.scale[0]) / 2;
-  const hz = (module.size[2] * moduleRef.transform.scale[2]) / 2;
-
-  const corners: Array<[number, number, number]> = [
-    [-hx, 0, -hz],
-    [hx, 0, -hz],
-    [-hx, 0, hz],
-    [hx, 0, hz],
-  ];
-
-  const euler = new Euler(
-    moduleRef.transform.rotation[0],
-    moduleRef.transform.rotation[1],
-    moduleRef.transform.rotation[2],
-    "XYZ",
-  );
-
-  const transformed = corners.map((corner) => {
-    const v = new ThreeVector3(corner[0], corner[1], corner[2]);
-    v.applyEuler(euler);
-    v.add(
-      new ThreeVector3(
-        moduleRef.transform.position[0],
-        moduleRef.transform.position[1],
-        moduleRef.transform.position[2],
-      ),
-    );
-    return v;
-  });
-
-  return {
-    minX: Math.min(...transformed.map((v) => v.x)),
-    maxX: Math.max(...transformed.map((v) => v.x)),
-    minZ: Math.min(...transformed.map((v) => v.z)),
-    maxZ: Math.max(...transformed.map((v) => v.z)),
-  };
-}
-
 function summarizeModule(module: ModuleCatalogEntry): ModuleCatalogSummary {
   return {
     module_id: module.module_id,
@@ -237,8 +173,8 @@ function summarizeProp(prop: PropCatalogEntry): PropCatalogSummary {
 export function executePlanningToolCall(
   input: unknown,
   registry: SceneRegistry = defaultSceneRegistry,
-): ScenePlanningToolResult {
-  const call = ScenePlanningToolCallSchema.parse(input);
+): BridgeToolResult {
+  const call = BridgeToolCallSchema.parse(input);
 
   switch (call.tool_name) {
     case "list_modules": {
@@ -253,7 +189,7 @@ export function executePlanningToolCall(
         )
         .map(summarizeModule);
 
-      return ScenePlanningToolResultSchema.parse({
+      return BridgeToolResultSchema.parse({
         tool_name: "list_modules",
         ok: true,
         modules,
@@ -266,7 +202,7 @@ export function executePlanningToolCall(
         throw new Error(`Unknown module '${call.arguments.module_id}'.`);
       }
 
-      return ScenePlanningToolResultSchema.parse({
+      return BridgeToolResultSchema.parse({
         tool_name: "get_module_details",
         ok: true,
         module: {
@@ -294,7 +230,7 @@ export function executePlanningToolCall(
         )
         .map(summarizeProp);
 
-      return ScenePlanningToolResultSchema.parse({
+      return BridgeToolResultSchema.parse({
         tool_name: "list_props",
         ok: true,
         props,
@@ -307,7 +243,7 @@ export function executePlanningToolCall(
         throw new Error(`Unknown prop '${call.arguments.prop_id}'.`);
       }
 
-      return ScenePlanningToolResultSchema.parse({
+      return BridgeToolResultSchema.parse({
         tool_name: "get_prop_details",
         ok: true,
         prop: {
@@ -327,7 +263,7 @@ export function executePlanningToolCall(
             throw new Error("get_visual_controls(target_kind='module') requires module_id.");
           }
 
-          return ScenePlanningToolResultSchema.parse({
+          return BridgeToolResultSchema.parse({
             tool_name: "get_visual_controls",
             ok: true,
             controls: getModuleSupportedVisualControls(call.arguments.module_id),
@@ -339,7 +275,7 @@ export function executePlanningToolCall(
             throw new Error("get_visual_controls(target_kind='prop') requires prop_id.");
           }
 
-          return ScenePlanningToolResultSchema.parse({
+          return BridgeToolResultSchema.parse({
             tool_name: "get_visual_controls",
             ok: true,
             controls: getPropSupportedVisualControls(call.arguments.prop_id),
@@ -347,7 +283,7 @@ export function executePlanningToolCall(
         }
 
         case "light": {
-          return ScenePlanningToolResultSchema.parse({
+          return BridgeToolResultSchema.parse({
             tool_name: "get_visual_controls",
             ok: true,
             controls: getLightSupportedVisualControls(),
@@ -355,7 +291,7 @@ export function executePlanningToolCall(
         }
 
         case "atmosphere": {
-          return ScenePlanningToolResultSchema.parse({
+          return BridgeToolResultSchema.parse({
             tool_name: "get_visual_controls",
             ok: true,
             controls: getAtmosphereSupportedVisualControls(),
@@ -371,7 +307,7 @@ export function executePlanningToolCall(
         call.arguments.root_position,
       );
 
-      return ScenePlanningToolResultSchema.parse({
+      return BridgeToolResultSchema.parse({
         tool_name: "auto_layout_scene",
         ok: true,
         modules: result.modules,
@@ -417,7 +353,7 @@ export function executePlanningToolCall(
         }
       }
 
-      return ScenePlanningToolResultSchema.parse({
+      return BridgeToolResultSchema.parse({
         tool_name: "suggest_prop_placements",
         ok: true,
         placements,
@@ -469,8 +405,8 @@ export function executePlanningToolCall(
             const b = registry.modulesById.get(bRef.module_id);
             if (!a || !b) continue;
 
-            const aBox = moduleFootprintBounds(aRef, a);
-            const bBox = moduleFootprintBounds(bRef, b);
+            const aBox = footprintBounds(aRef.transform, a.size);
+            const bBox = footprintBounds(bRef.transform, b.size);
 
             const overlapX = Math.max(
               0,
@@ -517,27 +453,24 @@ export function executePlanningToolCall(
 
           if (!fromRef || !toRef || !fromConnector || !toConnector) continue;
 
-          const fromWorld = new ThreeVector3(
-            fromRef.transform.position[0] + fromConnector.local_position[0],
-            fromRef.transform.position[1] + fromConnector.local_position[1],
-            fromRef.transform.position[2] + fromConnector.local_position[2],
+          const fromWorld = transformPoint(
+            fromConnector.local_position,
+            fromRef.transform,
           );
-
-          const toWorld = new ThreeVector3(
-            toRef.transform.position[0] + toConnector.local_position[0],
-            toRef.transform.position[1] + toConnector.local_position[1],
-            toRef.transform.position[2] + toConnector.local_position[2],
+          const toWorld = transformPoint(
+            toConnector.local_position,
+            toRef.transform,
           );
 
           connector_gaps.push({
             from: connection.from,
             to: connection.to,
-            distance: fromWorld.distanceTo(toWorld),
+            distance: distanceBetweenPoints(fromWorld, toWorld),
           });
         }
       }
 
-      return ScenePlanningToolResultSchema.parse({
+      return BridgeToolResultSchema.parse({
         tool_name: "inspect_scene",
         ok: true,
         issues: validation.issues,
@@ -551,7 +484,7 @@ export function executePlanningToolCall(
     case "validate_scene": {
       const result = validateSceneSpec(call.arguments.draft, registry);
 
-      return ScenePlanningToolResultSchema.parse({
+      return BridgeToolResultSchema.parse({
         tool_name: "validate_scene",
         ok: result.ok,
         issues: result.issues,
@@ -562,7 +495,7 @@ export function executePlanningToolCall(
     case "compile_scene": {
       const result = compileScene(call.arguments.draft, registry);
 
-      return ScenePlanningToolResultSchema.parse({
+      return BridgeToolResultSchema.parse({
         tool_name: "compile_scene",
         ok: result.ok,
         issues: result.issues,
@@ -573,8 +506,8 @@ export function executePlanningToolCall(
 }
 
 export function executePlanningToolCalls(
-  calls: readonly ScenePlanningToolCall[],
+  calls: readonly BridgeToolCall[],
   registry: SceneRegistry = defaultSceneRegistry,
-): ScenePlanningToolResult[] {
+): BridgeToolResult[] {
   return calls.map((call) => executePlanningToolCall(call, registry));
 }

@@ -15,6 +15,8 @@ import {
   type ValidationIssue,
 } from "@world-gen/scene-schema";
 
+import { distanceBetweenPoints, footprintBounds, transformPoint } from "./transform";
+
 interface ParsedConnectionEndpoint {
   instanceId: string;
   connectorId: string;
@@ -54,6 +56,32 @@ function oppositeConnectorSide(side: "north" | "south" | "east" | "west") {
   }
 }
 
+function rotateSideY(
+  side: "north" | "south" | "east" | "west",
+  quarterTurns: 0 | 1 | 2 | 3,
+): "north" | "south" | "east" | "west" {
+  const order = ["north", "east", "south", "west"] as const;
+  const index = order.indexOf(side);
+  return order[(index + quarterTurns) % 4]!;
+}
+
+function normalizedQuarterTurns(rotationY: number): 0 | 1 | 2 | 3 {
+  const turns = Math.round(rotationY / (Math.PI / 2));
+  return ((turns % 4) + 4) % 4 as 0 | 1 | 2 | 3;
+}
+
+function worldConnectorSide(
+  connectorId: string,
+  rotationY: number,
+): "north" | "south" | "east" | "west" | null {
+  const side = connectorSide(connectorId);
+  if (!side) {
+    return null;
+  }
+
+  return rotateSideY(side, normalizedQuarterTurns(rotationY));
+}
+
 function issue(
   code: string,
   message: string,
@@ -81,66 +109,6 @@ function getAnchor(
   anchorId: string,
 ): ModuleAnchorDefinition | undefined {
   return module.anchors.find((anchor) => anchor.id === anchorId);
-}
-
-function rotatePointY(
-  point: [number, number, number],
-  rotationY: number,
-): [number, number, number] {
-  const cos = Math.cos(rotationY);
-  const sin = Math.sin(rotationY);
-  const [x, y, z] = point;
-
-  return [
-    x * cos + z * sin,
-    y,
-    -x * sin + z * cos,
-  ];
-}
-
-function transformPoint(
-  localPoint: [number, number, number],
-  transform: {
-    position: [number, number, number];
-    rotation: [number, number, number];
-    scale: [number, number, number];
-  },
-): [number, number, number] {
-  const scaled: [number, number, number] = [
-    localPoint[0] * transform.scale[0],
-    localPoint[1] * transform.scale[1],
-    localPoint[2] * transform.scale[2],
-  ];
-
-  const rotated = rotatePointY(scaled, transform.rotation[1]);
-
-  return [
-    rotated[0] + transform.position[0],
-    rotated[1] + transform.position[1],
-    rotated[2] + transform.position[2],
-  ];
-}
-
-function footprintBounds(
-  moduleRef: SceneSpecDraft["layout"]["modules"][number],
-  module: ModuleCatalogEntry,
-) {
-  const halfX = (module.size[0] * moduleRef.transform.scale[0]) / 2;
-  const halfZ = (module.size[2] * moduleRef.transform.scale[2]) / 2;
-
-  const corners = ([
-    [-halfX, 0, -halfZ],
-    [halfX, 0, -halfZ],
-    [-halfX, 0, halfZ],
-    [halfX, 0, halfZ],
-  ] as Array<[number, number, number]>).map((corner) => transformPoint(corner, moduleRef.transform));
-
-  return {
-    minX: Math.min(...corners.map((c) => c[0])),
-    maxX: Math.max(...corners.map((c) => c[0])),
-    minZ: Math.min(...corners.map((c) => c[2])),
-    maxZ: Math.max(...corners.map((c) => c[2])),
-  };
 }
 
 function estimateBudget(draft: SceneSpecDraft, registry: SceneRegistry): BudgetReport {
@@ -355,8 +323,18 @@ export function validateSceneSpec(
       return;
     }
 
-    const fromSide = connectorSide(from.connectorId);
-    const toSide = connectorSide(to.connectorId);
+    const fromModuleRef = draft.layout.modules.find(
+      (m) => m.instance_id === from.instanceId,
+    );
+    const toModuleRef = draft.layout.modules.find(
+      (m) => m.instance_id === to.instanceId,
+    );
+    const fromSide = fromModuleRef
+      ? worldConnectorSide(from.connectorId, fromModuleRef.transform.rotation[1])
+      : connectorSide(from.connectorId);
+    const toSide = toModuleRef
+      ? worldConnectorSide(to.connectorId, toModuleRef.transform.rotation[1])
+      : connectorSide(to.connectorId);
 
     if (fromSide && toSide && oppositeConnectorSide(fromSide) !== toSide) {
       issues.push(
@@ -369,13 +347,6 @@ export function validateSceneSpec(
       return;
     }
 
-    const fromModuleRef = draft.layout.modules.find(
-      (m) => m.instance_id === from.instanceId,
-    );
-    const toModuleRef = draft.layout.modules.find(
-      (m) => m.instance_id === to.instanceId,
-    );
-
     if (fromModuleRef && toModuleRef) {
       const fromWorld = transformPoint(
         fromConnector.local_position,
@@ -386,10 +357,7 @@ export function validateSceneSpec(
         toModuleRef.transform,
       );
 
-      const dx = fromWorld[0] - toWorld[0];
-      const dy = fromWorld[1] - toWorld[1];
-      const dz = fromWorld[2] - toWorld[2];
-      const distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
+      const distance = distanceBetweenPoints(fromWorld, toWorld);
 
       if (distance > 0.25) {
         issues.push(
@@ -649,8 +617,8 @@ export function validateSceneSpec(
       const a = moduleEntries[i]!;
       const b = moduleEntries[j]!;
 
-      const aBox = footprintBounds(a.moduleRef, a.module);
-      const bBox = footprintBounds(b.moduleRef, b.module);
+      const aBox = footprintBounds(a.moduleRef.transform, a.module.size);
+      const bBox = footprintBounds(b.moduleRef.transform, b.module.size);
 
       const overlapX = Math.max(
         0,
