@@ -375,6 +375,12 @@ Over budget:
 - NEVER rewrite modules/connections by hand — always use auto_layout_scene + apply_draft_patch.
 - You do NOT pass "draft" to any tool — it is always injected automatically.
 - Stop immediately when compile_scene returns ok=true.
+- BE EFFICIENT. Do NOT call get_module_details, get_prop_details, or list_props/list_modules unless
+  you truly need to discover unknown IDs. The draft already contains the module and prop IDs.
+  When fixing PROP_ANCHOR_TAG_MISMATCH, just call suggest_prop_placements → apply_prop_placements.
+  Do NOT research the registry unless the error specifically says an ID is unknown.
+- After validate_scene returns ok=true, IMMEDIATELY call compile_scene. Do not call any other tool.
+- Call multiple tools per turn when they are independent (e.g. suggest_prop_placements and auto_layout_scene).
 """
 
 

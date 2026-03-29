@@ -38,7 +38,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
         max_iterations,
         world_family_hint,
       }),
-      signal: AbortSignal.timeout(65_000),
+      signal: AbortSignal.timeout(120_000),
     });
 
     if (!response.ok) {

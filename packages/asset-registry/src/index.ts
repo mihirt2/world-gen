@@ -1482,6 +1482,21 @@ supply_crate: {
   theme_variant: "neon",
   params: { variant: "supply_crate" },
 },
+
+crystal_lamp: {
+  template_id: "lantern",
+  theme_variant: "academy",
+  params: { variant: "crystal_lamp" },
+  emissive: true,
+},
+
+hanging_lantern_crystal: {
+  template_id: "lantern",
+  theme_variant: "academy",
+  params: { variant: "hanging_lantern_crystal" },
+  emissive: true,
+  animated: true,
+},
 };
 
 function getModuleRenderRecipe(moduleId: string): ModuleRenderRecipe {

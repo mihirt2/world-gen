@@ -1103,6 +1103,316 @@ function CrystalOrbProp({ position }: { position: [number, number, number] }) {
   );
 }
 
+function BarrelProp({ position }: { position: [number, number, number] }) {
+  return (
+    <group position={position}>
+      {/* Barrel body */}
+      <mesh position={[0, 0.4, 0]} castShadow>
+        <cylinderGeometry args={[0.32, 0.28, 0.8, 12]} />
+        <meshStandardMaterial color="#6b4226" roughness={0.9} />
+      </mesh>
+      {/* Top rim */}
+      <mesh position={[0, 0.8, 0]} castShadow>
+        <cylinderGeometry args={[0.33, 0.33, 0.04, 12]} />
+        <meshStandardMaterial color="#4a3520" roughness={0.7} metalness={0.2} />
+      </mesh>
+      {/* Metal band */}
+      <mesh position={[0, 0.5, 0]}>
+        <cylinderGeometry args={[0.34, 0.34, 0.04, 12]} />
+        <meshStandardMaterial color="#555" roughness={0.5} metalness={0.5} />
+      </mesh>
+      <mesh position={[0, 0.3, 0]}>
+        <cylinderGeometry args={[0.32, 0.32, 0.04, 12]} />
+        <meshStandardMaterial color="#555" roughness={0.5} metalness={0.5} />
+      </mesh>
+    </group>
+  );
+}
+
+function BenchProp({ position }: { position: [number, number, number] }) {
+  return (
+    <group position={position}>
+      {/* Seat plank */}
+      <mesh position={[0, 0.4, 0]} castShadow>
+        <boxGeometry args={[1.2, 0.06, 0.35]} />
+        <meshStandardMaterial color="#8b6b42" roughness={0.85} />
+      </mesh>
+      {/* Left legs */}
+      <mesh position={[-0.45, 0.2, -0.12]} castShadow>
+        <boxGeometry args={[0.06, 0.4, 0.06]} />
+        <meshStandardMaterial color="#6b4e30" roughness={0.9} />
+      </mesh>
+      <mesh position={[-0.45, 0.2, 0.12]} castShadow>
+        <boxGeometry args={[0.06, 0.4, 0.06]} />
+        <meshStandardMaterial color="#6b4e30" roughness={0.9} />
+      </mesh>
+      {/* Right legs */}
+      <mesh position={[0.45, 0.2, -0.12]} castShadow>
+        <boxGeometry args={[0.06, 0.4, 0.06]} />
+        <meshStandardMaterial color="#6b4e30" roughness={0.9} />
+      </mesh>
+      <mesh position={[0.45, 0.2, 0.12]} castShadow>
+        <boxGeometry args={[0.06, 0.4, 0.06]} />
+        <meshStandardMaterial color="#6b4e30" roughness={0.9} />
+      </mesh>
+      {/* Backrest */}
+      <mesh position={[0, 0.65, -0.15]} castShadow>
+        <boxGeometry args={[1.2, 0.45, 0.04]} />
+        <meshStandardMaterial color="#8b6b42" roughness={0.85} />
+      </mesh>
+    </group>
+  );
+}
+
+function CampfireProp({ position }: { position: [number, number, number] }) {
+  const flameRef = useRef<THREE.Mesh>(null);
+
+  useFrame(({ clock }) => {
+    if (flameRef.current) {
+      const t = clock.elapsedTime;
+      flameRef.current.scale.y = 0.8 + Math.sin(t * 7.2) * 0.25 + Math.sin(t * 11.5) * 0.1;
+      flameRef.current.scale.x = 0.9 + Math.sin(t * 5.3) * 0.15;
+    }
+  });
+
+  return (
+    <group position={position}>
+      {/* Stone ring */}
+      {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => {
+        const a = (i / 8) * Math.PI * 2;
+        return (
+          <mesh key={i} position={[Math.cos(a) * 0.4, 0.08, Math.sin(a) * 0.4]} castShadow>
+            <icosahedronGeometry args={[0.1, 0]} />
+            <meshStandardMaterial color="#666" roughness={0.95} />
+          </mesh>
+        );
+      })}
+      {/* Logs */}
+      <mesh position={[0, 0.08, 0]} rotation={[0, 0, Math.PI / 6]} castShadow>
+        <cylinderGeometry args={[0.05, 0.06, 0.5, 6]} />
+        <meshStandardMaterial color="#3b2107" roughness={0.95} />
+      </mesh>
+      <mesh position={[0, 0.08, 0]} rotation={[0, Math.PI / 3, -Math.PI / 6]} castShadow>
+        <cylinderGeometry args={[0.05, 0.06, 0.5, 6]} />
+        <meshStandardMaterial color="#3b2107" roughness={0.95} />
+      </mesh>
+      {/* Flame */}
+      <mesh ref={flameRef} position={[0, 0.3, 0]}>
+        <coneGeometry args={[0.15, 0.4, 8]} />
+        <meshStandardMaterial color="#ff6600" emissive="#ff4400" emissiveIntensity={2} transparent opacity={0.8} />
+      </mesh>
+      <pointLight position={[0, 0.4, 0]} intensity={2.5} color="#ff8833" distance={8} />
+    </group>
+  );
+}
+
+function RackProp({ position }: { position: [number, number, number] }) {
+  return (
+    <group position={position}>
+      {/* Frame uprights */}
+      <mesh position={[-0.3, 0.75, 0]} castShadow>
+        <boxGeometry args={[0.05, 1.5, 0.05]} />
+        <meshStandardMaterial color="#6b4e30" roughness={0.9} />
+      </mesh>
+      <mesh position={[0.3, 0.75, 0]} castShadow>
+        <boxGeometry args={[0.05, 1.5, 0.05]} />
+        <meshStandardMaterial color="#6b4e30" roughness={0.9} />
+      </mesh>
+      {/* Shelves */}
+      {[0.3, 0.7, 1.1].map((y, i) => (
+        <mesh key={i} position={[0, y, 0]} castShadow>
+          <boxGeometry args={[0.65, 0.04, 0.2]} />
+          <meshStandardMaterial color="#8b6b42" roughness={0.85} />
+        </mesh>
+      ))}
+      {/* Scroll items on shelves */}
+      {[0.38, 0.78].map((y, i) => (
+        <mesh key={`scroll-${i}`} position={[0.05, y, 0]} rotation={[0, 0, Math.PI / 2]}>
+          <cylinderGeometry args={[0.03, 0.03, 0.2, 6]} />
+          <meshStandardMaterial color="#d4c8a0" roughness={0.7} />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
+function PillarProp({ position }: { position: [number, number, number] }) {
+  return (
+    <group position={position}>
+      {/* Base */}
+      <mesh position={[0, 0.1, 0]} castShadow>
+        <cylinderGeometry args={[0.35, 0.4, 0.2, 10]} />
+        <meshStandardMaterial color="#8a8a8a" roughness={0.85} />
+      </mesh>
+      {/* Column */}
+      <mesh position={[0, 1.5, 0]} castShadow>
+        <cylinderGeometry args={[0.22, 0.26, 2.8, 10]} />
+        <meshStandardMaterial color="#999" roughness={0.8} />
+      </mesh>
+      {/* Capital */}
+      <mesh position={[0, 2.95, 0]} castShadow>
+        <cylinderGeometry args={[0.35, 0.24, 0.15, 10]} />
+        <meshStandardMaterial color="#8a8a8a" roughness={0.85} />
+      </mesh>
+    </group>
+  );
+}
+
+function PedestalProp({ position }: { position: [number, number, number] }) {
+  const glowRef = useRef<THREE.PointLight>(null);
+
+  useFrame(({ clock }) => {
+    if (glowRef.current) {
+      glowRef.current.intensity = 1.2 + Math.sin(clock.elapsedTime * 1.8) * 0.4;
+    }
+  });
+
+  return (
+    <group position={position}>
+      {/* Base */}
+      <mesh position={[0, 0.12, 0]} castShadow>
+        <cylinderGeometry args={[0.35, 0.4, 0.24, 8]} />
+        <meshStandardMaterial color="#3a3060" roughness={0.6} metalness={0.3} />
+      </mesh>
+      {/* Column */}
+      <mesh position={[0, 0.6, 0]} castShadow>
+        <cylinderGeometry args={[0.18, 0.3, 0.8, 8]} />
+        <meshStandardMaterial color="#4a4078" roughness={0.5} metalness={0.3} />
+      </mesh>
+      {/* Top plate */}
+      <mesh position={[0, 1.05, 0]} castShadow>
+        <cylinderGeometry args={[0.28, 0.2, 0.1, 8]} />
+        <meshStandardMaterial color="#5a50a0" emissive="#6644cc" emissiveIntensity={0.4} roughness={0.3} />
+      </mesh>
+      <pointLight ref={glowRef} position={[0, 1.2, 0]} intensity={1.2} color="#7755dd" distance={5} />
+    </group>
+  );
+}
+
+function BrazierProp({ position }: { position: [number, number, number] }) {
+  const flameRef = useRef<THREE.Mesh>(null);
+
+  useFrame(({ clock }) => {
+    if (flameRef.current) {
+      const t = clock.elapsedTime;
+      flameRef.current.scale.y = 0.85 + Math.sin(t * 6.5) * 0.2;
+      flameRef.current.scale.x = 0.9 + Math.sin(t * 4.8) * 0.12;
+    }
+  });
+
+  return (
+    <group position={position}>
+      {/* Stand legs */}
+      {[0, 1, 2].map((i) => {
+        const a = (i / 3) * Math.PI * 2;
+        return (
+          <mesh key={i} position={[Math.cos(a) * 0.18, 0.3, Math.sin(a) * 0.18]} castShadow>
+            <boxGeometry args={[0.04, 0.6, 0.04]} />
+            <meshStandardMaterial color="#444" roughness={0.6} metalness={0.6} />
+          </mesh>
+        );
+      })}
+      {/* Bowl */}
+      <mesh position={[0, 0.6, 0]} castShadow>
+        <cylinderGeometry args={[0.3, 0.15, 0.25, 10]} />
+        <meshStandardMaterial color="#3a3a3a" roughness={0.5} metalness={0.7} />
+      </mesh>
+      {/* Flame */}
+      <mesh ref={flameRef} position={[0, 0.9, 0]}>
+        <coneGeometry args={[0.12, 0.35, 8]} />
+        <meshStandardMaterial color="#ff5500" emissive="#ff3300" emissiveIntensity={2} transparent opacity={0.8} />
+      </mesh>
+      <pointLight position={[0, 0.9, 0]} intensity={2} color="#ff7733" distance={7} />
+    </group>
+  );
+}
+
+function BasketProp({ position }: { position: [number, number, number] }) {
+  return (
+    <group position={position}>
+      {/* Basket body */}
+      <mesh position={[0, 0.15, 0]} castShadow>
+        <cylinderGeometry args={[0.2, 0.15, 0.3, 10]} />
+        <meshStandardMaterial color="#b8954a" roughness={0.9} />
+      </mesh>
+      {/* Rim */}
+      <mesh position={[0, 0.3, 0]}>
+        <cylinderGeometry args={[0.22, 0.22, 0.04, 10]} />
+        <meshStandardMaterial color="#a0803a" roughness={0.85} />
+      </mesh>
+      {/* Herb tufts */}
+      <mesh position={[0.05, 0.35, 0.02]}>
+        <sphereGeometry args={[0.08, 6, 5]} />
+        <meshStandardMaterial color="#3a7a3a" roughness={0.9} />
+      </mesh>
+      <mesh position={[-0.06, 0.33, -0.04]}>
+        <sphereGeometry args={[0.06, 6, 5]} />
+        <meshStandardMaterial color="#4a8a40" roughness={0.9} />
+      </mesh>
+    </group>
+  );
+}
+
+function ChestProp({ position }: { position: [number, number, number] }) {
+  return (
+    <group position={position}>
+      {/* Body */}
+      <mesh position={[0, 0.2, 0]} castShadow>
+        <boxGeometry args={[0.6, 0.35, 0.4]} />
+        <meshStandardMaterial color="#6b4226" roughness={0.85} />
+      </mesh>
+      {/* Lid (slightly arched via cylinder) */}
+      <mesh position={[0, 0.42, 0]} castShadow>
+        <boxGeometry args={[0.62, 0.1, 0.42]} />
+        <meshStandardMaterial color="#7a4e2e" roughness={0.8} />
+      </mesh>
+      {/* Metal clasp */}
+      <mesh position={[0, 0.3, 0.21]}>
+        <boxGeometry args={[0.1, 0.12, 0.02]} />
+        <meshStandardMaterial color="#c8a84a" roughness={0.4} metalness={0.6} />
+      </mesh>
+      {/* Metal bands */}
+      <mesh position={[-0.2, 0.2, 0]}>
+        <boxGeometry args={[0.03, 0.36, 0.42]} />
+        <meshStandardMaterial color="#555" roughness={0.5} metalness={0.5} />
+      </mesh>
+      <mesh position={[0.2, 0.2, 0]}>
+        <boxGeometry args={[0.03, 0.36, 0.42]} />
+        <meshStandardMaterial color="#555" roughness={0.5} metalness={0.5} />
+      </mesh>
+    </group>
+  );
+}
+
+function CrateProp({ position }: { position: [number, number, number] }) {
+  return (
+    <group position={position}>
+      {/* Main box */}
+      <mesh position={[0, 0.25, 0]} castShadow>
+        <boxGeometry args={[0.5, 0.5, 0.5]} />
+        <meshStandardMaterial color="#9a7a4a" roughness={0.9} />
+      </mesh>
+      {/* Cross slats */}
+      <mesh position={[0, 0.25, 0.26]}>
+        <boxGeometry args={[0.48, 0.04, 0.02]} />
+        <meshStandardMaterial color="#7a6030" roughness={0.85} />
+      </mesh>
+      <mesh position={[0, 0.25, -0.26]}>
+        <boxGeometry args={[0.48, 0.04, 0.02]} />
+        <meshStandardMaterial color="#7a6030" roughness={0.85} />
+      </mesh>
+      <mesh position={[0.26, 0.25, 0]}>
+        <boxGeometry args={[0.02, 0.04, 0.48]} />
+        <meshStandardMaterial color="#7a6030" roughness={0.85} />
+      </mesh>
+      <mesh position={[-0.26, 0.25, 0]}>
+        <boxGeometry args={[0.02, 0.04, 0.48]} />
+        <meshStandardMaterial color="#7a6030" roughness={0.85} />
+      </mesh>
+    </group>
+  );
+}
+
 // ─── Legacy semantic registry (fallback only) ────────────────────────────────
 
 const LEGACY_MODULE_COMPONENTS: Record<string, ComponentType<ModuleProps>> = {
@@ -1394,6 +1704,113 @@ function HoloboardProp({ position }: { position: [number, number, number] }) {
       </mesh>
       <pointLight position={[0, 1.3, 0.3]} intensity={0.8} color="#00ffff" distance={5} />
     </group>
+  );
+}
+
+function ScrollRackProp({ position }: { position: [number, number, number] }) {
+  return (
+    <group position={position}>
+      <mesh position={[0, 0.8, 0]} castShadow>
+        <boxGeometry args={[0.8, 1.6, 0.3]} />
+        <meshStandardMaterial color="#7a5c3e" roughness={0.85} />
+      </mesh>
+      {[0.3, 0.7, 1.1].map((y, i) => (
+        <mesh key={i} position={[0, y, 0.16]} castShadow>
+          <cylinderGeometry args={[0.06, 0.06, 0.6, 6]} rotation={[0, 0, Math.PI / 2]} />
+          <meshStandardMaterial color="#d4b483" roughness={0.7} />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
+function StonePillarProp({ position }: { position: [number, number, number] }) {
+  return (
+    <group position={position}>
+      <mesh position={[0, 1.8, 0]} castShadow>
+        <cylinderGeometry args={[0.35, 0.4, 3.6, 10]} />
+        <meshStandardMaterial color="#888880" roughness={0.9} />
+      </mesh>
+      <mesh position={[0, 0.05, 0]} castShadow>
+        <cylinderGeometry args={[0.5, 0.55, 0.1, 10]} />
+        <meshStandardMaterial color="#777770" roughness={0.95} />
+      </mesh>
+    </group>
+  );
+}
+
+function ArcanePedestalProp({ position }: { position: [number, number, number] }) {
+  return (
+    <group position={position}>
+      <mesh position={[0, 0.5, 0]} castShadow>
+        <cylinderGeometry args={[0.3, 0.45, 1, 8]} />
+        <meshStandardMaterial color="#6644aa" roughness={0.6} />
+      </mesh>
+      <mesh position={[0, 1.1, 0]}>
+        <sphereGeometry args={[0.15, 10, 8]} />
+        <meshStandardMaterial color="#bb88ff" emissive="#9b59ff" emissiveIntensity={1.5} transparent opacity={0.85} />
+      </mesh>
+      <pointLight position={[0, 1.2, 0]} intensity={0.8} color="#9b59ff" distance={5} />
+    </group>
+  );
+}
+
+function IronBrazierProp({ position }: { position: [number, number, number] }) {
+  return (
+    <group position={position}>
+      <mesh position={[0, 0.4, 0]} castShadow>
+        <cylinderGeometry args={[0.35, 0.2, 0.8, 8]} />
+        <meshStandardMaterial color="#444" metalness={0.7} roughness={0.4} />
+      </mesh>
+      <mesh position={[0, 0.85, 0]}>
+        <coneGeometry args={[0.15, 0.35, 6]} />
+        <meshStandardMaterial color="#ff5500" emissive="#ff4400" emissiveIntensity={2} transparent opacity={0.75} />
+      </mesh>
+      <pointLight position={[0, 0.9, 0]} intensity={1.5} color="#ff6600" distance={6} />
+    </group>
+  );
+}
+
+function HerbBasketProp({ position }: { position: [number, number, number] }) {
+  return (
+    <group position={position}>
+      <mesh position={[0, 0.2, 0]} castShadow>
+        <cylinderGeometry args={[0.3, 0.25, 0.4, 10]} />
+        <meshStandardMaterial color="#8b7355" roughness={0.9} />
+      </mesh>
+      <mesh position={[0, 0.4, 0]}>
+        <sphereGeometry args={[0.25, 8, 6]} />
+        <meshStandardMaterial color="#55aa44" roughness={0.8} />
+      </mesh>
+    </group>
+  );
+}
+
+function TreasureChestProp({ position }: { position: [number, number, number] }) {
+  return (
+    <group position={position}>
+      <mesh position={[0, 0.25, 0]} castShadow>
+        <boxGeometry args={[0.8, 0.5, 0.5]} />
+        <meshStandardMaterial color="#6b4226" roughness={0.8} />
+      </mesh>
+      <mesh position={[0, 0.52, 0]} castShadow>
+        <boxGeometry args={[0.82, 0.06, 0.52]} />
+        <meshStandardMaterial color="#d4a017" metalness={0.5} roughness={0.4} />
+      </mesh>
+      <mesh position={[0, 0.35, 0.26]}>
+        <boxGeometry args={[0.15, 0.1, 0.02]} />
+        <meshStandardMaterial color="#d4a017" metalness={0.7} roughness={0.3} />
+      </mesh>
+    </group>
+  );
+}
+
+function SupplyCrateProp({ position }: { position: [number, number, number] }) {
+  return (
+    <mesh position={[position[0], position[1] + 0.4, position[2]]} castShadow>
+      <boxGeometry args={[0.8, 0.8, 0.8]} />
+      <meshStandardMaterial color="#8b7355" roughness={0.85} />
+    </mesh>
   );
 }
 
@@ -2580,6 +2997,100 @@ function RuinsTemplate({ node }: { node: RenderModuleNode }) {
   );
 }
 
+function HollowTemplate({ node }: { node: RenderModuleNode }) {
+  const palette = themePalette(node.theme_variant);
+  const width = numberParam(node.params, 'width', node.size[0]);
+  const depth = numberParam(node.params, 'depth', node.size[2]);
+  const radius = Math.max(width, depth) * 0.38;
+
+  return (
+    <TemplateNodeGroup node={node}>
+      <TemplateDisc radius={radius} color={surfaceColor(node.surface_id, node.theme_variant)} />
+      {/* Root walls */}
+      {[0, 1.2, 2.4, 3.6, 5.0].map((angle, i) => (
+        <mesh key={`${node.node_id}-root-${i}`} position={[Math.cos(angle) * radius * 0.85, 1.8, Math.sin(angle) * radius * 0.85]} castShadow>
+          <cylinderGeometry args={[0.3, 0.5, 3.6, 6]} />
+          <meshStandardMaterial color={palette.wood} roughness={0.95} />
+        </mesh>
+      ))}
+      <TemplateDisc radius={radius * 0.5} color={palette.glow} y={0.02} opacity={0.3} />
+      <pointLight position={[0, 1.5, 0]} intensity={0.6} color={palette.glow} distance={8} />
+      <TreeGroup count={6} spread={radius * 1.3} baseY={0} trunkColor={palette.wood} leafColor={palette.foliage} />
+    </TemplateNodeGroup>
+  );
+}
+
+function VaultRoomTemplate({ node }: { node: RenderModuleNode }) {
+  const palette = themePalette(node.theme_variant);
+  const width = numberParam(node.params, 'width', node.size[0]);
+  const depth = numberParam(node.params, 'depth', node.size[2]);
+  const wallHeight = 5;
+
+  return (
+    <TemplateNodeGroup node={node}>
+      <TemplateSlab width={width} depth={depth} color={surfaceColor(node.surface_id, node.theme_variant)} />
+      <TemplateBox position={[-width / 2 + 0.25, wallHeight / 2, 0]} args={[0.5, wallHeight, depth]} color={palette.structure} />
+      <TemplateBox position={[width / 2 - 0.25, wallHeight / 2, 0]} args={[0.5, wallHeight, depth]} color={palette.structure} />
+      {!hasOpening(node, 'north') && (
+        <TemplateBox position={[0, wallHeight / 2, -depth / 2 + 0.25]} args={[width, wallHeight, 0.5]} color={palette.trim} />
+      )}
+      {!hasOpening(node, 'south') && (
+        <TemplateBox position={[0, wallHeight / 2, depth / 2 - 0.25]} args={[width, wallHeight, 0.5]} color={palette.trim} />
+      )}
+      <TemplateBox position={[0, wallHeight + 0.1, 0]} args={[width, 0.2, depth]} color={palette.metal} metalness={0.4} />
+      <pointLight position={[0, 3, 0]} intensity={0.4} color="#553322" distance={10} />
+    </TemplateNodeGroup>
+  );
+}
+
+function LoungeTemplate({ node }: { node: RenderModuleNode }) {
+  const palette = themePalette(node.theme_variant);
+  const width = numberParam(node.params, 'width', node.size[0]);
+  const depth = numberParam(node.params, 'depth', node.size[2]);
+
+  return (
+    <TemplateNodeGroup node={node}>
+      <TemplateSlab width={width} depth={depth} color={surfaceColor(node.surface_id, node.theme_variant)} />
+      <TemplateBox position={[-width / 2 + 0.2, 2, 0]} args={[0.4, 4, depth]} color={palette.structure} />
+      <TemplateBox position={[width / 2 - 0.2, 2, 0]} args={[0.4, 4, depth]} color={palette.structure} />
+      <TemplateBox position={[0, 4.1, 0]} args={[width, 0.15, depth]} color={palette.metal} metalness={0.5} />
+      {/* Neon strip lighting */}
+      <TemplateSlab width={width * 0.8} depth={0.1} color={palette.glow} y={3.9} opacity={0.7} />
+      <pointLight position={[0, 3.5, 0]} intensity={1.2} color={palette.glow} distance={12} />
+      <pointLight position={[-width * 0.3, 1, depth * 0.2]} intensity={0.5} color="#ff44aa" distance={6} />
+    </TemplateNodeGroup>
+  );
+}
+
+function ObservatoryTemplate({ node }: { node: RenderModuleNode }) {
+  const palette = themePalette(node.theme_variant);
+  const width = numberParam(node.params, 'width', node.size[0]);
+  const depth = numberParam(node.params, 'depth', node.size[2]);
+  const radius = Math.min(width, depth) * 0.45;
+
+  return (
+    <TemplateNodeGroup node={node}>
+      <TemplateDisc radius={radius} color={surfaceColor(node.surface_id, node.theme_variant)} />
+      {/* Low walls */}
+      {Array.from({ length: 8 }).map((_, i) => {
+        const angle = (i / 8) * Math.PI * 2;
+        return (
+          <mesh key={`${node.node_id}-wall-${i}`} position={[Math.cos(angle) * radius * 0.92, 1.2, Math.sin(angle) * radius * 0.92]} castShadow>
+            <boxGeometry args={[1.2, 2.4, 0.3]} />
+            <meshStandardMaterial color={palette.structure} roughness={0.85} />
+          </mesh>
+        );
+      })}
+      {/* Central telescope pillar */}
+      <mesh position={[0, 2, 0]} castShadow>
+        <cylinderGeometry args={[0.3, 0.4, 4, 8]} />
+        <meshStandardMaterial color={palette.metal} metalness={0.6} roughness={0.3} />
+      </mesh>
+      <TemplateGlowOrb position={[0, 4.2, 0]} radius={0.4} color={palette.glow} intensity={1.5} distance={12} />
+    </TemplateNodeGroup>
+  );
+}
+
 const MODULE_TEMPLATES: Record<string, ModuleTemplateEntry> = {
   path_segment: { render: PathSegmentTemplate },
   clearing: { render: ClearingTemplate },
@@ -2595,6 +3106,10 @@ const MODULE_TEMPLATES: Record<string, ModuleTemplateEntry> = {
   market: { render: MarketTemplate },
   subway: { render: SubwayTemplate },
   ruins: { render: RuinsTemplate },
+  hollow: { render: HollowTemplate },
+  vault_room: { render: VaultRoomTemplate },
+  lounge: { render: LoungeTemplate },
+  observatory: { render: ObservatoryTemplate },
 };
 
 const PROP_TEMPLATES: Record<string, PropTemplateComponent> = {
@@ -2611,6 +3126,16 @@ const PROP_TEMPLATES: Record<string, PropTemplateComponent> = {
   fountain: ({ node }) => <StoneFountainProp position={positionWithOffset(node.world_position, node.anchor_offset)} />,
   vendor_stall: ({ node }) => <VendorStallProp position={positionWithOffset(node.world_position, node.anchor_offset)} />,
   crystal_orb: ({ node }) => <CrystalOrbProp position={positionWithOffset(node.world_position, node.anchor_offset)} />,
+  barrel: ({ node }) => <BarrelProp position={positionWithOffset(node.world_position, node.anchor_offset)} />,
+  bench: ({ node }) => <BenchProp position={positionWithOffset(node.world_position, node.anchor_offset)} />,
+  campfire: ({ node }) => <CampfireProp position={positionWithOffset(node.world_position, node.anchor_offset)} />,
+  rack: ({ node }) => <ScrollRackProp position={positionWithOffset(node.world_position, node.anchor_offset)} />,
+  pillar: ({ node }) => <StonePillarProp position={positionWithOffset(node.world_position, node.anchor_offset)} />,
+  pedestal: ({ node }) => <ArcanePedestalProp position={positionWithOffset(node.world_position, node.anchor_offset)} />,
+  brazier: ({ node }) => <IronBrazierProp position={positionWithOffset(node.world_position, node.anchor_offset)} />,
+  basket: ({ node }) => <HerbBasketProp position={positionWithOffset(node.world_position, node.anchor_offset)} />,
+  chest: ({ node }) => <TreasureChestProp position={positionWithOffset(node.world_position, node.anchor_offset)} />,
+  crate: ({ node }) => <SupplyCrateProp position={positionWithOffset(node.world_position, node.anchor_offset)} />,
 };
 
 function RenderPlanModule({ node }: { node: RenderModuleNode }) {
