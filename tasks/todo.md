@@ -1,5 +1,116 @@
 # Todo
 
+## Active Slice: Restore Front-Page Navigation + Smoke Test Key Routes
+
+- [x] Re-ground the effective Next.js app route tree and reproduce the broken front-page navigation path to `/impact`.
+- [x] Fix the frontend route and button behavior with the smallest change that makes the front page navigation reliable.
+- [x] Run an end-to-end smoke test across the key website routes and interactions, then add a review note with exact verification results.
+
+Review 2026-03-29:
+- Root cause was a split route tree: the live Next app was serving `apps/web/app`, while the home page UI was re-exported from `apps/web/src/app/page.tsx` and linked to `/impact`, a page that only existed under `src/app`.
+- The same split also left `/api/scene-feedback` and `/api/visual-revise` registered only under `src/app`, even though the `/create` page calls both endpoints.
+- Fixed this with small root-app shims:
+  - `apps/web/app/impact/page.tsx`
+  - `apps/web/app/api/scene-feedback/route.ts`
+  - `apps/web/app/api/visual-revise/route.ts`
+- Verified with a production build and a live browser smoke on `http://127.0.0.1:3100`:
+  - `pnpm --filter @world-gen/web build`
+  - Node fetch route probe returned `200` for `/`, `/impact`, `/create`, `/preview`, `/runtime`
+  - Node fetch route probe returned `405` for `GET /api/scene-feedback` and `GET /api/visual-revise`, confirming the routes are now registered instead of 404
+  - `pnpm dlx @playwright/test@1.51.1 test --config=/tmp/world-gen-frontend-smoke.config.ts`
+- Browser smoke passed through the real UI flow:
+  - `/` loaded with the world setup overlay visible
+  - clicking `Impact` navigated to `/impact`
+  - clicking `Worlds` opened the modal
+  - clicking `Advanced World Builder` navigated to `/create`
+- Remaining risk: the duplicated `app` and `src/app` trees are still easy to drift out of sync, so future routes can regress unless that structure is unified or every new `src/app` route gets a root `app` shim.
+
+## Active Slice: Stop Unwanted Auto-Resume On `/`
+
+- [x] Reproduce the home-page auto-open regression with a focused test around saved-world restore behavior.
+- [x] Restrict auto-resume so normal page loads stay on the main screen while explicit resume still works and reloads can resume safely.
+- [x] Verify the fix with focused tests and a minimal real flow check.
+
+Review 2026-03-29:
+- Root cause was the home page reading `world-gen.app-view` from `localStorage` and auto-applying any saved snapshot whenever the last persisted view was `world`, even on a fresh visit.
+- Auto-resume now uses `sessionStorage` plus the browser navigation type, so only same-tab reloads reopen the active world automatically.
+- Cold loads now stay on the setup screen and show the saved-world resume card instead of jumping straight into the scene.
+- Focused verification passed:
+  - `pnpm --filter @world-gen/web exec vitest run src/lib/persistence/worldSnapshot.test.ts`
+  - `pnpm --filter @world-gen/web typecheck`
+  - `pnpm --filter @world-gen/web build`
+  - `pnpm dlx @playwright/test@1.51.1 test --config=/tmp/playwright.home-no-auto-resume.config.ts`
+
+## Active Slice: Stream World-Build Agent Progress On `/`
+
+- [x] Re-ground the existing streamed orchestrator UI and the home-page environment-generation path.
+- [x] Reuse the streamed agent progress UI on the home-page world setup flow so agent stages and tool calls appear before character setup.
+- [x] Run one focused real browser verification and commit the verified slice.
+
+Review 2026-03-29:
+- The `/` environment prompt now uses the same streamed orchestrator path as `/create`, so the user sees live stage updates plus tool-call names before the page advances into character setup.
+- Added a production `app/api/orchestrate-stream` shim so `next start` exposes the streaming route instead of 404ing in the built app.
+- Focused verification passed:
+  - `pnpm --filter @world-gen/web typecheck`
+  - `pnpm --filter @world-gen/web build`
+  - `pnpm dlx @playwright/test@1.51.1 test --config=/tmp/playwright.home-progress.config.ts`
+
+## Active Slice: Lower First-Person Eye Height
+
+- [x] Re-ground the player camera height relative to normalized NPC avatar scale.
+- [ ] Lower the first-person eye offset slightly so the player view sits closer to NPC eye level.
+- [ ] Run a focused verification pass.
+
+## Active Slice: Investigate Long `/` Character Pipeline + Facial Rig Timeout Logs
+
+- [x] Re-ground the `/` page request sequence for world generation, character setup, and background character asset generation.
+- [x] Trace the failing facial-rigging upgrade path from the logged stack trace to the exact fetch and cache behavior.
+- [x] Verify the current env and dev-script wiring for the local facial-rig service and distinguish route latency from actual failures.
+- [x] Add a short review note explaining what the logs mean, which failures are primary vs secondary, and the most likely cause.
+
+Review 2026-03-29:
+- The logged `/` flow is: `/api/orchestrate` builds the world manifest, `/api/character-setup` generates runtime character definitions, then `/api/character-pipeline` runs in the background to attach generated avatar assets.
+- `/api/orchestrate` taking `3.5min` was application time waiting on the Python orchestrator, not Next.js overhead. The route itself proxies to the orchestrator with a `300s` timeout, while the orchestrator builder loop uses a separate overall loop timeout setting.
+- `/api/character-setup` taking `2.1min` was likewise application time inside the route's model call; the route has no explicit shorter timeout and can legitimately take that long when generating multiple characters.
+- The actual failure path was the cached-character facial-rigging upgrade inside `apps/web/src/lib/character-pipeline/pipeline.ts`, which retries whenever a cached mesh exists but facial rigging is not yet `completed`.
+- That upgrade calls `fetch(${FACIAL_RIG_SERVICE_URL}/facial-rig)` in `apps/web/src/lib/character-pipeline/facialRigging.ts` with no explicit abort timeout. When that local service hop is unreachable, the whole `/api/character-pipeline` request waits for the underlying network connect timeout, which explains the `6.4min` wall time.
+- The route still returned HTTP `200` because the pipeline treats facial-rigging failure as a per-stage warning, keeps the cached Meshy GLB, and returns a successful JSON payload with `facialRigging.status = failed` instead of throwing the whole request.
+- The repeated `previousStatus: 'failed'` messages happened because cached entries with failed facial rigging are retried on later runs; only `completed` skips the upgrade attempt.
+- Current env wiring points the web app at `FACIAL_RIG_SERVICE_URL=http://localhost:8083/`, and the repo-root `pnpm dev` script is intended to start both `@world-gen/web` and `@world-gen/facial-rig-service`. A web-only dev run would leave that service absent.
+- A live reachability check during this investigation showed nothing listening on port `8083`, which strongly supports "facial-rig service unavailable on the configured port" as the primary cause. The exact `ETIMEDOUT` in the earlier log suggests the connection stalled rather than failing fast, so at the time it may have been a hung listener, a blocked local hop, or an unavailable service behind `localhost`.
+- The later browser `[avatar-check] request failed` lines were a secondary symptom. By that point the page had already fallen back to using generated/cached GLB proxy URLs, and the dev server had just emitted `Server is approaching the used memory threshold, restarting...`. Those browser `fetch('/api/generated-avatar?...')` HEAD checks failed at network level before the proxy route could log a response, which is consistent with the dev-server restart disrupting same-origin API requests.
+- The `turbopack.root` warning is unrelated to the runtime failure. It is a workspace-root inference warning, not the cause of the facial-rig timeout or avatar proxy fetch failures.
+
+## Active Slice: Main Menu + Resume World UX
+
+- [x] Re-ground the current `/` page state, local storage keys, and persistence gaps around leaving and resuming a world.
+- [x] Add a simple local world snapshot flow so reload can restore the current world without requiring the user to rebuild it.
+- [x] Add main-menu navigation so the user can leave the current world and get back to the setup screen while keeping a resumable snapshot.
+- [x] Add focused tests for snapshot parsing/rehydration helpers and run targeted verification.
+
+Review 2026-03-29:
+- Added `apps/web/src/lib/persistence/worldSnapshot.ts` so the home page can persist a resumable local snapshot of the active world, including the compiled manifest, world prompt/title metadata, and configured character spawns.
+- The `/` page now restores that snapshot on reload when the user last left the app inside a world, and shows a `Resume world` card on the main setup overlay when a saved snapshot exists but the user is back at the main menu.
+- Added a `Main Menu` action in the top-right control cluster so the user can leave the current world without discarding the saved resume snapshot.
+- Verification:
+  - `pnpm --filter @world-gen/web exec vitest run src/lib/persistence/worldSnapshot.test.ts`
+  - `pnpm --filter @world-gen/web typecheck`
+  - `pnpm --filter @world-gen/web build`
+  - `pnpm dlx @playwright/test@1.51.1 test --config=/tmp/playwright.resume.config.ts`
+
+## Active Slice: Delay First-Person Hint Until Scene Ready
+
+- [x] Re-ground the `/` page state that decides when first-person affordances are visible during world setup and character bootstrap.
+- [x] Gate the first-person prompt/hotkey UI so it only appears after the world and character setup flow finish.
+- [x] Verify the relevant UI path and add a short review note.
+
+Review 2026-03-29:
+- Added a single readiness gate on the home page: first-person affordances now wait for `allCharactersRendered`.
+- `PlayerController` stays disabled until the world exists and character rendering finishes, so the `F` hotkey and in-canvas first-person prompt do not appear during the initial environment prompt flow.
+- `SceneTitle` now suppresses the subtitle when the page passes an empty string, which keeps the existing title card behavior but removes the `Press F for first-person mode` copy until the scene is ready.
+- `ControlsHUD` now stays in orbit mode until first-person is actually available, keeping the visible controls consistent with the runtime state.
+- Verification: `pnpm --filter @world-gen/web typecheck` passed.
+
 ## Active Slice: Trace Seer Screenshot Handoff
 
 - [x] Re-ground the exact browser path that captures rendered UI frames and converts them to base64.

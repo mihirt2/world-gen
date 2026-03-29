@@ -11,6 +11,7 @@ import { CharacterSetupPanel } from '@/components/ui/CharacterSetupPanel';
 import { DialogueOverlay } from '@/components/ui/DialogueOverlay';
 import { ControlsHUD } from '@/components/ui/ControlsHUD';
 import { SceneTitle } from '@/components/ui/SceneTitle';
+import { AgentProgress, type PlannerEvent } from '@/components/ui/AgentProgress';
 import { WorldModuleRenderer } from '@/components/scene/WorldModuleRenderer';
 import { PhysicsWorld, StaticColliders } from '@/components/world/PhysicsWorld';
 import { PlayerController } from '@/components/player/PlayerController';
@@ -29,6 +30,15 @@ import { getArchetype } from '@/lib/character/archetypes';
 import { WorldSelect } from '@/components/ui/WorldSelect';
 import { useWorldSync } from '@/lib/persistence/useWorldSync';
 import { hasGeneratedConvexApi } from '@/lib/persistence/convexAvailability';
+import {
+  buildPersistedWorldSnapshot,
+  buildRestoredCharacterRenderStates,
+  parsePersistedWorldSnapshot,
+  shouldAutoResumeStoredWorld,
+  toPersistedWorldSnapshotMeta,
+  type PersistedWorldSnapshot,
+  type PersistedWorldSnapshotMeta,
+} from '@/lib/persistence/worldSnapshot';
 import type { CharacterSpawnConfig } from '@/lib/character/spawnPlan';
 import type { CharacterPipelineResult } from '@/lib/character-pipeline/types';
 import type { CompiledSceneManifest } from '@world-gen/scene-schema';
@@ -43,8 +53,10 @@ const DEFAULT_WORLD_FACTS = [
 const DEFAULT_SCENE_TAGS = ['forest', 'night', 'tense', 'magical'];
 const FPS_MODE_ENABLED = true;
 const DEFAULT_PLAYER_POSITION: [number, number, number] = [0, 0.3, 4];
+const APP_VIEW_STORAGE_KEY = 'world-gen.app-view';
 const SESSION_STORAGE_KEY = 'world-gen.session-id';
 const WORLD_STORAGE_KEY = 'world-gen.active-world-id';
+const WORLD_SNAPSHOT_STORAGE_KEY = 'world-gen.last-world-snapshot';
 const DEFAULT_CHARACTER_IDEAS = [
   'Harry Potter',
   'Ron Weasley',
@@ -53,6 +65,12 @@ const DEFAULT_CHARACTER_IDEAS = [
 ] as const;
 const DEFAULT_CHARACTER_COUNT: number = DEFAULT_CHARACTER_IDEAS.length;
 const AZURE_VOICE_FALLBACK: VoiceProfileId = 'en-US-JennyNeural';
+
+interface WorldPlannerResponse {
+  compiled_manifest?: CompiledSceneManifest | null;
+  error?: string;
+  detail?: string;
+}
 
 function titleCasePhrase(value: string): string {
   return value
@@ -363,6 +381,7 @@ export default function HomePage() {
 
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [activeWorldId, setActiveWorldId] = useState<string | null>(null);
+  const [hasHydratedLocalState, setHasHydratedLocalState] = useState(false);
   const [isWorldSelectOpen, setIsWorldSelectOpen] = useState(false);
   const [worldPrompt, setWorldPrompt] = useState(DEFAULT_WORLD_PROMPT);
   const [worldManifest, setWorldManifest] = useState<CompiledSceneManifest | null>(null);
@@ -371,6 +390,9 @@ export default function HomePage() {
   const [sceneTags, setSceneTags] = useState<string[]>(DEFAULT_SCENE_TAGS);
   const [isGeneratingWorld, setIsGeneratingWorld] = useState(false);
   const [worldError, setWorldError] = useState<string | null>(null);
+  const [worldBuildEvents, setWorldBuildEvents] = useState<PlannerEvent[]>([]);
+  const [worldBuildStartedAt, setWorldBuildStartedAt] = useState<number | null>(null);
+  const [worldBuildElapsed, setWorldBuildElapsed] = useState(0);
   const [characterCount, setCharacterCount] = useState(DEFAULT_CHARACTER_COUNT);
   const [characterIdeas, setCharacterIdeas] = useState<string[]>(
     [...DEFAULT_CHARACTER_IDEAS]
@@ -381,6 +403,9 @@ export default function HomePage() {
   const [isGeneratingAssets, setIsGeneratingAssets] = useState(false);
   const [assetPipelineError, setAssetPipelineError] = useState<string | null>(null);
   const [assetPipelineResults, setAssetPipelineResults] = useState<CharacterPipelineResult[]>([]);
+  const [resumeSnapshotMeta, setResumeSnapshotMeta] = useState<PersistedWorldSnapshotMeta | null>(
+    null
+  );
   const [characterRenderStates, setCharacterRenderStates] = useState<
     Record<string, CharacterRenderStatus>
   >({});
@@ -408,6 +433,35 @@ export default function HomePage() {
   const isBootstrappingScene = configuredSpawns.length > 0 && !allCharactersRendered;
   const showWorldSetup = !worldManifest;
   const showSetupPanel = !showWorldSetup && (configuredSpawns.length === 0 || isBootstrappingScene);
+  const firstPersonReady = FPS_MODE_ENABLED && allCharactersRendered;
+  const applyWorldSnapshot = useCallback((snapshot: PersistedWorldSnapshot) => {
+    setActiveWorldId(snapshot.activeWorldId ?? null);
+    setWorldPrompt(snapshot.worldPrompt);
+    setWorldManifest(snapshot.worldManifest);
+    setWorldTitle(snapshot.worldTitle);
+    setWorldFacts([...snapshot.worldFacts]);
+    setSceneTags([...snapshot.sceneTags]);
+    setCharacterCount(snapshot.characterCount);
+    setCharacterIdeas([...snapshot.characterIdeas]);
+    setConfiguredSpawns(
+      snapshot.configuredSpawns.map((spawn) => ({
+        ...spawn,
+        position: [...spawn.position] as [number, number, number],
+      }))
+    );
+    setCharacterRenderStates(buildRestoredCharacterRenderStates(snapshot.configuredSpawns));
+    setPendingPipelineIds({});
+    setPendingGeneratedRenderIds({});
+    setWorldError(null);
+    setSetupError(null);
+    setIsGeneratingWorld(false);
+    setIsApplyingSetup(false);
+    setIsGeneratingAssets(false);
+    setAssetPipelineError(null);
+    setAssetPipelineResults([]);
+    setResumeSnapshotMeta(toPersistedWorldSnapshotMeta(snapshot));
+  }, []);
+
   useEffect(() => {
     if (typeof window === 'undefined') return;
 
@@ -417,12 +471,38 @@ export default function HomePage() {
       window.localStorage.setItem(SESSION_STORAGE_KEY, nextSessionId);
     }
     setSessionId(nextSessionId);
+    window.localStorage.removeItem(APP_VIEW_STORAGE_KEY);
 
     const storedWorldId = window.localStorage.getItem(WORLD_STORAGE_KEY);
     if (storedWorldId) {
       setActiveWorldId(storedWorldId);
     }
-  }, []);
+
+    const storedSnapshot = parsePersistedWorldSnapshot(
+      window.localStorage.getItem(WORLD_SNAPSHOT_STORAGE_KEY)
+    );
+    if (storedSnapshot) {
+      setResumeSnapshotMeta(toPersistedWorldSnapshotMeta(storedSnapshot));
+      if (!storedWorldId && storedSnapshot.activeWorldId) {
+        setActiveWorldId(storedSnapshot.activeWorldId);
+      }
+      const navigationEntry = window.performance.getEntriesByType('navigation')[0] as
+        | PerformanceNavigationTiming
+        | undefined;
+      const navigationType = navigationEntry?.type ?? null;
+      const persistedView = window.sessionStorage.getItem(APP_VIEW_STORAGE_KEY);
+      if (
+        shouldAutoResumeStoredWorld({
+          persistedView,
+          navigationType,
+        })
+      ) {
+        applyWorldSnapshot(storedSnapshot);
+      }
+    }
+
+    setHasHydratedLocalState(true);
+  }, [applyWorldSnapshot]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -435,11 +515,54 @@ export default function HomePage() {
   }, [activeWorldId]);
 
   useEffect(() => {
+    if (typeof window === 'undefined' || !hasHydratedLocalState) return;
+
+    window.sessionStorage.setItem(APP_VIEW_STORAGE_KEY, worldManifest ? 'world' : 'main');
+    if (!worldManifest) {
+      return;
+    }
+
+    const snapshot = buildPersistedWorldSnapshot({
+      activeWorldId,
+      worldPrompt,
+      worldTitle,
+      worldFacts,
+      sceneTags,
+      worldManifest,
+      characterCount,
+      characterIdeas,
+      configuredSpawns,
+    });
+
+    window.localStorage.setItem(WORLD_SNAPSHOT_STORAGE_KEY, JSON.stringify(snapshot));
+    setResumeSnapshotMeta(toPersistedWorldSnapshotMeta(snapshot));
+  }, [
+    activeWorldId,
+    characterCount,
+    characterIdeas,
+    configuredSpawns,
+    hasHydratedLocalState,
+    sceneTags,
+    worldFacts,
+    worldManifest,
+    worldPrompt,
+    worldTitle,
+  ]);
+
+  useEffect(() => {
     if (!process.env.NEXT_PUBLIC_AZURE_SPEECH_KEY) return;
     void warmAzureSpeech().catch(() => {
       // Best-effort warmup only.
     });
   }, []);
+
+  useEffect(() => {
+    if (!isGeneratingWorld || worldBuildStartedAt === null) return;
+    const id = window.setInterval(() => {
+      setWorldBuildElapsed(Date.now() - worldBuildStartedAt);
+    }, 100);
+    return () => window.clearInterval(id);
+  }, [isGeneratingWorld, worldBuildStartedAt]);
 
   const handleWorldSetupSubmit = useCallback(async () => {
     const trimmedPrompt = worldPrompt.trim();
@@ -450,24 +573,91 @@ export default function HomePage() {
 
     setWorldError(null);
     setIsGeneratingWorld(true);
+    setWorldBuildEvents([]);
+    const buildStartedAt = Date.now();
+    setWorldBuildStartedAt(buildStartedAt);
+    setWorldBuildElapsed(0);
 
     try {
-      const response = await fetch('/api/orchestrate', {
+      const response = await fetch('/api/orchestrate-stream', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ prompt: trimmedPrompt, provider: 'openrouter' }),
       });
 
-      const payload = await response.json().catch(() => null);
-      if (!response.ok || !payload?.compiled_manifest) {
+      if (!response.ok || !response.body) {
+        const fallbackResponse = await fetch('/api/orchestrate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ prompt: trimmedPrompt, provider: 'openrouter' }),
+        });
+
+        const fallbackPayload = (await fallbackResponse.json().catch(() => null)) as
+          | WorldPlannerResponse
+          | null;
+
+        if (!fallbackResponse.ok || !fallbackPayload?.compiled_manifest) {
+          throw new Error(
+            fallbackPayload?.detail ??
+              fallbackPayload?.error ??
+              'World generation failed before character setup could start.'
+          );
+        }
+
+        const fallbackManifest = fallbackPayload.compiled_manifest;
+        setWorldManifest(fallbackManifest);
+        setWorldTitle(deriveWorldTitle(trimmedPrompt, fallbackManifest));
+        setWorldFacts(deriveWorldFacts(trimmedPrompt, fallbackManifest));
+        setSceneTags(deriveSceneTags(trimmedPrompt, fallbackManifest));
+        return;
+      }
+
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+      let finalResponse: WorldPlannerResponse | null = null;
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split('\n');
+        buffer = lines.pop() ?? '';
+
+        for (const line of lines) {
+          if (!line.startsWith('data: ')) continue;
+          const jsonStr = line.slice(6).trim();
+          if (!jsonStr) continue;
+
+          try {
+            const event = JSON.parse(jsonStr) as PlannerEvent;
+            setWorldBuildEvents((previous) => [...previous, event]);
+
+            if (event.stage === 'complete' && event.data.response) {
+              finalResponse = event.data.response as WorldPlannerResponse;
+            }
+
+            if (event.stage === 'error') {
+              throw new Error(event.message || 'World generation failed.');
+            }
+          } catch (error) {
+            if (error instanceof Error) {
+              throw error;
+            }
+          }
+        }
+      }
+
+      if (!finalResponse?.compiled_manifest) {
         throw new Error(
-          payload?.detail ??
-            payload?.error ??
+          finalResponse?.detail ??
+            finalResponse?.error ??
             'World generation failed before character setup could start.'
         );
       }
 
-      const manifest = payload.compiled_manifest as CompiledSceneManifest;
+      const manifest = finalResponse.compiled_manifest;
       setWorldManifest(manifest);
       setWorldTitle(deriveWorldTitle(trimmedPrompt, manifest));
       setWorldFacts(deriveWorldFacts(trimmedPrompt, manifest));
@@ -510,6 +700,52 @@ export default function HomePage() {
       state.clearBlendshapes(instanceId);
     });
   }, []);
+
+  const handleResumeStoredWorld = useCallback(() => {
+    if (typeof window === 'undefined') return;
+
+    const storedSnapshot = parsePersistedWorldSnapshot(
+      window.localStorage.getItem(WORLD_SNAPSHOT_STORAGE_KEY)
+    );
+
+    if (!storedSnapshot) {
+      setResumeSnapshotMeta(null);
+      setWorldError('No saved world snapshot was found on this device.');
+      return;
+    }
+
+    assetPipelineVersionRef.current += 1;
+    resetSpeechState();
+    resetWorldState();
+    setActiveInteraction(null);
+    applyWorldSnapshot(storedSnapshot);
+  }, [applyWorldSnapshot, resetSpeechState, resetWorldState, setActiveInteraction]);
+
+  const handleReturnToMainMenu = useCallback(() => {
+    assetPipelineVersionRef.current += 1;
+    resetSpeechState();
+    resetWorldState();
+    setActiveInteraction(null);
+    setActiveWorldId(null);
+    setWorldPrompt(DEFAULT_WORLD_PROMPT);
+    setWorldManifest(null);
+    setWorldTitle('Moonlit Forest');
+    setWorldFacts([...DEFAULT_WORLD_FACTS]);
+    setSceneTags([...DEFAULT_SCENE_TAGS]);
+    setCharacterCount(DEFAULT_CHARACTER_COUNT);
+    setCharacterIdeas([...DEFAULT_CHARACTER_IDEAS]);
+    setConfiguredSpawns([]);
+    setCharacterRenderStates({});
+    setPendingPipelineIds({});
+    setPendingGeneratedRenderIds({});
+    setWorldError(null);
+    setSetupError(null);
+    setIsGeneratingWorld(false);
+    setIsApplyingSetup(false);
+    setIsGeneratingAssets(false);
+    setAssetPipelineError(null);
+    setAssetPipelineResults([]);
+  }, [resetSpeechState, resetWorldState, setActiveInteraction]);
 
   const handleCharacterSetupSubmit = useCallback(async () => {
     const ideas = characterIdeas
@@ -980,7 +1216,7 @@ export default function HomePage() {
 
       {/* 3D Scene */}
       <Canvas
-        camera={{ position: [0, 1.35, 5], fov: 60 }}
+        camera={{ position: [0, 1.2, 5], fov: 60 }}
         shadows={{ type: PCFShadowMap }}
         className="absolute inset-0"
       >
@@ -996,7 +1232,7 @@ export default function HomePage() {
                 OrbitControls remains active for testing.
                 Set enabled={true} to switch to FPS mode. */}
             <PlayerController
-              enabled={FPS_MODE_ENABLED && !activeId}
+              enabled={firstPersonReady && !activeId}
               spawnPosition={[0, 0.3, 4]}
             />
           </PhysicsWorld>
@@ -1019,7 +1255,7 @@ export default function HomePage() {
             ref={(value) => {
               orbitControlsRef.current = (value as OrbitControlsHandle | null) ?? null;
             }}
-            enabled={!FPS_MODE_ENABLED || !!activeId}
+            enabled={!firstPersonReady || !!activeId}
             target={[0, 1.05, -2.5]}
             maxPolarAngle={Math.PI / 2.1}
             minDistance={2}
@@ -1035,36 +1271,55 @@ export default function HomePage() {
 
       {/* Controls HUD */}
       <ControlsHUD
-        mode={FPS_MODE_ENABLED ? 'fps' : 'orbit'}
+        mode={firstPersonReady ? 'fps' : 'orbit'}
         hideWhenTalking
         activeConversation={!!activeId}
         visible={!showSetupPanel}
       />
 
       {/* Scene title card */}
-      <SceneTitle visible={!showSetupPanel} title={worldTitle} />
+      <SceneTitle
+        visible={!showSetupPanel}
+        title={worldTitle}
+        subtitle={firstPersonReady ? 'Press F for first-person mode' : ''}
+      />
 
       {/* NPC count indicator */}
       <div className="fixed bottom-4 right-4 text-white/40 text-xs pointer-events-none">
         {Object.keys(characters).length} NPC{Object.keys(characters).length !== 1 ? 's' : ''} in scene
       </div>
 
-      {/* World builder link */}
-      <Link
-        href="/create"
-        className="absolute top-4 right-4 z-10 bg-indigo-600/80 hover:bg-indigo-500
-          text-white text-xs px-3 py-1.5 rounded-lg transition-colors"
-      >
-        Advanced World Builder
-      </Link>
+      <div className="absolute top-4 right-4 z-[80] flex flex-wrap items-center justify-end gap-2">
+        {worldManifest && (
+          <button
+            onClick={handleReturnToMainMenu}
+            className="bg-black/60 hover:bg-black/75 text-white text-xs px-3 py-1.5 rounded-lg transition-colors border border-white/10"
+          >
+            Main Menu
+          </button>
+        )}
 
-      <button
-        onClick={() => setIsWorldSelectOpen(true)}
-        className="absolute top-4 right-32 z-10 bg-black/60 hover:bg-black/75
-          text-white text-xs px-3 py-1.5 rounded-lg transition-colors border border-white/10"
-      >
-        Worlds
-      </button>
+        <button
+          onClick={() => setIsWorldSelectOpen(true)}
+          className="bg-black/60 hover:bg-black/75 text-white text-xs px-3 py-1.5 rounded-lg transition-colors border border-white/10"
+        >
+          Worlds
+        </button>
+
+        <Link
+          href="/impact"
+          className="bg-black/60 hover:bg-black/75 text-white text-xs px-3 py-1.5 rounded-lg transition-colors border border-white/10"
+        >
+          Impact
+        </Link>
+
+        <Link
+          href="/create"
+          className="bg-indigo-600/80 hover:bg-indigo-500 text-white text-xs px-3 py-1.5 rounded-lg transition-colors"
+        >
+          Advanced World Builder
+        </Link>
+      </div>
 
       {false && (
         <div className="absolute left-4 bottom-16 z-50 w-80 rounded-2xl border border-white/10 bg-black/75 px-4 py-3 text-white">
@@ -1121,53 +1376,70 @@ export default function HomePage() {
       <DialogueOverlay onPlayerInput={handlePlayerInput} />
 
       {showWorldSetup && (
-        <div className="absolute inset-0 z-[60] bg-black/70 backdrop-blur-sm flex items-center justify-center px-4">
-          <div className="w-full max-w-3xl rounded-3xl border border-white/10 bg-zinc-950/95 shadow-2xl p-6 md:p-8 text-white">
+        <div className="absolute inset-0 z-[70] bg-black/70 backdrop-blur-sm flex items-center justify-center px-4 pointer-events-none">
+          <div className="w-full max-w-3xl rounded-3xl border border-white/10 bg-zinc-950/95 shadow-2xl p-6 md:p-8 text-white pointer-events-auto">
             <div className="flex flex-col gap-2">
-              <p className="text-xs uppercase tracking-[0.3em] text-white/40">
-                Environment Setup
+              <p className="text-xs uppercase tracking-[0.3em] text-white/35">
+                World Setup
               </p>
               <h1 className="text-3xl md:text-4xl font-semibold tracking-tight">
-                Choose the world first
+                Describe your world
               </h1>
-              <p className="text-sm md:text-base text-white/65 max-w-2xl leading-relaxed">
-                Start by describing the environment, like the world-builder flow on the other route.
-                Once the environment is generated, you will choose the characters who should live
-                inside that world, and their dialogue context will be grounded in it.
+              <p className="text-sm text-white/50 leading-relaxed">
+                Agents will build the scene, then you'll choose who lives in it.
               </p>
             </div>
 
-            <div className="mt-5 rounded-2xl border border-cyan-500/20 bg-cyan-500/10 p-4">
-              <div className="flex flex-wrap gap-2">
-                <span className="rounded-full border border-white/10 bg-white/10 px-3 py-1 text-[11px] uppercase tracking-[0.22em] text-cyan-100">
-                  Director Agent
-                </span>
-                <span className="rounded-full border border-white/10 bg-white/10 px-3 py-1 text-[11px] uppercase tracking-[0.22em] text-cyan-100">
-                  Builder Agent
-                </span>
-                <span className="rounded-full border border-white/10 bg-white/10 px-3 py-1 text-[11px] uppercase tracking-[0.22em] text-cyan-100">
-                  Seer Agent
-                </span>
-              </div>
-              <p className="mt-3 text-sm leading-relaxed text-cyan-50/90">
-                After you submit the environment prompt, the world-generation agents will draft,
-                refine, and render the scene before character setup begins.
-              </p>
-            </div>
-
-            <div className="mt-6 rounded-2xl border border-white/10 bg-white/5 p-4">
-              <label className="text-sm font-medium text-white/80">
-                Environment prompt
-              </label>
+            <div className="mt-6">
               <textarea
                 value={worldPrompt}
                 onChange={(event) => setWorldPrompt(event.target.value)}
-                rows={5}
+                rows={4}
                 disabled={isGeneratingWorld}
-                placeholder="Example: A moonlit magical forest clearing with ancient stone ruins, drifting lanterns, and soft blue fog."
-                className="mt-3 w-full rounded-xl border border-white/10 bg-black/30 px-3 py-3 text-sm text-white placeholder:text-white/25 outline-none focus:border-indigo-400"
+                placeholder="A moonlit magical forest with ancient ruins, drifting lanterns, and soft blue fog…"
+                className="w-full rounded-2xl border border-white/10 bg-white/5 px-4 py-3 text-sm text-white placeholder:text-white/20 outline-none focus:border-indigo-400/60 transition-colors resize-none"
               />
             </div>
+
+            {isGeneratingWorld && (
+              <div className="mt-4 rounded-2xl border border-white/10 bg-black/35 p-2">
+                <div className="relative min-h-[300px] overflow-hidden rounded-[18px] border border-white/6 bg-black/25">
+                  <AgentProgress
+                    events={worldBuildEvents}
+                    prompt={worldPrompt.trim()}
+                    elapsed={worldBuildElapsed}
+                  />
+                </div>
+              </div>
+            )}
+
+            {resumeSnapshotMeta && (
+              <div className="mt-4 rounded-2xl border border-emerald-500/20 bg-emerald-500/10 p-4">
+                <p className="text-xs uppercase tracking-[0.24em] text-emerald-100/75">
+                  Resume Last World
+                </p>
+                <div className="mt-3 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+                  <div>
+                    <p className="text-sm font-medium text-white">
+                      {resumeSnapshotMeta.worldTitle}
+                    </p>
+                    <p className="mt-1 text-xs text-emerald-50/75">
+                      {resumeSnapshotMeta.configuredSpawnCount > 0
+                        ? `${resumeSnapshotMeta.configuredSpawnCount} character${resumeSnapshotMeta.configuredSpawnCount === 1 ? '' : 's'} already staged.`
+                        : 'World generated and ready to continue.'}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleResumeStoredWorld}
+                    disabled={isGeneratingWorld}
+                    className="rounded-xl border border-emerald-300/30 bg-emerald-400/15 px-4 py-2 text-sm font-medium text-emerald-50 transition-colors hover:bg-emerald-400/25 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    Resume world
+                  </button>
+                </div>
+              </div>
+            )}
 
             {worldError && (
               <div className="mt-4 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-200">
@@ -1175,18 +1447,14 @@ export default function HomePage() {
               </div>
             )}
 
-            <div className="mt-6 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-              <p className="text-xs text-white/35 max-w-xl">
-                This step runs the environment-generation agents first. After that, the character
-                setup and character asset pipeline run against the generated world.
-              </p>
+            <div className="mt-5 flex justify-end">
               <button
                 type="button"
                 onClick={handleWorldSetupSubmit}
-                disabled={isGeneratingWorld}
-                className="rounded-xl bg-indigo-600 px-5 py-3 text-sm font-medium text-white transition-colors hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
+                disabled={isGeneratingWorld || !worldPrompt.trim()}
+                className="rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-40"
               >
-                {isGeneratingWorld ? 'Generating world...' : 'Continue to characters'}
+                {isGeneratingWorld ? 'Building…' : 'Continue →'}
               </button>
             </div>
           </div>

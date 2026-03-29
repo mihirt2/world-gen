@@ -53,14 +53,16 @@ export function SceneTitle({
             >
               {title}
             </motion.h1>
-            <motion.p
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              transition={{ duration: 0.45, delay: 0.3 }}
-              className="mt-2 text-[11px] uppercase tracking-[0.24em] text-white/50"
-            >
-              {subtitle}
-            </motion.p>
+            {subtitle ? (
+              <motion.p
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                transition={{ duration: 0.45, delay: 0.3 }}
+                className="mt-2 text-[11px] uppercase tracking-[0.24em] text-white/50"
+              >
+                {subtitle}
+              </motion.p>
+            ) : null}
           </div>
         </motion.div>
       )}

@@ -34,26 +34,6 @@ export function DialogueOverlay({ onPlayerInput, useMockTTS = true }: DialogueOv
   const archetype = activeCharacter ? getArchetype(activeCharacter.archetypeId) : null;
 
   useEffect(() => {
-    console.info('[DialogueOverlay] state', {
-      activeId,
-      activeCharacterFound: Boolean(activeCharacter),
-      hasAzureSpeech,
-      hasAzureSpeechKey,
-      hasAzureSpeechRegion,
-      isProcessing,
-      isListeningSTT,
-    });
-  }, [
-    activeCharacter,
-    activeId,
-    hasAzureSpeech,
-    hasAzureSpeechKey,
-    hasAzureSpeechRegion,
-    isListeningSTT,
-    isProcessing,
-  ]);
-
-  useEffect(() => {
     if (!sttError) return;
     console.warn('[DialogueOverlay] sttError', sttError);
   }, [sttError]);
@@ -88,7 +68,7 @@ export function DialogueOverlay({ onPlayerInput, useMockTTS = true }: DialogueOv
     const activeState = useCharacterStore.getState();
     const { cancelSpeech, listenOnce } = await import('@/lib/voice/azureSpeech');
 
-    console.info('[DialogueOverlay] Starting microphone capture', {
+    console.debug('[DialogueOverlay] Starting microphone capture', {
       activeId,
       archetypeId: activeState.characters[activeId]?.archetypeId ?? null,
     });
@@ -106,7 +86,7 @@ export function DialogueOverlay({ onPlayerInput, useMockTTS = true }: DialogueOv
     try {
       await listenOnce({
         onResult: (text) => {
-          console.info('[DialogueOverlay] STT result', { text });
+          console.debug('[DialogueOverlay] STT result', { text });
           handleSubmit(text);
         },
         onError: (err) => {
@@ -114,7 +94,7 @@ export function DialogueOverlay({ onPlayerInput, useMockTTS = true }: DialogueOv
           setSttError(err);
         },
         onEnd: () => {
-          console.info('[DialogueOverlay] Microphone capture ended');
+          console.debug('[DialogueOverlay] Microphone capture ended');
           setIsListeningSTT(false);
           setListening(activeId, false);
         },
@@ -141,30 +121,30 @@ export function DialogueOverlay({ onPlayerInput, useMockTTS = true }: DialogueOv
 
   return (
     <div className="fixed inset-0 z-50 flex flex-col justify-end pointer-events-none">
-      <div className="absolute top-4 right-4 pointer-events-auto">
-        <button
-          onClick={() => setActiveInteraction(null)}
-          className="bg-black/60 text-white px-3 py-1.5 rounded text-sm hover:bg-black/80 transition-colors"
-        >
-          End Conversation
-        </button>
-      </div>
-
       <AnimatePresence>
         <motion.div
           key="header"
           initial={{ opacity: 0, y: -10 }}
           animate={{ opacity: 1, y: 0 }}
-          className="absolute top-4 left-1/2 -translate-x-1/2 pointer-events-none"
+          className="absolute top-4 left-1/2 -translate-x-1/2 pointer-events-auto"
         >
-          <div className="bg-black/70 text-white px-4 py-2 rounded-lg text-sm font-semibold">
-            {activeCharacter?.displayName ?? archetype?.displayName ?? 'Character'}
+          <div className="bg-black/70 text-white px-4 py-2 rounded-full text-sm font-semibold flex items-center gap-3">
+            <span>
+              {activeCharacter?.displayName ?? archetype?.displayName ?? 'Character'}
+            </span>
             {activeCharacter?.isSpeaking && (
-              <span className="ml-2 text-green-400 animate-pulse">speaking</span>
+              <span className="text-green-400 animate-pulse text-xs">speaking</span>
             )}
             {activeCharacter?.isListening && (
-              <span className="ml-2 text-purple-400 animate-pulse">listening</span>
+              <span className="text-purple-400 animate-pulse text-xs">listening</span>
             )}
+            <button
+              onClick={() => setActiveInteraction(null)}
+              className="ml-1 text-white/50 hover:text-white transition-colors leading-none"
+              aria-label="End conversation"
+            >
+              ✕
+            </button>
           </div>
         </motion.div>
       </AnimatePresence>
@@ -182,17 +162,12 @@ export function DialogueOverlay({ onPlayerInput, useMockTTS = true }: DialogueOv
                 className={`flex ${turn.role === 'player' ? 'justify-end' : 'justify-start'}`}
               >
                 <div
-                  className={`max-w-[70%] px-4 py-2 rounded-2xl text-sm leading-relaxed ${
+                  className={`max-w-[70%] px-4 py-2.5 rounded-2xl text-sm leading-relaxed ${
                     turn.role === 'player'
-                      ? 'bg-blue-600/90 text-white rounded-br-sm'
-                      : 'bg-black/75 text-gray-100 rounded-bl-sm'
+                      ? 'bg-indigo-600/90 text-white rounded-br-sm'
+                      : 'bg-white/10 text-white rounded-bl-sm'
                   }`}
                 >
-                  {turn.role === 'npc' && turn.emotion && (
-                    <span className="text-xs text-gray-400 block mb-0.5 italic">
-                      [{turn.emotion}]
-                    </span>
-                  )}
                   {turn.text}
                 </div>
               </motion.div>
@@ -205,8 +180,10 @@ export function DialogueOverlay({ onPlayerInput, useMockTTS = true }: DialogueOv
               animate={{ opacity: 1 }}
               className="flex justify-start"
             >
-              <div className="bg-black/75 text-gray-400 px-4 py-2 rounded-2xl rounded-bl-sm text-sm">
-                <span className="animate-pulse">thinking...</span>
+              <div className="bg-white/10 text-white/50 px-4 py-2.5 rounded-2xl rounded-bl-sm text-sm flex gap-1 items-center">
+                <span className="w-1.5 h-1.5 rounded-full bg-white/40 animate-bounce [animation-delay:0ms]" />
+                <span className="w-1.5 h-1.5 rounded-full bg-white/40 animate-bounce [animation-delay:150ms]" />
+                <span className="w-1.5 h-1.5 rounded-full bg-white/40 animate-bounce [animation-delay:300ms]" />
               </div>
             </motion.div>
           )}
@@ -214,52 +191,47 @@ export function DialogueOverlay({ onPlayerInput, useMockTTS = true }: DialogueOv
       </div>
 
       <div className="pointer-events-auto px-4 pb-6">
-        <div className="bg-black/80 backdrop-blur-sm rounded-2xl flex items-center gap-2 px-3 py-2 border border-white/10">
-          <button
-            onClick={handlePushToTalk}
-            disabled={isProcessing || isListeningSTT || !hasAzureSpeech}
-            className={`shrink-0 w-9 h-9 rounded-full flex items-center justify-center transition-colors ${
-              isListeningSTT ? 'bg-purple-500 animate-pulse' : 'bg-white/10 hover:bg-white/20'
-            } disabled:opacity-40`}
-            title={
-              hasAzureSpeech
-                ? 'Push to talk'
-                : 'Set NEXT_PUBLIC_AZURE_SPEECH_KEY and NEXT_PUBLIC_AZURE_SPEECH_REGION to enable voice input'
-            }
-            aria-label={isListeningSTT ? 'Listening' : 'Push to talk'}
-          >
-            {isListeningSTT ? '●' : '🎤'}
-          </button>
+        <div className="bg-black/70 backdrop-blur-md rounded-2xl flex items-center gap-2 px-3 py-2.5 border border-white/10">
+          {hasAzureSpeech && (
+            <button
+              onClick={handlePushToTalk}
+              disabled={isProcessing || isListeningSTT}
+              className={`shrink-0 w-8 h-8 rounded-full flex items-center justify-center transition-colors ${
+                isListeningSTT ? 'bg-purple-500/80 animate-pulse' : 'bg-white/8 hover:bg-white/15'
+              } disabled:opacity-40`}
+              aria-label={isListeningSTT ? 'Listening' : 'Push to talk'}
+            >
+              <span className="text-base">{isListeningSTT ? '●' : '🎤'}</span>
+            </button>
+          )}
 
           <input
             ref={inputRef}
             value={textInput}
             onChange={(e) => setTextInput(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && handleSubmit(textInput)}
-            placeholder={isProcessing ? 'Waiting for response...' : 'Say something...'}
+            placeholder={isProcessing ? 'Waiting…' : 'Say something…'}
             disabled={isProcessing}
-            className="flex-1 bg-transparent text-white placeholder-white/30 text-sm outline-none disabled:opacity-50"
+            className="flex-1 bg-transparent text-white placeholder-white/25 text-sm outline-none disabled:opacity-50"
             autoFocus
           />
 
           <button
             onClick={() => handleSubmit(textInput)}
             disabled={!textInput.trim() || isProcessing}
-            className="shrink-0 text-sm text-white/80 hover:text-white disabled:opacity-30 transition-colors px-1"
+            className="shrink-0 w-7 h-7 rounded-full bg-indigo-500/80 hover:bg-indigo-400 disabled:opacity-0 transition-all flex items-center justify-center"
+            aria-label="Send"
           >
-            Send
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
+              <path d="M6 10V2M6 2L2 6M6 2L10 6" stroke="white" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
+            </svg>
           </button>
         </div>
-        <p className="text-center text-white/25 text-xs mt-1.5">
-          {hasAzureSpeech
-            ? 'Enter to send · one-shot mic · Esc closes'
-            : 'Enter to send · voice input requires public Azure Speech env vars · Esc closes'}
-        </p>
-        <p className="text-center text-white/20 text-[11px] mt-1">
-          active: {activeId ?? 'none'} · azure key: {hasAzureSpeechKey ? 'yes' : 'no'} · region: {hasAzureSpeechRegion ? 'yes' : 'no'}
+        <p className="text-center text-white/20 text-[11px] mt-1.5">
+          ↵ send · esc close{hasAzureSpeech ? ' · 🎤 voice' : ''}
         </p>
         {sttError && (
-          <p className="text-center text-amber-300/90 text-xs mt-1">
+          <p className="text-center text-amber-300/80 text-xs mt-1">
             {sttError}
           </p>
         )}

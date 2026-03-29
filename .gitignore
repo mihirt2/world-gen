@@ -14,3 +14,7 @@ package-lock.json
 __pycache__
 .pytest_cache
 .venv
+apps/web/.agents/*
+apps/web/.claude/*
+apps/web/.kiro/*
+apps/web/convex/_generated/

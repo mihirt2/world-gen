@@ -402,12 +402,6 @@ export function NPCCharacter({
       ? character.generatedRiggedAvatarUrl
       : null;
 
-  // Role label: derive a human-readable role from the archetype's conversationProfileId
-  const roleLabel =
-    character.roleLabel ??
-    archetype.roleLabel ??
-    archetype.conversationProfileId;
-
   return (
     <group
       ref={groupRef}
@@ -481,8 +475,7 @@ export function NPCCharacter({
       {/* ── Name plate — always visible ── */}
       {overlaysVisible && (
         <Html position={[0, 2.6, 0]} center distanceFactor={5}>
-          <div className="pointer-events-none select-none flex flex-col items-center gap-0.5">
-            {/* Name pill */}
+          <div className="pointer-events-none select-none flex flex-col items-center">
             <div
               style={{ backgroundColor: accentColor }}
               className="px-3 py-1 rounded-full shadow-lg"
@@ -490,10 +483,6 @@ export function NPCCharacter({
               <span className="text-white text-sm font-extrabold tracking-wide uppercase drop-shadow">
                 {character.displayName ?? archetype.displayName}
               </span>
-            </div>
-            {/* Role label */}
-            <div className="text-white/80 text-xs font-medium bg-black/50 px-2 py-0.5 rounded">
-              {roleLabel}
             </div>
           </div>
         </Html>
@@ -503,15 +492,15 @@ export function NPCCharacter({
       {overlaysVisible && !character.isSpeaking && !character.isListening && (
         <Html position={[0, 2.1, 0]} center distanceFactor={5}>
           {isActiveConversation ? (
-            <div className="pointer-events-none select-none text-green-400 text-xs font-semibold bg-black/60 px-2 py-0.5 rounded-full whitespace-nowrap">
-              ● In conversation
+            <div className="pointer-events-none select-none text-white/60 text-[11px] font-medium bg-black/50 px-2.5 py-0.5 rounded-full whitespace-nowrap tracking-wide">
+              talking
             </div>
           ) : (
             <div
               onClick={() => onInteract?.(instanceId)}
-              className="animate-pulse cursor-pointer select-none text-white text-xs font-bold bg-black/60 hover:bg-black/80 px-3 py-1 rounded-full whitespace-nowrap border border-white/30 transition-colors"
+              className="cursor-pointer select-none text-white text-[11px] font-semibold bg-black/55 hover:bg-black/75 px-3 py-1 rounded-full whitespace-nowrap border border-white/20 hover:border-white/40 transition-all tracking-wide"
             >
-              ▶ Talk
+              talk
             </div>
           )}
         </Html>
