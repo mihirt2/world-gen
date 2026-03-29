@@ -26,4 +26,4 @@ convex/_generated/
 apps/web/.agents/*
 apps/web/.claude/*
 apps/web/.kiro/*
-apps/web/convex/_generated/
+apps/web/convex/_generated/tasks/
