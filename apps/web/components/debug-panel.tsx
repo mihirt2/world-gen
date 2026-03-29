@@ -6,6 +6,7 @@ import type {
   CompiledSceneManifest,
   SceneSpecDraft,
   ValidationIssue,
+  VisualSeerReport,
 } from "@world-gen/scene-schema";
 
 type LegacyCompatibleManifest = Omit<
@@ -25,6 +26,8 @@ type DebugPanelProps = {
 export interface PlannerFeedback {
   text: string;
   issues: string[];
+  imagesAnalyzed?: number;
+  seerReport?: VisualSeerReport | null;
 }
 
 export interface PlannerIssue {

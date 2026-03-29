@@ -4,9 +4,16 @@ import { useState, useCallback, useEffect, useRef } from 'react';
 import { Canvas } from '@react-three/fiber';
 import { useThree } from '@react-three/fiber';
 import { OrbitControls, Environment, Grid } from '@react-three/drei';
+import * as THREE from 'three';
 import Link from 'next/link';
-import type { CompiledSceneManifest, SceneSpecDraft } from '@world-gen/scene-schema';
+import type {
+  CompiledSceneManifest,
+  SceneSpecDraft,
+  VisualSeerReport,
+  VisualViewCapture,
+} from '@world-gen/scene-schema';
 import { WorldModuleRenderer } from '@/components/scene/WorldModuleRenderer';
+import { buildSceneCaptureViews } from '@/lib/scene/captureViews';
 import {
   PlannerDebugDrawer,
   type PlannerFeedback,
@@ -15,29 +22,73 @@ import {
 
 // ─── Screenshot capture — must live inside <Canvas> to access useThree ────────
 interface ScreenshotCaptureProps {
-  onCapture: (base64: string) => void;
+  manifest: CompiledSceneManifest;
+  onCapture: (captures: VisualViewCapture[]) => Promise<void>;
+  disabled?: boolean;
 }
 
-function ScreenshotCapture({ onCapture }: ScreenshotCaptureProps) {
-  const { gl } = useThree();
+function ScreenshotCapture({ manifest, onCapture, disabled = false }: ScreenshotCaptureProps) {
+  const { gl, camera, scene } = useThree();
   const firedRef = useRef(false);
 
   useEffect(() => {
-    if (firedRef.current) return;
+    if (disabled || firedRef.current) return;
     const timer = setTimeout(() => {
-      if (firedRef.current) return;
+      if (disabled || firedRef.current) return;
       firedRef.current = true;
-      try {
-        const dataUrl = gl.domElement.toDataURL('image/png');
-        // Strip the "data:image/png;base64," prefix
-        const base64 = dataUrl.replace(/^data:image\/png;base64,/, '');
-        onCapture(base64);
-      } catch {
-        // Canvas may be tainted or unavailable — silently skip
-      }
-    }, 2000);
+
+      void (async () => {
+        const capturePlan = buildSceneCaptureViews(manifest);
+        const originalPosition = camera.position.clone();
+        const originalQuaternion = camera.quaternion.clone();
+        const captures: VisualViewCapture[] = [];
+
+        try {
+          for (const view of capturePlan) {
+            const yaw = THREE.MathUtils.degToRad(view.yaw_deg);
+            const pitch = THREE.MathUtils.degToRad(view.pitch_deg);
+            const horizontalDistance = Math.cos(pitch) * view.distance;
+            const target = new THREE.Vector3(...view.target);
+
+            camera.position.set(
+              target.x + Math.sin(yaw) * horizontalDistance,
+              target.y + Math.sin(pitch) * view.distance,
+              target.z + Math.cos(yaw) * horizontalDistance,
+            );
+            camera.lookAt(target);
+            camera.updateProjectionMatrix();
+            camera.updateMatrixWorld();
+            scene.updateMatrixWorld(true);
+            gl.render(scene, camera);
+            await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
+
+            const dataUrl = gl.domElement.toDataURL('image/png');
+            captures.push({
+              view_id: view.view_id,
+              yaw_deg: view.yaw_deg,
+              pitch_deg: view.pitch_deg,
+              distance: view.distance,
+              image_base64: dataUrl.replace(/^data:image\/png;base64,/, ''),
+            });
+          }
+
+          if (captures.length > 0) {
+            await onCapture(captures);
+          }
+        } catch (error) {
+          console.error('[create] screenshot capture failed', error);
+          firedRef.current = false;
+        } finally {
+          camera.position.copy(originalPosition);
+          camera.quaternion.copy(originalQuaternion);
+          camera.updateProjectionMatrix();
+          camera.updateMatrixWorld();
+          gl.render(scene, camera);
+        }
+      })();
+    }, 1500);
     return () => clearTimeout(timer);
-  }, [gl, onCapture]);
+  }, [camera, disabled, gl, manifest, onCapture, scene]);
 
   return null;
 }
@@ -72,31 +123,78 @@ export default function CreatePage() {
   const [errorMsg, setErrorMsg] = useState<string>('');
   const [loadingStep, setLoadingStep] = useState(0);
   const [feedback, setFeedback] = useState<PlannerFeedback | null>(null);
-  const capturedRef = useRef(false);
+  const captureStartedRef = useRef(false);
+  const revisionTriggeredRef = useRef(false);
 
-  const handleCapture = useCallback(async (base64: string) => {
-    if (!manifest || capturedRef.current) return;
-    capturedRef.current = true;
+  const handleCapture = useCallback(async (captures: VisualViewCapture[]) => {
+    if (!manifest || !draft || captureStartedRef.current) return;
+    captureStartedRef.current = true;
     try {
       const res = await fetch('/api/scene-feedback', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          screenshot_base64: base64,
+          screenshots: captures,
           manifest,
+          draft,
           original_prompt: prompt,
         }),
         signal: AbortSignal.timeout(30_000),
       });
       if (!res.ok) return;
-      const data = await res.json() as { ok: boolean; feedback: string; issues: string[] };
+      const data = await res.json() as {
+        ok: boolean;
+        feedback: string;
+        issues: string[];
+        images_analyzed?: number;
+        seer_report?: VisualSeerReport;
+      };
       if (data.ok && data.feedback) {
-        setFeedback({ text: data.feedback, issues: data.issues ?? [] });
+        setFeedback({
+          text: data.feedback,
+          issues: data.issues ?? [],
+          imagesAnalyzed: data.images_analyzed ?? captures.length,
+          seerReport: data.seer_report ?? null,
+        });
       }
+
+      if (!data.ok || !data.seer_report?.should_revise || revisionTriggeredRef.current) {
+        return;
+      }
+
+      revisionTriggeredRef.current = true;
+      const reviseRes = await fetch('/api/visual-revise', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          prompt: prompt.trim(),
+          draft,
+          manifest,
+          seer_report: data.seer_report,
+          max_iterations: 1,
+        }),
+        signal: AbortSignal.timeout(120_000),
+      });
+      const revised = await reviseRes.json() as PlannerResponse;
+      setPlannerResponse(revised);
+
+      if (!reviseRes.ok || revised.error) {
+        return;
+      }
+
+      const revisedManifest =
+        revised.compiled_manifest ??
+        revised.tool_results?.find(
+          (result) => result.tool_name === 'compile_scene' && result.ok && result.payload?.manifest,
+        )?.payload?.manifest ??
+        null;
+
+      setManifest(revisedManifest);
+      setDraft(revised.director_turn?.draft ?? draft);
     } catch {
       // Silently swallow — feedback is non-critical
     }
-  }, [manifest, prompt]);
+  }, [draft, manifest, prompt]);
 
   const handleBuild = useCallback(async () => {
     if (!prompt.trim() || pageState === 'loading') return;
@@ -107,7 +205,8 @@ export default function CreatePage() {
     setErrorMsg('');
     setFeedback(null);
     setPlannerResponse(null);
-    capturedRef.current = false;
+    captureStartedRef.current = false;
+    revisionTriggeredRef.current = false;
 
     let stepIdx = 0;
     setLoadingStep(stepIdx);
@@ -246,6 +345,7 @@ export default function CreatePage() {
           {/* 3D Canvas */}
           <Canvas
             camera={{ position: [0, 8, 18], fov: 50 }}
+            gl={{ preserveDrawingBuffer: true }}
             shadows
             className="absolute inset-0"
           >
@@ -256,7 +356,13 @@ export default function CreatePage() {
               minDistance={4}
               maxDistance={40}
             />
-            {manifest && <ScreenshotCapture onCapture={handleCapture} />}
+            {manifest && (
+              <ScreenshotCapture
+                manifest={manifest}
+                onCapture={handleCapture}
+                disabled={captureStartedRef.current || revisionTriggeredRef.current}
+              />
+            )}
           </Canvas>
 
           {/* Controls hint */}

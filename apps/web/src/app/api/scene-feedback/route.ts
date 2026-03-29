@@ -1,154 +1,451 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+
 import { NextRequest, NextResponse } from 'next/server';
-import OpenAI from 'openai';
-import type { CompiledSceneManifest } from '@world-gen/scene-schema';
+import {
+  parseVisualFeedbackRequest,
+  VisualFeedbackResponseSchema,
+  type CompiledSceneManifest,
+  type SceneSpecDraft,
+  type SupportedVisualControl,
+  type VisualFeedbackResponse,
+  type VisualNodeSummary,
+  type VisualSeerReport,
+  type VisualViewCapture,
+} from '@world-gen/scene-schema';
+import {
+  getAtmosphereSupportedVisualControls,
+  getLightSupportedVisualControls,
+  getModuleSupportedVisualControls,
+  getPropSupportedVisualControls,
+} from '@world-gen/asset-registry';
 
-// ─── POST /api/scene-feedback ─────────────────────────────────────────────────
-// Body: { screenshot_base64: string, manifest: CompiledSceneManifest, original_prompt: string }
-// Returns: { ok: boolean, feedback: string, issues: string[] }
+const OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
+const SEER_MODEL = process.env.OPENROUTER_SEER_MODEL ?? 'google/gemini-3-flash-preview';
+const APP_TITLE = 'world-gen';
 
-interface FeedbackRequestBody {
-  screenshot_base64: string | null;
-  manifest: CompiledSceneManifest;
-  original_prompt: string;
+type LegacyFeedbackBody = {
+  screenshot_base64?: string | null;
+  manifest?: CompiledSceneManifest;
+  original_prompt?: string;
+  draft?: SceneSpecDraft;
+  screenshots?: VisualViewCapture[];
+};
+
+let cachedPrompt: string | null = null;
+
+function loadSystemPrompt(): string {
+  if (cachedPrompt) {
+    return cachedPrompt;
+  }
+
+  const promptPath = path.join(process.cwd(), 'prompts', 'seer_system.md');
+  cachedPrompt = readFileSync(promptPath, 'utf8');
+  return cachedPrompt;
 }
 
-interface FeedbackResponse {
-  ok: boolean;
-  feedback: string;
-  issues: string[];
-}
+function normalizeRequest(body: LegacyFeedbackBody) {
+  const screenshots =
+    body.screenshots && body.screenshots.length > 0
+      ? body.screenshots
+      : body.screenshot_base64
+        ? [
+            {
+              view_id: 'single_view',
+              yaw_deg: 0,
+              pitch_deg: 20,
+              distance: 12,
+              image_base64: body.screenshot_base64,
+            },
+          ]
+        : [];
 
-const VISION_MODEL =
-  process.env.OPENROUTER_VISION_MODEL ?? 'google/gemini-2.0-flash-001';
-
-function getClient(): OpenAI {
-  const apiKey = process.env.OPENROUTER_API_KEY;
-  if (!apiKey) throw new Error('OPENROUTER_API_KEY is not set');
-  return new OpenAI({
-    baseURL: 'https://openrouter.ai/api/v1',
-    apiKey,
-    defaultHeaders: {
-      'HTTP-Referer': 'http://localhost:3000',
-      'X-Title': 'world-gen',
-    },
+  return parseVisualFeedbackRequest({
+    original_prompt: body.original_prompt,
+    manifest: body.manifest,
+    draft: body.draft,
+    screenshots,
+    render_node_summaries: summarizeRenderNodes(body.manifest),
   });
 }
 
-function buildVisionPrompt(manifest: CompiledSceneManifest, originalPrompt: string): string {
-  const moduleCount = manifest.modules.length;
-  const propCount = manifest.props.length;
-  const budget = manifest.budget;
+function summarizeRenderNodes(manifest: CompiledSceneManifest | undefined): VisualNodeSummary[] {
+  if (!manifest?.render_plan) {
+    return [];
+  }
 
-  return `You are K2, a visual scene critic for a 3D world engine. You are analyzing a rendered screenshot of a generated 3D scene.
+  return manifest.render_plan.nodes.map((node) => {
+    if (node.kind === 'module_recipe') {
+      return {
+        node_id: node.node_id,
+        kind: node.kind,
+        template_id: node.template_id,
+        theme_variant: node.theme_variant,
+        current_values: {
+          size: node.size,
+          rotation: node.transform.rotation,
+          surface_id: node.surface_id,
+          params: node.params,
+          scatter_layers: node.scatter_layers,
+          style: node.style ?? null,
+        },
+        supported_controls: getModuleSupportedVisualControls(node.source_module_id),
+      };
+    }
 
-ORIGINAL USER PROMPT: "${originalPrompt}"
+    if (node.kind === 'prop_recipe') {
+      return {
+        node_id: node.node_id,
+        kind: node.kind,
+        template_id: node.template_id,
+        theme_variant: node.theme_variant,
+        current_values: {
+          world_position: node.world_position,
+          anchor_offset: node.anchor_offset ?? null,
+          rotation: node.rotation ?? null,
+          scale: node.scale ?? null,
+          params: node.params,
+          style: node.style ?? null,
+        },
+        supported_controls: getPropSupportedVisualControls(node.source_prop_id),
+      };
+    }
 
-SCENE MANIFEST METADATA:
-- World family: ${manifest.world_family}
-- Modules: ${moduleCount}
-- Props: ${propCount}
-- Budget: ${budget.total_points}/${budget.max_budget_points} points
-
-Your task: Look at the screenshot and evaluate this scene critically.
-
-Answer these specific questions:
-1. Does the visual output match the user's stated prompt? What's present, what's missing?
-2. Are there any visible layout or spatial problems (e.g., objects overlapping, floating, misplaced)?
-3. Does the lighting and atmosphere feel appropriate for the described world?
-4. What concrete improvements would make this scene better match the prompt?
-
-Respond with a JSON object in this exact format (no markdown, no code fences):
-{
-  "feedback": "<2-4 sentence overall visual analysis>",
-  "issues": ["<specific issue 1>", "<specific issue 2>"]
-}
-
-Keep issues to the most important 1-3 actionable items. If the scene looks good, issues can be an empty array.`;
-}
-
-function parseFeedbackResponse(raw: string): { feedback: string; issues: string[] } {
-  const cleaned = raw.replace(/```(?:json)?\n?/g, '').trim();
-
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(cleaned);
-  } catch {
-    // Model returned non-JSON — treat full response as feedback text
     return {
-      feedback: raw.slice(0, 600),
-      issues: [],
+      node_id: node.node_id,
+      kind: node.kind,
+      current_values: {
+        position: node.position ?? null,
+        color: node.color,
+        intensity: node.intensity,
+        distance: node.distance ?? null,
+      },
+      supported_controls: getLightSupportedVisualControls(),
     };
-  }
-
-  if (typeof parsed !== 'object' || parsed === null) {
-    return { feedback: 'Visual analysis returned an unexpected format.', issues: [] };
-  }
-
-  const obj = parsed as Record<string, unknown>;
-  const feedback = typeof obj.feedback === 'string' ? obj.feedback : 'No feedback text returned.';
-  const issues = Array.isArray(obj.issues)
-    ? obj.issues.filter((x): x is string => typeof x === 'string')
-    : [];
-
-  return { feedback, issues };
+  });
 }
 
-export async function POST(request: NextRequest): Promise<NextResponse<FeedbackResponse>> {
-  // Parse body
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return NextResponse.json({ ok: false, feedback: 'Invalid JSON body.', issues: [] }, { status: 400 });
+function buildSeerUserText(
+  manifest: CompiledSceneManifest,
+  originalPrompt: string,
+  draft: SceneSpecDraft | undefined,
+  renderNodeSummaries: VisualNodeSummary[],
+): string {
+  const atmosphereControls = getAtmosphereSupportedVisualControls();
+
+  return [
+    `ORIGINAL USER PROMPT:\n${originalPrompt}`,
+    `CURRENT SCENE SUMMARY:\n${JSON.stringify({
+      scene_id: manifest.scene_id,
+      world_family: manifest.world_family,
+      module_count: manifest.modules.length,
+      prop_count: manifest.props.length,
+      light_count: manifest.render_plan.nodes.filter((node) => node.kind === 'light').length,
+      atmosphere: manifest.atmosphere,
+      budget: manifest.budget,
+      draft_visual_overrides: draft?.visual_overrides ?? null,
+    }, null, 2)}`,
+    `RENDER NODE SUMMARIES:\n${JSON.stringify(renderNodeSummaries, null, 2)}`,
+    `ATMOSPHERE CONTROLS:\n${JSON.stringify(atmosphereControls, null, 2)}`,
+    'TASK:',
+    '- Evaluate the rendered scene across all provided views.',
+    '- Judge prompt match, focal hierarchy, spacing, scale, lighting, atmosphere, and clutter.',
+    '- Suggest only supported visual changes.',
+    '- If the scene is already good, set should_revise to false and keep the override patch empty.',
+  ].join('\n\n');
+}
+
+function seerResponseFormat() {
+  return {
+    type: 'json_schema',
+    json_schema: {
+      name: 'seer_report',
+      strict: true,
+      schema: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          summary: { type: 'string' },
+          overall_score: { type: 'number', minimum: 0, maximum: 1 },
+          should_revise: { type: 'boolean' },
+          confidence: { type: 'number', minimum: 0, maximum: 1 },
+          blocking_visual_issues: {
+            type: 'array',
+            items: { type: 'string' },
+          },
+          recommended_revisions: {
+            type: 'array',
+            items: { type: 'string' },
+          },
+          view_findings: {
+            type: 'array',
+            items: {
+              type: 'object',
+              additionalProperties: false,
+              properties: {
+                view_id: { type: 'string' },
+                summary: { type: 'string' },
+                issues: {
+                  type: 'array',
+                  items: { type: 'string' },
+                },
+              },
+              required: ['view_id', 'summary', 'issues'],
+            },
+          },
+          visual_override_patch: {
+            type: 'object',
+            additionalProperties: false,
+            properties: {
+              module_overrides: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  additionalProperties: false,
+                  properties: {
+                    node_id: { type: 'string' },
+                    size: {
+                      type: 'array',
+                      items: { type: 'number' },
+                      minItems: 3,
+                      maxItems: 3,
+                    },
+                    rotation: {
+                      type: 'array',
+                      items: { type: 'number' },
+                      minItems: 3,
+                      maxItems: 3,
+                    },
+                    surface_id: { type: 'string' },
+                    style: {
+                      type: 'object',
+                      additionalProperties: false,
+                      properties: {
+                        base_color: { type: 'string' },
+                        accent_color: { type: 'string' },
+                        emissive_color: { type: 'string' },
+                        emissive_intensity: { type: 'number' },
+                      },
+                    },
+                    params: {
+                      type: 'object',
+                      additionalProperties: {
+                        type: ['string', 'number', 'boolean'],
+                      },
+                    },
+                  },
+                  required: ['node_id'],
+                },
+              },
+              prop_overrides: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  additionalProperties: false,
+                  properties: {
+                    node_id: { type: 'string' },
+                    world_position: {
+                      type: 'array',
+                      items: { type: 'number' },
+                      minItems: 3,
+                      maxItems: 3,
+                    },
+                    anchor_offset: {
+                      type: 'array',
+                      items: { type: 'number' },
+                      minItems: 3,
+                      maxItems: 3,
+                    },
+                    rotation: {
+                      type: 'array',
+                      items: { type: 'number' },
+                      minItems: 3,
+                      maxItems: 3,
+                    },
+                    scale: {
+                      type: 'array',
+                      items: { type: 'number' },
+                      minItems: 3,
+                      maxItems: 3,
+                    },
+                    style: {
+                      type: 'object',
+                      additionalProperties: false,
+                      properties: {
+                        base_color: { type: 'string' },
+                        accent_color: { type: 'string' },
+                        emissive_color: { type: 'string' },
+                        emissive_intensity: { type: 'number' },
+                      },
+                    },
+                    params: {
+                      type: 'object',
+                      additionalProperties: {
+                        type: ['string', 'number', 'boolean'],
+                      },
+                    },
+                  },
+                  required: ['node_id'],
+                },
+              },
+              light_overrides: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  additionalProperties: false,
+                  properties: {
+                    node_id: { type: 'string' },
+                    position: {
+                      type: 'array',
+                      items: { type: 'number' },
+                      minItems: 3,
+                      maxItems: 3,
+                    },
+                    color: { type: 'string' },
+                    intensity: { type: 'number' },
+                    distance: { type: 'number' },
+                  },
+                  required: ['node_id'],
+                },
+              },
+              atmosphere_override: {
+                type: 'object',
+                additionalProperties: false,
+                properties: {
+                  skybox: { type: 'string' },
+                  lighting: { type: 'string' },
+                  fog_density: { type: 'number' },
+                  ambient_audio: { type: 'string' },
+                },
+              },
+            },
+            required: ['module_overrides', 'prop_overrides', 'light_overrides'],
+          },
+        },
+        required: [
+          'summary',
+          'overall_score',
+          'should_revise',
+          'confidence',
+          'blocking_visual_issues',
+          'recommended_revisions',
+          'view_findings',
+          'visual_override_patch',
+        ],
+      },
+    },
+  };
+}
+
+async function callSeer(
+  prompt: string,
+  manifest: CompiledSceneManifest,
+  draft: SceneSpecDraft | undefined,
+  screenshots: VisualViewCapture[],
+  renderNodeSummaries: VisualNodeSummary[],
+): Promise<VisualSeerReport> {
+  const apiKey = process.env.OPENROUTER_API_KEY;
+  if (!apiKey) {
+    throw new Error('OPENROUTER_API_KEY is not set');
   }
 
-  if (typeof body !== 'object' || body === null) {
-    return NextResponse.json({ ok: false, feedback: 'Request body must be a JSON object.', issues: [] }, { status: 400 });
-  }
-
-  const { screenshot_base64, manifest, original_prompt } = body as Partial<FeedbackRequestBody>;
-
-  if (typeof original_prompt !== 'string' || original_prompt.trim() === '') {
-    return NextResponse.json({ ok: false, feedback: 'Missing original_prompt.', issues: [] }, { status: 400 });
-  }
-
-  if (typeof manifest !== 'object' || manifest === null) {
-    return NextResponse.json({ ok: false, feedback: 'Missing manifest.', issues: [] }, { status: 400 });
-  }
-
-  // Build message content — screenshot is optional (server-side calls omit it)
-  type ContentPart =
-    | { type: 'text'; text: string }
-    | { type: 'image_url'; image_url: { url: string } };
-
-  const contentParts: ContentPart[] = [];
-  if (typeof screenshot_base64 === 'string' && screenshot_base64.length > 0) {
-    contentParts.push({
+  const userContent = [
+    {
+      type: 'text',
+      text: buildSeerUserText(manifest, prompt, draft, renderNodeSummaries),
+    },
+    ...screenshots.map((shot) => ({
       type: 'image_url',
-      image_url: { url: `data:image/png;base64,${screenshot_base64}` },
-    });
+      image_url: {
+        url: `data:image/png;base64,${shot.image_base64}`,
+      },
+    })),
+  ];
+
+  const response = await fetch(OPENROUTER_URL, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      'Content-Type': 'application/json',
+      'HTTP-Referer': 'http://localhost:3001',
+      'X-OpenRouter-Title': APP_TITLE,
+    },
+    body: JSON.stringify({
+      model: SEER_MODEL,
+      response_format: seerResponseFormat(),
+      messages: [
+        { role: 'system', content: loadSystemPrompt() },
+        { role: 'user', content: userContent },
+      ],
+      temperature: 0.2,
+    }),
+  });
+
+  if (!response.ok) {
+    const text = await response.text();
+    throw new Error(`OpenRouter seer failed: ${response.status} ${text}`);
   }
-  contentParts.push({ type: 'text', text: buildVisionPrompt(manifest, original_prompt.trim()) });
 
-  // Call K2 vision model
+  const payload = await response.json() as {
+    choices?: Array<{ message?: { content?: string } }>;
+  };
+  const raw = payload.choices?.[0]?.message?.content;
+
+  if (typeof raw !== 'string' || raw.trim().length === 0) {
+    throw new Error('OpenRouter seer returned empty content');
+  }
+
+  const parsed = JSON.parse(raw) as VisualSeerReport;
+  return parsed;
+}
+
+function formatFeedback(report: VisualSeerReport): string {
+  const revisions = report.recommended_revisions.slice(0, 3).join(' ');
+  return [report.summary, revisions].filter(Boolean).join(' ');
+}
+
+export async function POST(request: NextRequest): Promise<NextResponse<VisualFeedbackResponse>> {
+  let body: LegacyFeedbackBody;
+
   try {
-    const client = getClient();
+    body = await request.json() as LegacyFeedbackBody;
+  } catch {
+    return NextResponse.json(
+      { ok: false, feedback: 'Invalid JSON body.', issues: [], images_analyzed: 0 },
+      { status: 400 },
+    );
+  }
 
-    const completion = await client.chat.completions.create({
-      model: VISION_MODEL,
-      messages: [{ role: 'user', content: contentParts }],
-      temperature: 0.3,
-      max_tokens: 500,
+  try {
+    const normalized = normalizeRequest(body);
+    const seerReport = await callSeer(
+      normalized.original_prompt,
+      normalized.manifest,
+      normalized.draft,
+      normalized.screenshots,
+      normalized.render_node_summaries,
+    );
+
+    const response = VisualFeedbackResponseSchema.parse({
+      ok: true,
+      feedback: formatFeedback(seerReport),
+      issues: [
+        ...seerReport.blocking_visual_issues,
+        ...seerReport.recommended_revisions,
+      ],
+      seer_report: seerReport,
+      images_analyzed: normalized.screenshots.length,
     });
 
-    const raw = completion.choices[0]?.message?.content ?? '';
-    const { feedback, issues } = parseFeedbackResponse(raw);
-
-    return NextResponse.json({ ok: true, feedback, issues });
-  } catch (err) {
-    // Graceful degradation — never crash the UI
-    const message = err instanceof Error ? err.message : String(err);
-    console.error('[scene-feedback] Vision model call failed:', message);
-    return NextResponse.json({ ok: false, feedback: 'Visual critique unavailable', issues: [] });
+    return NextResponse.json(response);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    console.error('[scene-feedback] seer call failed:', message);
+    return NextResponse.json({
+      ok: false,
+      feedback: 'Visual critique unavailable',
+      issues: [],
+      images_analyzed: Array.isArray(body.screenshots) ? body.screenshots.length : body.screenshot_base64 ? 1 : 0,
+    });
   }
 }
