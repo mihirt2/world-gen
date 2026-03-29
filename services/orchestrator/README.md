@@ -1,83 +1,82 @@
 # Orchestrator Service
 
-This service is the active prompt-to-scene planner for `/create`.
+Python FastAPI service that powers the prompt-to-scene pipeline for `/create`.
 
-It is no longer just a thin scaffold. The current planner can:
+## How It Works
 
-- infer prompt intent
-- fetch the live module/prop catalog through the web tool bridge
-- ask K2 to emit a `SceneSpecDraft`
-- run an OpenRouter/Hermes tool loop over deterministic engine tools
-- optionally request a visual critique pass and retry once
-- return the final `compiled_manifest` when compilation succeeds
+`POST /plan` runs a multi-phase agent loop:
 
-## Current Request Flow
+1. **Intent inference** — extract environment tags, mood, complexity from the prompt
+2. **Catalog fetch** — parallel `list_modules` + `list_props` from the web tool bridge
+3. **Director draft** — Gemini 2.5 Pro generates a `SceneSpecDraft` JSON using the live catalog
+4. **Preflight repairs** — deterministic auto-layout and prop anchor fixes
+5. **Hermes refinement** — Gemini 3 Flash calls tools iteratively (validate → fix → compile)
+6. **Optional critique** — `SceneFeedbackClient` if `SCENE_FEEDBACK_ENABLED=true` (off by default)
 
-`POST /plan`
+Returns `PlannerResponse` with `compiled_manifest`, `director_turn`, `tool_results`, `planner_trace`.
 
-1. Infer `PromptIntent` from the user prompt.
-2. Ask K2 for an initial scene draft, using the live asset catalog when available.
-3. Let Hermes call bounded tools through the tool bridge until validation/compilation succeeds or the iteration budget is exhausted.
-4. Optionally run `SceneFeedbackClient` against the compiled manifest.
-5. Return:
-   - `director_turn`
-   - `tool_results`
-   - `feedback_critique`
-   - `compiled_manifest`
+## Models
+
+| Role | Model | Env Var |
+|---|---|---|
+| Director (draft generation) | `google/gemini-2.5-pro` | `OPENROUTER_DIRECTOR_MODEL` |
+| Hermes (tool-calling refinement) | `google/gemini-3-flash-preview` | `OPENROUTER_HERMES_MODEL` |
+| Critic (unused by default) | `mistralai/mistral-small-2603` | `OPENROUTER_CRITIC_MODEL` |
+| K2-Think (fallback only) | `MBZUAI-IFM/K2-Think-v2` | `K2_THINK_MODEL` |
+
+All models accessed via OpenRouter except K2-Think which has its own API.
 
 ## Routes
 
-- `GET /health`
-- `POST /plan`
+- `GET /health` — returns provider status
+- `POST /plan` — main planning endpoint
 
 ## Tool Surface
 
-The planner exposes OpenAI-compatible tool specs for the deterministic engine:
+11 tools exposed to the LLM via OpenAI function-calling format:
 
-- `list_modules`
-- `list_props`
-- `get_module_details`
-- `get_prop_details`
-- `auto_layout_scene`
-- `suggest_prop_placements`
-- `inspect_scene`
-- `validate_scene`
-- `compile_scene`
+| Tool | Handled By | Purpose |
+|---|---|---|
+| `list_modules` | Bridge | Discover modules by world_family/tags |
+| `list_props` | Bridge | Discover props |
+| `get_module_details` | Bridge | Exact connectors/anchors for a module |
+| `get_prop_details` | Bridge | Required tags + budget for a prop |
+| `auto_layout_scene` | Bridge | Snap modules into connected layout |
+| `suggest_prop_placements` | Bridge | Valid anchor candidates for props |
+| `apply_draft_patch` | **Python** | Commit layout/atmosphere/props changes |
+| `apply_prop_placements` | **Python** | Merge prop placements into draft |
+| `inspect_scene` | Bridge | Check overlaps, budget, gaps |
+| `validate_scene` | Bridge | Full structural validation |
+| `compile_scene` | Bridge | Compile to runtime manifest |
 
-Tool execution is delegated to the web app's `/api/tools/execute` route through `ToolBridgeClient`.
+"Bridge" = delegated to `http://localhost:3001/api/tools/execute` (Next.js → world-engine).
+"Python" = handled in-process by `planner.py`.
 
 ## Environment
 
-Use `services/orchestrator/.env.example` as the template.
+Copy `.env.example` to `.env` and fill in API keys.
 
-Important settings:
+| Variable | Default | Notes |
+|---|---|---|
+| `OPENROUTER_API_KEY` | — | Required |
+| `OPENROUTER_DIRECTOR_MODEL` | `openrouter/auto` | Gemini 2.5 Pro recommended |
+| `OPENROUTER_HERMES_MODEL` | `openrouter/auto` | Gemini 3 Flash recommended |
+| `TOOL_BRIDGE_URL` | `http://localhost:3000` | Set to wherever Next.js runs (currently :3001) |
+| `PLANNER_MAX_ITERATIONS` | `3` | Hermes gets 3× this many tool turns |
+| `PLANNER_TIMEOUT_SECONDS` | `30` | Per-call timeout for httpx |
+| `SCENE_FEEDBACK_ENABLED` | `false` | Enable vision critique after compile |
+| `K2_THINK_API_KEY_2` | — | Optional fallback |
 
-- `K2_THINK_API_KEY_2` or `K2_THINK_API_KEY`
-- `K2_THINK_MODEL`
-- `OPENROUTER_API_KEY`
-- `OPENROUTER_DIRECTOR_MODEL`
-- `OPENROUTER_CRITIC_MODEL`
-- `OPENROUTER_HERMES_MODEL`
-- `TOOL_BRIDGE_URL`
-- `SCENE_FEEDBACK_ENABLED`
-- `PLANNER_MAX_ITERATIONS`
-- `PLANNER_TIMEOUT_SECONDS`
-
-The service prefers `K2_THINK_API_KEY_2` when both K2 env names are present.
-
-## Verification Commands
-
-From `services/orchestrator`:
+## Running
 
 ```bash
-PYTHONPATH=. uv run --project . --extra dev pytest
-uv run --project . uvicorn app.main:app --reload
+cd services/orchestrator
+uv run --project . uvicorn app.main:app --reload --port 8000
 ```
 
-From the repo root:
+## Tests
 
 ```bash
-pnpm test
-pnpm typecheck
-pnpm build
+cd services/orchestrator
+uv run --project . --extra dev pytest
 ```
