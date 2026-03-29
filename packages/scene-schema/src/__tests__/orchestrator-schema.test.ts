@@ -1,14 +1,15 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  BridgeToolCallSchema,
   CompiledSceneManifestSchema,
   parsePlanningRequest,
   parseVisualFeedbackRequest,
   parseVisualRevisionRequest,
   PlanningResponseSchema,
+  PlannerToolCallSchema,
   ResolvedAnchorSchema,
   RuntimeSocketSchema,
-  ScenePlanningToolCallSchema,
 } from "../index";
 
 const validDraft = {
@@ -66,7 +67,7 @@ describe("orchestrator schema", () => {
   });
 
   it("rejects unknown tool calls", () => {
-    const result = ScenePlanningToolCallSchema.safeParse({
+    const result = PlannerToolCallSchema.safeParse({
       tool_name: "delete_files",
       arguments: {},
     });
@@ -100,26 +101,111 @@ describe("orchestrator schema", () => {
         {
           tool_name: "validate_scene",
           ok: true,
-          issues: [],
-          budget: {
-            module_points: 5,
-            prop_points: 0,
-            total_points: 5,
-            max_budget_points: 20,
+          payload: {
+            tool_name: "validate_scene",
+            ok: true,
+            issues: [],
+            budget: {
+              module_points: 5,
+              prop_points: 0,
+              total_points: 5,
+              max_budget_points: 20,
+            },
           },
         },
       ],
       validation_issues: [],
+      planner_trace: {
+        request_id: "req-123",
+        preflight_actions: [],
+        iteration_count: 1,
+        termination_reason: "compiled",
+        stage_latencies_ms: {},
+        seer_views_captured: 0,
+        visual_revision_applied: false,
+      },
     });
 
     expect(result.success).toBe(true);
   });
 
+  it("accepts planner-local tool calls while keeping the bridge surface bounded", () => {
+    const plannerResult = PlannerToolCallSchema.safeParse({
+      tool_name: "apply_draft_patch",
+      arguments: {
+        props: [],
+      },
+    });
+    const bridgeResult = BridgeToolCallSchema.safeParse({
+      tool_name: "apply_draft_patch",
+      arguments: {
+        props: [],
+      },
+    });
+
+    expect(plannerResult.success).toBe(true);
+    expect(bridgeResult.success).toBe(false);
+  });
+
   it("accepts drafts with a null atmosphere visual override", () => {
-    const result = ScenePlanningToolCallSchema.safeParse({
+    const result = BridgeToolCallSchema.safeParse({
       tool_name: "validate_scene",
       arguments: {
         draft: validDraft,
+      },
+    });
+
+    expect(result.success).toBe(true);
+  });
+
+  it("accepts planner responses with python-local tool results", () => {
+    const result = PlanningResponseSchema.safeParse({
+      provider: "openrouter",
+      director_turn: {
+        intent: {
+          prompt: "Moonlit magical forest with lanterns.",
+          environment_tags: ["forest"],
+          mood_tags: ["moonlit"],
+          object_motifs: ["lanterns"],
+          complexity: "medium",
+        },
+        draft: validDraft,
+        tool_calls: [
+          {
+            tool_name: "apply_prop_placements",
+            arguments: {
+              placements: [{ prop_id: "lantern_hanging", anchor_ref: "m1.anchor_lantern_02" }],
+              mode: "append",
+            },
+          },
+        ],
+      },
+      tool_results: [
+        {
+          tool_name: "apply_prop_placements",
+          ok: true,
+          payload: {
+            ok: true,
+            accepted: [{ prop_id: "lantern_hanging", anchor_ref: "m1.anchor_lantern_02" }],
+            rejected: [],
+            prop_count: 1,
+            budget_used_props: 2,
+            draft: {
+              ...validDraft,
+              props: [{ prop_id: "lantern_hanging", anchor_ref: "m1.anchor_lantern_02" }],
+            },
+          },
+        },
+      ],
+      validation_issues: [],
+      planner_trace: {
+        request_id: "req-456",
+        preflight_actions: [],
+        iteration_count: 1,
+        termination_reason: "compiled",
+        stage_latencies_ms: {},
+        seer_views_captured: 0,
+        visual_revision_applied: false,
       },
     });
 

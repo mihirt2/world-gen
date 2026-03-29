@@ -11,7 +11,8 @@
  * `npx convex dev` this file will be replaced with a properly-typed version.
  */
 
+// Runtime-safe placeholders until `npx convex dev` regenerates this module.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export declare const api: any;
+export const api: any = {};
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export declare const internal: any;
+export const internal: any = {};

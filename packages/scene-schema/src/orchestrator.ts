@@ -1,12 +1,16 @@
 import { z } from "zod";
 
 import {
+  AtmosphereSchema,
   BudgetReportSchema,
   CompiledSceneManifestSchema,
+  ConstraintsSchema,
   LayoutConnectionSchema,
   LayoutModuleSchema,
+  PropRequestSchema,
   SceneSpecDraftSchema,
   SupportedVisualControlSchema,
+  UISchema,
   ValidationIssueSchema,
   Vector3Schema,
   VisualOverridesSchema,
@@ -154,6 +158,31 @@ export const SuggestPropPlacementsToolArgumentsSchema = z.object({
   draft: SceneSpecDraftSchema,
 });
 
+const DraftPatchSectionsSchema = z.object({
+  modules: z.array(LayoutModuleSchema),
+  connections: z.array(LayoutConnectionSchema),
+  props: z.array(PropRequestSchema),
+  atmosphere: AtmosphereSchema,
+  ui: UISchema,
+  constraints: ConstraintsSchema,
+  visual_overrides: VisualOverridesSchema,
+});
+
+export const ApplyDraftPatchToolArgumentsSchema = DraftPatchSectionsSchema.partial().extend({
+  draft: SceneSpecDraftSchema.optional(),
+}).refine(
+  (value) => Object.keys(value).filter((key) => key !== "draft").length > 0,
+  {
+    message: "apply_draft_patch requires at least one draft section to replace.",
+  },
+);
+
+export const ApplyPropPlacementsToolArgumentsSchema = z.object({
+  draft: SceneSpecDraftSchema.optional(),
+  placements: z.array(PropRequestSchema).default([]),
+  mode: z.enum(["append", "replace"]).default("append"),
+});
+
 export const InspectSceneToolArgumentsSchema = z.object({
   draft: SceneSpecDraftSchema,
 });
@@ -260,92 +289,210 @@ export const GetVisualControlsToolResultSchema = z.object({
   controls: z.array(SupportedVisualControlSchema),
 });
 
-export const ScenePlanningToolCallSchema = z.discriminatedUnion("tool_name", [
-  z.object({
-    tool_name: z.literal("list_modules"),
-    arguments: ListModulesToolArgumentsSchema,
-  }),
-  z.object({
-    tool_name: z.literal("get_module_details"),
-    arguments: GetModuleDetailsToolArgumentsSchema,
-  }),
-  z.object({
-    tool_name: z.literal("list_props"),
-    arguments: ListPropsToolArgumentsSchema,
-  }),
-  z.object({
-    tool_name: z.literal("get_prop_details"),
-    arguments: GetPropDetailsToolArgumentsSchema,
-  }),
-  z.object({
-    tool_name: z.literal("auto_layout_scene"),
-    arguments: AutoLayoutSceneToolArgumentsSchema,
-  }),
-  z.object({
-    tool_name: z.literal("suggest_prop_placements"),
-    arguments: SuggestPropPlacementsToolArgumentsSchema,
-  }),
-  z.object({
-    tool_name: z.literal("inspect_scene"),
-    arguments: InspectSceneToolArgumentsSchema,
-  }),
-  z.object({
-    tool_name: z.literal("validate_scene"),
-    arguments: ValidateSceneToolArgumentsSchema,
-  }),
-  z.object({
-    tool_name: z.literal("compile_scene"),
-    arguments: CompileSceneToolArgumentsSchema,
-  }),
-  z.object({
+const ListModulesToolCallSchema = z.object({
+  tool_name: z.literal("list_modules"),
+  arguments: ListModulesToolArgumentsSchema,
+});
+
+const GetModuleDetailsToolCallSchema = z.object({
+  tool_name: z.literal("get_module_details"),
+  arguments: GetModuleDetailsToolArgumentsSchema,
+});
+
+const ListPropsToolCallSchema = z.object({
+  tool_name: z.literal("list_props"),
+  arguments: ListPropsToolArgumentsSchema,
+});
+
+const GetPropDetailsToolCallSchema = z.object({
+  tool_name: z.literal("get_prop_details"),
+  arguments: GetPropDetailsToolArgumentsSchema,
+});
+
+const AutoLayoutSceneToolCallSchema = z.object({
+  tool_name: z.literal("auto_layout_scene"),
+  arguments: AutoLayoutSceneToolArgumentsSchema,
+});
+
+const SuggestPropPlacementsToolCallSchema = z.object({
+  tool_name: z.literal("suggest_prop_placements"),
+  arguments: SuggestPropPlacementsToolArgumentsSchema,
+});
+
+const ApplyDraftPatchToolCallSchema = z.object({
+  tool_name: z.literal("apply_draft_patch"),
+  arguments: ApplyDraftPatchToolArgumentsSchema,
+});
+
+const ApplyPropPlacementsToolCallSchema = z.object({
+  tool_name: z.literal("apply_prop_placements"),
+  arguments: ApplyPropPlacementsToolArgumentsSchema,
+});
+
+const InspectSceneToolCallSchema = z.object({
+  tool_name: z.literal("inspect_scene"),
+  arguments: InspectSceneToolArgumentsSchema,
+});
+
+const ValidateSceneToolCallSchema = z.object({
+  tool_name: z.literal("validate_scene"),
+  arguments: ValidateSceneToolArgumentsSchema,
+});
+
+const CompileSceneToolCallSchema = z.object({
+  tool_name: z.literal("compile_scene"),
+  arguments: CompileSceneToolArgumentsSchema,
+});
+
+const GetVisualControlsToolCallSchema = z.object({
   tool_name: z.literal("get_visual_controls"),
   arguments: GetVisualControlsToolArgumentsSchema,
-}),
+});
+
+const bridgeToolCallSchemas = [
+  ListModulesToolCallSchema,
+  GetModuleDetailsToolCallSchema,
+  ListPropsToolCallSchema,
+  GetPropDetailsToolCallSchema,
+  AutoLayoutSceneToolCallSchema,
+  SuggestPropPlacementsToolCallSchema,
+  InspectSceneToolCallSchema,
+  ValidateSceneToolCallSchema,
+  CompileSceneToolCallSchema,
+  GetVisualControlsToolCallSchema,
+] as const;
+
+export const BridgeToolCallSchema = z.discriminatedUnion("tool_name", bridgeToolCallSchemas);
+
+export const PlannerToolCallSchema = z.discriminatedUnion("tool_name", [
+  ...bridgeToolCallSchemas,
+  ApplyDraftPatchToolCallSchema,
+  ApplyPropPlacementsToolCallSchema,
 ]);
 
-export const ScenePlanningToolResultSchema = z.discriminatedUnion("tool_name", [
-  z.object({
-    tool_name: z.literal("list_modules"),
-    ok: z.literal(true),
-    modules: z.array(ModuleCatalogSummarySchema),
-  }),
-  z.object({
-    tool_name: z.literal("get_module_details"),
-    ok: z.literal(true),
-    module: ModuleDetailsSchema,
-  }),
-  z.object({
-    tool_name: z.literal("list_props"),
-    ok: z.literal(true),
-    props: z.array(PropCatalogSummarySchema),
-  }),
-  z.object({
-    tool_name: z.literal("get_prop_details"),
-    ok: z.literal(true),
-    prop: PropDetailsSchema,
-  }),
+const ListModulesToolResultSchema = z.object({
+  tool_name: z.literal("list_modules"),
+  ok: z.literal(true),
+  modules: z.array(ModuleCatalogSummarySchema),
+});
+
+const GetModuleDetailsToolResultSchema = z.object({
+  tool_name: z.literal("get_module_details"),
+  ok: z.literal(true),
+  module: ModuleDetailsSchema,
+});
+
+const ListPropsToolResultSchema = z.object({
+  tool_name: z.literal("list_props"),
+  ok: z.literal(true),
+  props: z.array(PropCatalogSummarySchema),
+});
+
+const GetPropDetailsToolResultSchema = z.object({
+  tool_name: z.literal("get_prop_details"),
+  ok: z.literal(true),
+  prop: PropDetailsSchema,
+});
+
+const ValidateSceneToolResultSchema = z.object({
+  tool_name: z.literal("validate_scene"),
+  ok: z.boolean(),
+  issues: z.array(ValidationIssueSchema),
+  budget: BudgetReportSchema.optional(),
+});
+
+const CompileSceneToolResultSchema = z.object({
+  tool_name: z.literal("compile_scene"),
+  ok: z.boolean(),
+  issues: z.array(ValidationIssueSchema),
+  manifest: CompiledSceneManifestSchema.optional(),
+});
+
+const ApplyDraftPatchToolResultSchema = z.object({
+  tool_name: z.literal("apply_draft_patch"),
+  ok: z.boolean(),
+  changed_fields: z.array(z.enum([
+    "modules",
+    "connections",
+    "props",
+    "atmosphere",
+    "ui",
+    "constraints",
+    "visual_overrides",
+  ])).default([]),
+  draft: SceneSpecDraftSchema.optional(),
+  error: z.string().min(1).optional(),
+});
+
+const ApplyPropPlacementsToolResultSchema = z.object({
+  tool_name: z.literal("apply_prop_placements"),
+  ok: z.boolean(),
+  accepted: z.array(PropRequestSchema).default([]),
+  rejected: z.array(z.record(z.string(), z.unknown())).default([]),
+  prop_count: z.number().int().nonnegative().optional(),
+  budget_used_props: z.number().int().nonnegative().optional(),
+  draft: SceneSpecDraftSchema.optional(),
+  error: z.string().min(1).optional(),
+});
+
+const bridgeToolResultSchemas = [
+  ListModulesToolResultSchema,
+  GetModuleDetailsToolResultSchema,
+  ListPropsToolResultSchema,
+  GetPropDetailsToolResultSchema,
   AutoLayoutSceneToolResultSchema,
   SuggestPropPlacementsToolResultSchema,
   InspectSceneToolResultSchema,
   GetVisualControlsToolResultSchema,
-  z.object({
-    tool_name: z.literal("validate_scene"),
+  ValidateSceneToolResultSchema,
+  CompileSceneToolResultSchema,
+] as const;
+
+export const BridgeToolResultSchema = z.discriminatedUnion("tool_name", bridgeToolResultSchemas);
+
+function wrapPlannerToolResult<
+  TToolName extends string,
+  TPayload extends z.ZodTypeAny,
+>(
+  toolName: TToolName,
+  payload: TPayload,
+) {
+  return z.object({
+    tool_name: z.literal(toolName),
     ok: z.boolean(),
-    issues: z.array(ValidationIssueSchema),
-    budget: BudgetReportSchema.optional(),
-  }),
-  z.object({
-    tool_name: z.literal("compile_scene"),
-    ok: z.boolean(),
-    issues: z.array(ValidationIssueSchema),
-    manifest: CompiledSceneManifestSchema.optional(),
-  }),
+    payload,
+  });
+}
+
+export const PlannerToolResultSchema = z.discriminatedUnion("tool_name", [
+  wrapPlannerToolResult("list_modules", ListModulesToolResultSchema),
+  wrapPlannerToolResult("get_module_details", GetModuleDetailsToolResultSchema),
+  wrapPlannerToolResult("list_props", ListPropsToolResultSchema),
+  wrapPlannerToolResult("get_prop_details", GetPropDetailsToolResultSchema),
+  wrapPlannerToolResult("auto_layout_scene", AutoLayoutSceneToolResultSchema),
+  wrapPlannerToolResult(
+    "suggest_prop_placements",
+    SuggestPropPlacementsToolResultSchema,
+  ),
+  wrapPlannerToolResult("inspect_scene", InspectSceneToolResultSchema),
+  wrapPlannerToolResult("validate_scene", ValidateSceneToolResultSchema),
+  wrapPlannerToolResult("compile_scene", CompileSceneToolResultSchema),
+  wrapPlannerToolResult("get_visual_controls", GetVisualControlsToolResultSchema),
+  wrapPlannerToolResult("apply_draft_patch", ApplyDraftPatchToolResultSchema.omit({
+    tool_name: true,
+  })),
+  wrapPlannerToolResult(
+    "apply_prop_placements",
+    ApplyPropPlacementsToolResultSchema.omit({
+      tool_name: true,
+    }),
+  ),
 ]);
 
 export const DirectorTurnSchema = z.object({
   intent: PromptIntentSchema,
   draft: SceneSpecDraftSchema,
-  tool_calls: z.array(ScenePlanningToolCallSchema).default([]),
+  tool_calls: z.array(PlannerToolCallSchema).default([]),
   notes: z.string().min(1).optional(),
 });
 
@@ -357,12 +504,29 @@ export const PlanningRequestSchema = z.object({
   provider: PlanningProviderSchema.default("stub"),
 });
 
+export const PlannerTraceSchema = z.object({
+  request_id: z.string().min(1),
+  director_model: z.string().min(1).nullable().optional(),
+  refiner_model: z.string().min(1).nullable().optional(),
+  seer_model: z.string().min(1).nullable().optional(),
+  preflight_actions: z.array(z.string()).default([]),
+  iteration_count: z.number().int().nonnegative().default(0),
+  termination_reason: z.string().min(1).default("model_stopped"),
+  stage_latencies_ms: z.record(z.string(), z.number().finite()).default({}),
+  k2_thinking: z.string().min(1).nullable().optional(),
+  seer_views_captured: z.number().int().nonnegative().default(0),
+  visual_revision_applied: z.boolean().default(false),
+});
+
 export const PlanningResponseSchema = z.object({
   provider: PlanningProviderSchema,
   director_turn: DirectorTurnSchema,
-  tool_results: z.array(ScenePlanningToolResultSchema).default([]),
+  tool_results: z.array(PlannerToolResultSchema).default([]),
   validation_issues: z.array(ValidationIssueSchema).default([]),
+  planner_trace: PlannerTraceSchema.nullable().optional(),
   critique: CritiqueReportSchema.optional(),
+  feedback_critique: z.string().min(1).nullable().optional(),
+  compiled_manifest: CompiledSceneManifestSchema.optional(),
 });
 
 export type PlanningComplexity = z.infer<typeof PlanningComplexitySchema>;
@@ -385,6 +549,10 @@ export type AutoLayoutSceneToolArguments = z.infer<typeof AutoLayoutSceneToolArg
 export type SuggestPropPlacementsToolArguments = z.infer<
   typeof SuggestPropPlacementsToolArgumentsSchema
 >;
+export type ApplyDraftPatchToolArguments = z.infer<typeof ApplyDraftPatchToolArgumentsSchema>;
+export type ApplyPropPlacementsToolArguments = z.infer<
+  typeof ApplyPropPlacementsToolArgumentsSchema
+>;
 export type InspectSceneToolArguments = z.infer<typeof InspectSceneToolArgumentsSchema>;
 export type ListModulesToolArguments = z.infer<typeof ListModulesToolArgumentsSchema>;
 export type ListPropsToolArguments = z.infer<typeof ListPropsToolArgumentsSchema>;
@@ -395,12 +563,20 @@ export type PropDetails = z.infer<typeof PropDetailsSchema>;
 export type SuggestedPlacement = z.infer<typeof SuggestedPlacementSchema>;
 export type ModuleOverlap = z.infer<typeof ModuleOverlapSchema>;
 export type ConnectorGap = z.infer<typeof ConnectorGapSchema>;
-export type ScenePlanningToolCall = z.infer<typeof ScenePlanningToolCallSchema>;
-export type ScenePlanningToolResult = z.infer<typeof ScenePlanningToolResultSchema>;
+export type BridgeToolCall = z.infer<typeof BridgeToolCallSchema>;
+export type BridgeToolResult = z.infer<typeof BridgeToolResultSchema>;
+export type PlannerToolCall = z.infer<typeof PlannerToolCallSchema>;
+export type PlannerToolResult = z.infer<typeof PlannerToolResultSchema>;
+export type ScenePlanningToolCall = PlannerToolCall;
+export type ScenePlanningToolResult = PlannerToolResult;
 export type GetVisualControlsToolArguments = z.infer<typeof GetVisualControlsToolArgumentsSchema>;
 export type DirectorTurn = z.infer<typeof DirectorTurnSchema>;
 export type PlanningRequest = z.infer<typeof PlanningRequestSchema>;
+export type PlannerTrace = z.infer<typeof PlannerTraceSchema>;
 export type PlanningResponse = z.infer<typeof PlanningResponseSchema>;
+
+export const ScenePlanningToolCallSchema = PlannerToolCallSchema;
+export const ScenePlanningToolResultSchema = PlannerToolResultSchema;
 
 export function parsePromptIntent(input: unknown): PromptIntent {
   return PromptIntentSchema.parse(input);
