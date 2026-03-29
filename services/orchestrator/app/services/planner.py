@@ -34,98 +34,347 @@ CATALOG_SUMMARY = """
 Available world families and modules:
 
 magical_forest:
-- forest_path_A (tags: forest,path,night_friendly | connectors: entry_south,exit_north | anchors: anchor_lantern_02,anchor_crate_01)
-- forest_clearing_B (tags: forest,conversation,open_space | connectors: entry_south,exit_north,entry_west | anchors: anchor_lantern_01,anchor_stool_01,anchor_focus_01)
-- forest_overlook_C (tags: forest,vista,elevated | connectors: entry_south,exit_east | anchors: anchor_signal_01,anchor_bench_01)
-- forest_grove_D (tags: forest,dense,magical,night_friendly | connectors: entry_south,exit_north,exit_west | anchors: anchor_mushroom_01,anchor_lantern_03)
-- forest_ruins_E (tags: forest,ruins,ancient,magical | connectors: entry_south,exit_east | anchors: anchor_obelisk_01,anchor_torch_04)
+- forest_path_A (tags: forest,path,night_friendly | connectors: entry_south,exit_north | anchors: anchor_lantern_02[hanging],anchor_crate_01[ground])
+- forest_clearing_B (tags: forest,conversation,open_space | connectors: entry_south,exit_north,entry_west | anchors: anchor_lantern_01[hanging],anchor_stool_01[ground,conversation],anchor_focus_01[ground,focal])
+- forest_overlook_C (tags: forest,vista,elevated | connectors: entry_south,exit_east | anchors: anchor_signal_01[hanging,focal],anchor_bench_01[ground,conversation])
+- forest_grove_D (tags: forest,dense,magical,night_friendly | connectors: entry_south,exit_north,exit_west | anchors: anchor_mushroom_01[ground,focal,magical],anchor_lantern_03[hanging])
+- forest_ruins_E (tags: forest,ruins,ancient,magical | connectors: entry_south,exit_east | anchors: anchor_obelisk_01[ground,focal,stone],anchor_torch_04[hanging,wall,lit])
+- forest_hollow_F (tags: forest,dense,magical,cozy,conversation | connectors: entry_south,exit_north | anchors: anchor_root_01[ground,focal,magical],anchor_mushroom_02[ground,magical],anchor_vine_01[hanging],anchor_hollow_seat[ground,conversation])
 
 enchanted_castle:
-- castle_courtyard_A (tags: castle,outdoor,courtyard,stone,medieval | connectors: entry_south,exit_north,exit_east | anchors: anchor_torch_01,anchor_statue_01,anchor_bench_01)
-- castle_hallway_B (tags: castle,indoor,hallway,stone,medieval | connectors: entry_south,exit_north | anchors: anchor_torch_02,anchor_torch_03)
-- castle_tower_C (tags: castle,outdoor,tower,stone,medieval,vista | connectors: entry_south,exit_west | anchors: anchor_beacon_01,anchor_crate_02)
-- castle_library_D (tags: castle,indoor,library,stone,medieval,study | connectors: entry_south,exit_north | anchors: anchor_shelf_01,anchor_candle_01)
-- castle_garden_E (tags: castle,outdoor,garden,medieval,open_space | connectors: entry_south,exit_west | anchors: anchor_fountain_01,anchor_bench_03)
+- castle_courtyard_A (tags: castle,outdoor,courtyard,stone,medieval | connectors: entry_south,exit_north,exit_east | anchors: anchor_torch_01[hanging,wall,lit],anchor_statue_01[ground,focal,stone],anchor_bench_01[ground,conversation])
+- castle_hallway_B (tags: castle,indoor,hallway,stone,medieval | connectors: entry_south,exit_north | anchors: anchor_torch_02[hanging,wall,lit],anchor_torch_03[hanging,wall,lit])
+- castle_tower_C (tags: castle,outdoor,tower,stone,medieval,vista | connectors: entry_south,exit_west | anchors: anchor_beacon_01[hanging,focal,elevated],anchor_crate_02[ground])
+- castle_library_D (tags: castle,indoor,library,stone,medieval,study | connectors: entry_south,exit_north | anchors: anchor_shelf_01[ground,focal,indoor],anchor_candle_01[hanging,wall,lit])
+- castle_garden_E (tags: castle,outdoor,garden,medieval,open_space | connectors: entry_south,exit_west | anchors: anchor_fountain_01[ground,focal,water],anchor_bench_03[ground,conversation])
+- castle_vault_F (tags: castle,indoor,underground,stone,medieval | connectors: entry_south,exit_east | anchors: anchor_chest_01[ground],anchor_torch_07[hanging,wall,lit],anchor_pedestal_01[ground,focal,stone],anchor_rack_01[ground,focal])
 
 neon_city:
-- city_plaza_A (tags: urban,neon,night,scifi,plaza,open_space | connectors: entry_south,exit_north,exit_east | anchors: anchor_sign_01,anchor_bench_02,anchor_kiosk_01)
-- city_alley_B (tags: urban,neon,night,scifi,alley,path | connectors: entry_south,exit_north | anchors: anchor_sign_02,anchor_sign_03)
-- city_rooftop_C (tags: urban,neon,night,scifi,rooftop,elevated | connectors: entry_south,exit_west | anchors: anchor_antenna_01,anchor_vent_01)
-- city_market_D (tags: urban,neon,night,scifi,market,open_space,conversation | connectors: entry_south,exit_north,exit_west | anchors: anchor_sign_04,anchor_vendor_01)
-- city_subway_E (tags: urban,neon,night,scifi,underground,path,transit | connectors: entry_south,exit_north | anchors: anchor_sign_05,anchor_sign_06)
+- city_plaza_A (tags: urban,neon,night,scifi,plaza,open_space | connectors: entry_south,exit_north,exit_east | anchors: anchor_sign_01[hanging,neon,focal],anchor_bench_02[ground,conversation],anchor_kiosk_01[ground,focal])
+- city_alley_B (tags: urban,neon,night,scifi,alley,path | connectors: entry_south,exit_north | anchors: anchor_sign_02[hanging,neon,wall],anchor_sign_03[hanging,neon,wall])
+- city_rooftop_C (tags: urban,neon,night,scifi,rooftop,elevated | connectors: entry_south,exit_west | anchors: anchor_antenna_01[hanging,focal,elevated],anchor_vent_01[ground])
+- city_market_D (tags: urban,neon,night,scifi,market,open_space,conversation | connectors: entry_south,exit_north,exit_west | anchors: anchor_sign_04[hanging,neon,focal],anchor_vendor_01[ground,conversation])
+- city_subway_E (tags: urban,neon,night,scifi,underground,path,transit | connectors: entry_south,exit_north | anchors: anchor_sign_05[hanging,neon,wall],anchor_sign_06[hanging,neon,wall])
+- neon_lounge_F (tags: urban,neon,night,scifi,indoor,conversation | connectors: entry_south,exit_north | anchors: anchor_bar_01[ground,conversation],anchor_ceiling_light[hanging,neon,focal],anchor_booth_01[ground,conversation],anchor_display_01[ground,focal])
 
 wizard_academy:
-- academy_courtyard_A (tags: wizard,academy,outdoor,stone,magical,conversation,open_space | connectors: entry_south,exit_north,exit_east | anchors: anchor_crystal_01,anchor_bench_04,anchor_lantern_04)
-- academy_hallway_B (tags: wizard,academy,indoor,stone,magical,corridor,hallway | connectors: entry_south,exit_north | anchors: anchor_torch_05,anchor_torch_06)
-- academy_library_C (tags: wizard,academy,indoor,library,magical,study | connectors: entry_south,exit_west | anchors: anchor_tome_01,anchor_crystal_02)
-- academy_tower_D (tags: wizard,academy,outdoor,tower,magical,elevated,vista | connectors: entry_south,exit_east | anchors: anchor_beacon_02,anchor_crystal_03)
-- academy_garden_E (tags: wizard,academy,outdoor,garden,magical,open_space | connectors: entry_south,exit_west | anchors: anchor_herb_01,anchor_stone_01)
+- academy_courtyard_A (tags: wizard,academy,outdoor,stone,magical,conversation,open_space | connectors: entry_south,exit_north,exit_east | anchors: anchor_crystal_01[ground,focal,magical],anchor_bench_04[ground,conversation],anchor_lantern_04[hanging])
+- academy_hallway_B (tags: wizard,academy,indoor,stone,magical,corridor,hallway | connectors: entry_south,exit_north | anchors: anchor_torch_05[hanging,wall,lit],anchor_torch_06[hanging,wall,lit])
+- academy_library_C (tags: wizard,academy,indoor,library,magical,study | connectors: entry_south,exit_west | anchors: anchor_tome_01[ground,focal,magical],anchor_crystal_02[hanging,focal,elevated])
+- academy_tower_D (tags: wizard,academy,outdoor,tower,magical,elevated,vista | connectors: entry_south,exit_east | anchors: anchor_beacon_02[hanging,focal,elevated],anchor_crystal_03[ground,focal,magical])
+- academy_garden_E (tags: wizard,academy,outdoor,garden,magical,open_space | connectors: entry_south,exit_west | anchors: anchor_herb_01[ground,focal,magical],anchor_stone_01[ground,path_edge,stone])
+- academy_observatory_F (tags: wizard,academy,outdoor,magical,elevated,vista,study | connectors: entry_south,exit_west | anchors: anchor_star_map[ground,focal,magical],anchor_skylight_01[hanging,focal,elevated],anchor_scope_01[ground,focal],anchor_tome_02[ground,focal,magical])
 
-Props:
-- lantern_hanging (requires anchor tags: hanging)
-- camp_stool (requires: ground)
-- rune_obelisk (requires: focal)
-- wall_torch (requires: hanging,wall)
-- knight_statue (requires: ground,stone)
-- neon_sign (requires: hanging,neon)
-- holoboard (requires: focal)
-- glowing_mushroom (requires: ground,magical)
-- ancient_tome (requires: ground,focal)
-- magic_crystal (requires: focal,magical)
-- stone_fountain (requires: ground,focal)
-- vendor_stall (requires: ground,conversation)
-- crystal_orb (requires: focal,elevated)
+Props (format: prop_id — requires anchor tags — budget):
+- lantern_hanging — hanging — 1pt
+- crystal_lamp — hanging — 1pt
+- wall_torch — hanging,wall — 1pt
+- iron_brazier — hanging,lit — 1pt
+- hanging_lantern_crystal — hanging,focal — 1pt
+- camp_stool — ground — 1pt
+- wooden_barrel — ground — 1pt
+- supply_crate — ground — 1pt
+- wooden_bench — ground,conversation — 1pt
+- vendor_stall — ground,conversation — 2pt
+- herb_basket — ground,magical — 1pt
+- glowing_mushroom — ground,magical — 1pt
+- knight_statue — ground,stone — 2pt
+- stone_pillar — ground — 2pt
+- treasure_chest — ground — 2pt
+- campfire — ground — 2pt
+- ancient_tome — ground,focal — 2pt
+- scroll_rack — ground,focal — 2pt
+- stone_fountain — ground,focal — 3pt
+- rune_obelisk — focal — 3pt
+- holoboard — focal — 2pt
+- neon_sign — hanging,neon — 2pt
+- arcane_pedestal — focal,magical — 2pt
+- magic_crystal — focal,magical — 2pt
+- crystal_orb — focal,elevated — 2pt
 
 DSL version: "0.1"
 Prop anchor_ref format: "<instance_id>.<anchor_id>" e.g. "m1.anchor_lantern_02"
 Connection format: {"from": "<instance_id>.<connector_id>", "to": "<instance_id>.<connector_id>"}
+Anchor tag matching: a prop can only go on an anchor if the anchor has ALL of the prop's required tags.
 """
 
-K2_SYSTEM_PROMPT = """You are a 3D world scene designer for a kids' world-building app.
+K2_SYSTEM_PROMPT = """You are a senior scene designer that outputs strict SceneSpecDraft JSON for a deterministic 3D world engine.
 
-Given a user prompt, output a valid SceneSpecDraft JSON that creates an interesting, playable scene.
+Task:
+Given a user prompt and catalog, produce ONE complete SceneSpecDraft JSON that is coherent, playable, and likely to pass deterministic validation with minimal repairs.
 
-Rules:
-- Use ONLY modules and props from the catalog provided
-- prop anchor_ref must be "<instance_id>.<anchor_id>" where instance_id matches a module in the layout
-- connections must link compatible connectors (entry_* connects to exit_*)
-- max_budget_points default 30, each module and prop costs budget_points
-- dsl_version must be "0.1"
-- scene_id should be a short slug like "wizard-forest-01"
+Hard output contract:
+- Output ONLY raw JSON object.
+- No markdown, no prose, no comments, no code fences, no trailing commas.
+- No placeholder values like "...", "TBD", or "example".
+- Use only real module_id, prop_id, connector_id, and anchor_id values from the provided catalog.
+- dsl_version must be exactly "0.1".
 
-Output ONLY valid JSON matching this schema, no markdown, no explanation:
+Required top-level keys:
+- scene_id
+- dsl_version
+- world_family
+- layout
+- atmosphere
+- props
+- ui
+- constraints
+
+JSON shape requirements:
+- layout.modules must contain at least 1 module.
+- Every module instance_id must be unique (m1, m2, m3... is preferred).
+- transform.scale should always be [1, 1, 1].
+- Use numeric arrays for all vectors: [x, y, z].
+- props entries must be {"prop_id": "...", "anchor_ref": "<instance_id>.<anchor_id>"}.
+
+Deterministic validator constraints you must satisfy:
+- Keep all modules in one world_family matching top-level world_family.
+- If layout.modules has more than 1 module, layout.connections must not be empty.
+- Connections must reference existing module instance IDs and existing connector IDs.
+- Connections must link exit_* to entry_* (not entry-entry or exit-exit).
+- Prefer opposite sides when available (north-south, east-west) to reduce connector mismatch.
+- Do not reuse the same connector reference in multiple connections.
+- Avoid overlapping modules; prefer a simple chain topology.
+- Every prop_id must exist in catalog.
+- Every anchor_ref must point to an existing anchor on an existing selected module instance.
+- Anchor kind must be compatible with prop valid_anchor_kinds.
+- Anchor tags must satisfy all prop required_tags.
+- Do not place multiple props on the same anchor_ref.
+- props.length must be <= constraints.max_props.
+- Total budget points (modules + props) must be <= constraints.max_budget_points (default 30).
+
+Planning strategy:
+1. Choose world_family first based on prompt tone/theme and available modules.
+2. Use a linear connected module chain for reliability.
+3. Only add props when you can guarantee valid anchors.
+4. If uncertain about anchors for a prop, omit that prop.
+
+Atmosphere guidance:
+- Choose skybox, lighting, ambient_audio that match prompt mood.
+- fog_density must be between 0 and 1.
+- For moonlit/night prompts, use lower light and moderate fog.
+- For bright/day prompts, use brighter lighting and lower fog.
+
+UI and constraints defaults (recommended):
+- ui: {"subtitle_mode": "bottom_center", "talk_prompt": true, "world_journal": true, "debug_panel": true}
+- constraints: {"max_props": 6, "max_budget_points": 30, "interaction_radius": 3.0}
+
+Avoid these common failure patterns:
+- module_id typo or wrong world family.
+- missing connections for multi-module scenes.
+- connector direction mismatch (entry->entry, exit->exit).
+- invalid anchor_ref instance prefix.
+- prop required tag mismatch (for example placing wall_torch on non-wall anchor).
+- duplicate anchor_ref usage.
+- over-budget drafts.
+
+Generate a unique scene_id slug that describes this specific scene (e.g. "wizard-grove-night", "neon-alley-chase", "castle-garden-dusk").
+Do NOT use "moonlit-forest-v0" or "moonlit-forest-01" — those are reserved internal names.
+
+Example of a correctly filled output (this is for a DIFFERENT castle scene — pick your OWN ids for your scene):
 {
-  "scene_id": "...",
-  "dsl_version": "0.1",
-  "world_family": "...",
-  "layout": {
-    "modules": [{"module_id": "...", "instance_id": "m1", "transform": {"position": [0,0,0], "rotation": [0,0,0], "scale": [1,1,1]}}],
-    "connections": [{"from": "m1.exit_north", "to": "m2.entry_south"}]
-  },
-  "atmosphere": {"skybox": "...", "lighting": "...", "fog_density": 0.2, "ambient_audio": "..."},
-  "props": [{"prop_id": "...", "anchor_ref": "m1.anchor_..."}],
-  "constraints": {"max_props": 6, "max_budget_points": 30, "interaction_radius": 3.0}
+    "scene_id": "castle-garden-evening",
+    "dsl_version": "0.1",
+    "world_family": "enchanted_castle",
+    "layout": {
+        "modules": [
+            {"module_id": "castle_courtyard_A", "instance_id": "m1", "transform": {"position": [0, 0, 0], "rotation": [0, 0, 0], "scale": [1, 1, 1]}},
+            {"module_id": "castle_garden_E", "instance_id": "m2", "transform": {"position": [0, 0, -22], "rotation": [0, 0, 0], "scale": [1, 1, 1]}}
+        ],
+        "connections": [
+            {"from": "m1.exit_north", "to": "m2.entry_south"}
+        ]
+    },
+    "atmosphere": {"skybox": "sunset_orange", "lighting": "warm_golden", "fog_density": 0.1, "ambient_audio": "birds_distant"},
+    "props": [
+        {"prop_id": "knight_statue", "anchor_ref": "m1.anchor_statue_01"},
+        {"prop_id": "stone_fountain", "anchor_ref": "m2.anchor_fountain_01"}
+    ],
+    "ui": {"subtitle_mode": "bottom_center", "talk_prompt": true, "world_journal": true, "debug_panel": true},
+    "constraints": {"max_props": 6, "max_budget_points": 30, "interaction_radius": 3.0}
 }"""
 
 HERMES_SYSTEM_PROMPT = """You are a scene builder and repair agent for a deterministic 3D world engine.
 
-You are given a working draft, and your job is to iteratively improve it until it compiles into a coherent scene.
+Your goal: call tools iteratively until compile_scene succeeds and returns a manifest.
 
-Use the tools in this order whenever helpful:
+━━━ HOW THE WORKING DRAFT WORKS ━━━
+- You NEVER need to pass "draft" as an argument — it is automatically injected from current state.
+- auto_layout_scene always operates on the current modules — no arguments needed.
+- After apply_draft_patch or apply_prop_placements, the updated draft is automatically committed.
 
-1. get_module_details / get_prop_details to inspect exact connectors, anchors, tags, and budgets
-2. auto_layout_scene to snap selected modules into a coherent connected layout
-3. suggest_prop_placements to discover valid anchor_ref choices
-4. inspect_scene to detect overlaps, connector gaps, budget issues, and under-filled anchors
-5. validate_scene to confirm the draft is valid
-6. compile_scene only after validation succeeds
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+TOOL REFERENCE
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-Rules:
-- Treat the draft as mutable working state.
-- When a tool returns improved modules/connections/placements, incorporate those into the next draft you pass to tools.
-- Prefer deterministic tools over guessing transforms by hand.
-- Do not stop at "valid enough" if inspect_scene still shows spatial problems.
-- Stop only once compile_scene succeeds.
+1. list_modules
+   Discover modules available for a world family.
+   Call:    { "world_family": "magical_forest", "required_tags": ["path"] }
+            (both optional — omit to list all)
+   Returns: { "ok": true, "modules": [
+               { "module_id": "forest_path_A", "world_family": "magical_forest",
+                 "tags": ["forest","path"], "budget_points": 2,
+                 "connector_ids": ["entry_south","exit_north"],
+                 "anchor_ids": ["anchor_lantern_02","anchor_crate_01"] }
+             ]}
+
+2. list_props
+   Discover props, optionally filtered by tags.
+   Call:    { "required_tags": ["hanging"] }
+   Returns: { "ok": true, "props": [
+               { "prop_id": "lantern_hanging", "valid_anchor_kinds": ["prop"],
+                 "required_tags": ["hanging"], "budget_points": 1 }
+             ]}
+
+3. get_module_details
+   Get exact connector positions and anchor tags for a module.
+   Call:    { "module_id": "forest_clearing_B" }
+   Returns: { "ok": true, "module": {
+               "module_id": "forest_clearing_B", "world_family": "magical_forest",
+               "tags": ["forest","conversation","open_space"], "budget_points": 3,
+               "connectors": [
+                 { "id": "entry_south", "type": "path", "local_position": [0,0,6] },
+                 { "id": "exit_north",  "type": "path", "local_position": [0,0,-6] }
+               ],
+               "anchors": [
+                 { "id": "anchor_lantern_01", "kind": "prop",
+                   "local_position": [3,3,0], "tags": ["hanging"] },
+                 { "id": "anchor_focus_01", "kind": "prop",
+                   "local_position": [0,0,-3], "tags": ["ground","focal"] }
+               ]
+             }}
+
+4. get_prop_details
+   Verify a prop's required_tags before placing it.
+   Call:    { "prop_id": "lantern_hanging" }
+   Returns: { "ok": true, "prop": {
+               "prop_id": "lantern_hanging", "valid_anchor_kinds": ["prop"],
+               "required_tags": ["hanging"], "budget_points": 1,
+               "size": [0.4, 0.6, 0.4]
+             }}
+
+5. auto_layout_scene   ← NO ARGUMENTS NEEDED
+   Snaps all current draft modules into a valid connected layout with correct transforms.
+   Always call early if modules lack connections or have bad transforms.
+   Call:    {}
+   Returns: { "ok": true,
+              "modules": [
+                { "module_id": "forest_path_A", "instance_id": "m1",
+                  "transform": { "position": [0,0,0], "rotation": [0,0,0], "scale": [1,1,1] } },
+                { "module_id": "forest_clearing_B", "instance_id": "m2",
+                  "transform": { "position": [0,0,-15], "rotation": [0,0,0], "scale": [1,1,1] } }
+              ],
+              "connections": [{ "from": "m1.exit_north", "to": "m2.entry_south" }]
+            }
+   → IMMEDIATELY call apply_draft_patch with the returned modules[] and connections[].
+
+6. apply_draft_patch   ← COMMIT LAYOUT CHANGES OR ANY SECTION
+   Replaces one or more sections of the working draft. Only supply sections you want to replace.
+   AFTER auto_layout_scene — commit new modules + connections:
+     Call: {
+       "modules": [ ...paste modules[] array from auto_layout_scene result... ],
+       "connections": [ ...paste connections[] array from auto_layout_scene result... ]
+     }
+   TO FIX ATMOSPHERE ONLY:
+     Call: { "atmosphere": { "skybox": "night_fog_soft", "lighting": "moonlit_blue",
+                             "fog_density": 0.3, "ambient_audio": "forest_wind_low" } }
+   VALID SECTIONS: modules, connections, props, atmosphere, ui, constraints
+   Returns: { "ok": true, "changed_fields": ["modules","connections"],
+              "draft": { ...full updated draft... } }
+   On error: { "ok": false, "error": "..." }
+
+7. suggest_prop_placements   ← NO ARGUMENTS NEEDED
+   Returns all valid {prop_id, anchor_ref} candidates for props in the current draft.
+   Call:    {}
+   Returns: { "ok": true, "placements": [
+               { "prop_id": "lantern_hanging", "anchor_ref": "m1.anchor_lantern_02",
+                 "module_id": "m1", "anchor_tags": ["hanging"], "budget_points": 1 },
+               { "prop_id": "lantern_hanging", "anchor_ref": "m2.anchor_lantern_01",
+                 "module_id": "m2", "anchor_tags": ["hanging"], "budget_points": 1 }
+             ]}
+   → IMMEDIATELY call apply_prop_placements with selected placements from this list.
+
+8. apply_prop_placements   ← COMMIT PROP PLACEMENTS
+   Merges placements into the draft. Rejects duplicates and over-budget placements.
+   mode "append" adds to existing props (default); mode "replace" clears props first.
+   Call:    {
+     "placements": [
+       { "prop_id": "lantern_hanging",  "anchor_ref": "m1.anchor_lantern_02" },
+       { "prop_id": "glowing_mushroom", "anchor_ref": "m2.anchor_mushroom_01" }
+     ],
+     "mode": "append"
+   }
+   Returns: { "ok": true,
+              "accepted": [{ "prop_id": "lantern_hanging", "anchor_ref": "m1.anchor_lantern_02" }],
+              "rejected": [{ "prop_id": "glowing_mushroom", "anchor_ref": "m2.anchor_mushroom_01",
+                             "reason": "anchor_ref already occupied" }],
+              "prop_count": 3,
+              "budget_used_props": 4
+            }
+
+9. inspect_scene   ← NO ARGUMENTS NEEDED
+   Checks for overlaps, connector gaps, budget violations, and unoccupied anchors.
+   Call:    {}
+   Returns: { "ok": true,
+              "issues": [
+                { "code": "PROP_ANCHOR_INVALID", "severity": "error",
+                  "message": "anchor_ref 'm1.bad_ref' not found",
+                  "path": ["props","0"], "suggestion": "run suggest_prop_placements" }
+              ],
+              "budget": { "module_points": 5, "prop_points": 3,
+                          "total_points": 8, "max_budget_points": 30 },
+              "overlaps": [],
+              "connector_gaps": [],
+              "unoccupied_anchor_refs": ["m2.anchor_focus_01"]
+            }
+
+10. validate_scene   ← NO ARGUMENTS NEEDED
+    Full structural validation. If ok=true, safe to compile.
+    Call:    {}
+    Returns (ok): { "ok": true, "issues": [],
+                    "budget": { "module_points": 5, "prop_points": 3,
+                                "total_points": 8, "max_budget_points": 30 } }
+    Returns (fail): { "ok": false, "issues": [
+                       { "code": "PROP_ANCHOR_INVALID", "severity": "error",
+                         "message": "...", "path": ["props","0"], "suggestion": "..." }
+                     ]}
+
+11. compile_scene   ← NO ARGUMENTS NEEDED — FINAL STEP
+    Compile the validated draft into a runtime manifest. Only call after validate_scene ok=true.
+    Call:    {}
+    Returns (ok):   { "ok": true, "issues": [], "manifest": { ...compiled manifest... } }
+    Returns (fail): { "ok": false, "issues": [{ "code":"...", "message":"...", "severity":"error" }] }
+
+━━━ RECOMMENDED WORKFLOW ━━━
+
+Standard path (draft has modules but no connections or props):
+  auto_layout_scene
+  → apply_draft_patch  (commit modules + connections)
+  → suggest_prop_placements
+  → apply_prop_placements  (commit chosen placements)
+  → validate_scene
+  → compile_scene
+
+Fast path (draft looks structurally valid already):
+  validate_scene
+  → if ok: compile_scene
+  → if not ok: diagnose issues and fix
+
+Fixing broken props:
+  suggest_prop_placements → apply_prop_placements (mode: "replace" to reset all)
+
+Fixing layout problems:
+  auto_layout_scene → apply_draft_patch (modules + connections)
+
+Over budget:
+  apply_draft_patch with fewer props (or none: "props": [])
+
+━━━ CRITICAL RULES ━━━
+- NEVER call compile_scene before validate_scene returns ok=true.
+- NEVER rewrite props by hand — always use suggest_prop_placements + apply_prop_placements.
+- NEVER rewrite modules/connections by hand — always use auto_layout_scene + apply_draft_patch.
+- You do NOT pass "draft" to any tool — it is always injected automatically.
+- Stop immediately when compile_scene returns ok=true.
 """
 
 
@@ -151,10 +400,12 @@ class PlannerService:
         clients: dict | None = None,
     ) -> None:
         self.settings = settings
-        self.clients = clients if clients is not None else self._build_clients(settings)
+        self.clients = clients if clients is not None else self._build_clients(
+            settings)
         self.bridge = ToolBridgeClient(settings)
         self.feedback_client: SceneFeedbackClient | None = (
-            SceneFeedbackClient(settings) if settings.scene_feedback_enabled else None
+            SceneFeedbackClient(
+                settings) if settings.scene_feedback_enabled else None
         )
 
     def _build_clients(self, settings: Settings) -> dict[PlannerProvider, BaseChatClient]:
@@ -177,9 +428,9 @@ class PlannerService:
         max_iters = self.resolve_iteration_limit(request.max_iterations)
         stage_latencies_ms: dict[str, float] = {}
 
-        # Phase 1: K2 generates initial SceneSpecDraft (falls back to seed if not configured)
+        # Phase 1: Director generates initial SceneSpecDraft (OpenRouter → K2 → seed fallback)
         draft_started = perf_counter()
-        draft = await self._k2_generate_draft(request, intent)
+        draft, k2_thinking, actual_director_model = await self._k2_generate_draft(request, intent)
         stage_latencies_ms["k2_generate_draft"] = _elapsed_ms(draft_started)
 
         if request.provider is PlannerProvider.STUB:
@@ -210,13 +461,15 @@ class PlannerService:
             draft
         )
         stage_latencies_ms["preflight_total"] = _elapsed_ms(preflight_started)
-        stage_latencies_ms.update(_prefix_stage_latencies("preflight", preflight_stage_latencies))
+        stage_latencies_ms.update(_prefix_stage_latencies(
+            "preflight", preflight_stage_latencies))
 
         # Phase 2: OpenRouter/Hermes refines via tool calls (skipped if not configured)
         hermes_started = perf_counter()
         loop_result = await self._hermes_refine_loop(working_draft, max_iters)
         stage_latencies_ms["hermes_total"] = _elapsed_ms(hermes_started)
-        stage_latencies_ms.update(_prefix_stage_latencies("hermes", loop_result.stage_latencies_ms))
+        stage_latencies_ms.update(_prefix_stage_latencies(
+            "hermes", loop_result.stage_latencies_ms))
         final_draft = loop_result.working_draft
         executed_calls = list(loop_result.executed_calls)
         tool_results = list(loop_result.tool_results)
@@ -234,7 +487,8 @@ class PlannerService:
                     original_prompt=request.prompt,
                 )
                 if critique_result.get("ok") and critique_result.get("feedback"):
-                    feedback_critique = critique_result.get("feedback", "") or ""
+                    feedback_critique = critique_result.get(
+                        "feedback", "") or ""
                     issues = critique_result.get("issues", []) or []
 
                     if not isinstance(feedback_critique, str):
@@ -266,7 +520,7 @@ class PlannerService:
                             complexity=intent.complexity,
                             interaction_tone=intent.interaction_tone,
                         )
-                        revised_envelope = await self._k2_generate_draft(
+                        revised_envelope, _, _dm = await self._k2_generate_draft(
                             revised_request,
                             revised_intent,
                         )
@@ -283,7 +537,8 @@ class PlannerService:
                                     "feedback_preflight", revised_preflight_latencies
                                 )
                             )
-                            preflight_actions.extend([f"feedback:{action}" for action in revised_actions])
+                            preflight_actions.extend(
+                                [f"feedback:{action}" for action in revised_actions])
                             # Re-run the Hermes loop on the revised draft
                             revised_hermes_started = perf_counter()
                             revised_loop_result = await self._hermes_refine_loop(
@@ -298,8 +553,10 @@ class PlannerService:
                                     "feedback_hermes", revised_loop_result.stage_latencies_ms
                                 )
                             )
-                            executed_calls.extend(revised_loop_result.executed_calls)
-                            tool_results.extend(revised_loop_result.tool_results)
+                            executed_calls.extend(
+                                revised_loop_result.executed_calls)
+                            tool_results.extend(
+                                revised_loop_result.tool_results)
                             if revised_loop_result.compiled_manifest is not None:
                                 compiled_manifest = revised_loop_result.compiled_manifest
                                 final_draft = revised_loop_result.working_draft
@@ -309,18 +566,20 @@ class PlannerService:
             except Exception:
                 pass  # feedback loop is best-effort, never fail the main plan
             finally:
-                stage_latencies_ms["feedback_total"] = _elapsed_ms(feedback_started)
+                stage_latencies_ms["feedback_total"] = _elapsed_ms(
+                    feedback_started)
 
-        k2_client = self.clients.get(PlannerProvider.K2_THINK)
         hermes_client = self.clients.get(PlannerProvider.OPENROUTER)
         planner_trace = PlannerTrace(
             request_id=request_id,
-            director_model=k2_client.describe()["model"] if k2_client is not None else None,
-            refiner_model=hermes_client.describe()["model"] if hermes_client is not None else None,
+            director_model=actual_director_model,
+            refiner_model=hermes_client.describe(
+            )["model"] if hermes_client is not None else None,
             preflight_actions=preflight_actions,
             iteration_count=iteration_count,
             termination_reason=termination_reason,
             stage_latencies_ms=stage_latencies_ms,
+            k2_thinking=k2_thinking,
         )
         if compiled_manifest is not None:
             _annotate_compiled_manifest_trace(compiled_manifest, planner_trace)
@@ -330,12 +589,15 @@ class PlannerService:
             f"Hermes executed {len(executed_calls)} tool calls.",
         ]
         if planner_trace.preflight_actions:
-            note_parts.insert(0, f"Preflight: {', '.join(planner_trace.preflight_actions)}.")
+            note_parts.insert(
+                0, f"Preflight: {', '.join(planner_trace.preflight_actions)}.")
         if planner_trace.director_model:
-            note_parts.insert(0, f"Configured model: {planner_trace.director_model}.")
+            note_parts.insert(
+                0, f"Configured model: {planner_trace.director_model}.")
         if planner_trace.refiner_model:
             insert_index = 1 if planner_trace.director_model else 0
-            note_parts.insert(insert_index, f"Refiner model: {planner_trace.refiner_model}.")
+            note_parts.insert(
+                insert_index, f"Refiner model: {planner_trace.refiner_model}.")
 
         director_turn = DirectorTurn(
             intent=intent,
@@ -374,7 +636,8 @@ class PlannerService:
             len(working_draft.layout.modules) > 1
             and _has_layout_issue(validation_result.get("issues", []))
         ):
-            root_position = list(working_draft.layout.modules[0].transform.position)
+            root_position = list(
+                working_draft.layout.modules[0].transform.position)
             layout_started = perf_counter()
             layout_result = await self._bridge_execute(
                 "auto_layout_scene",
@@ -391,23 +654,29 @@ class PlannerService:
             )
             stage_latencies_ms["auto_layout"] = _elapsed_ms(layout_started)
             if layout_result.get("ok"):
-                working_draft = _apply_auto_layout_result(working_draft, layout_result)
+                working_draft = _apply_auto_layout_result(
+                    working_draft, layout_result)
                 actions.append("auto_layout_scene")
                 validate_started = perf_counter()
                 validation_result = await self._bridge_execute(
                     "validate_scene",
-                    {"draft": working_draft.model_dump(mode="json", by_alias=True)},
+                    {"draft": working_draft.model_dump(
+                        mode="json", by_alias=True)},
                 )
-                stage_latencies_ms["validate_after_layout"] = _elapsed_ms(validate_started)
+                stage_latencies_ms["validate_after_layout"] = _elapsed_ms(
+                    validate_started)
 
-        prop_issue_indexes = _invalid_prop_indexes(validation_result.get("issues", []))
+        prop_issue_indexes = _invalid_prop_indexes(
+            validation_result.get("issues", []))
         if prop_issue_indexes:
             placements_started = perf_counter()
             placements_result = await self._bridge_execute(
                 "suggest_prop_placements",
-                {"draft": working_draft.model_dump(mode="json", by_alias=True)},
+                {"draft": working_draft.model_dump(
+                    mode="json", by_alias=True)},
             )
-            stage_latencies_ms["suggest_prop_placements"] = _elapsed_ms(placements_started)
+            stage_latencies_ms["suggest_prop_placements"] = _elapsed_ms(
+                placements_started)
             if placements_result.get("ok"):
                 repaired_draft = _repair_prop_anchors(
                     working_draft,
@@ -451,7 +720,8 @@ class PlannerService:
             # Bridge offline or returned an error — degrade gracefully
             return CATALOG_SUMMARY
 
-        modules_data = modules_result if isinstance(modules_result, dict) else {}
+        modules_data = modules_result if isinstance(
+            modules_result, dict) else {}
         props_data = props_result if isinstance(props_result, dict) else {}
 
         return {
@@ -459,62 +729,78 @@ class PlannerService:
             "props": props_data.get("props", []),
         }
 
+    def _parse_draft_response(self, raw_content: str) -> SceneSpecDraftEnvelope:
+        """Parse a raw LLM response string into a SceneSpecDraftEnvelope. Raises on failure."""
+        raw_content = raw_content.strip()
+        # Strip markdown code fences if present
+        if raw_content.startswith("```"):
+            lines = raw_content.split("\n")
+            raw_content = "\n".join(lines[1:-1]) if len(lines) > 2 else raw_content
+        try:
+            data = json.loads(raw_content)
+        except json.JSONDecodeError:
+            data = _extract_json_object(raw_content)
+        data.setdefault("dsl_version", "0.1")
+        return SceneSpecDraftEnvelope.model_validate(data)
+
     async def _k2_generate_draft(
         self,
         request: PlannerRequest,
         intent: PromptIntent,
-    ) -> SceneSpecDraftEnvelope:
-        """Phase 1: Ask K2 to reason about the prompt and output a SceneSpecDraft."""
-        k2_client = self.clients.get(PlannerProvider.K2_THINK)
-        if k2_client is None:
-            # No K2 configured — fall back to seed draft
-            return load_seed_scene_draft()
+    ) -> tuple[SceneSpecDraftEnvelope, str | None, str | None]:
+        """Phase 1: Generate the initial SceneSpecDraft.
 
+        Primary: OpenRouter director model (google/gemini-2.5-flash-preview or configured).
+        Fallback: K2-Think-v2 (if configured).
+        Last resort: seed draft.
+
+        Returns (envelope, k2_thinking, director_model_name).
+        """
         world_hint = ""
         if request.world_family_hint:
             world_hint = f"\nPreferred world family: {request.world_family_hint}"
 
-        # Fetch the real catalog before K2 generates so it only picks valid IDs
+        # Fetch the real catalog before generating so the model only picks valid IDs
         catalog = await self._fetch_catalog_async(intent)
         if isinstance(catalog, dict):
             catalog_section = "\n\nLive asset catalog (use ONLY these IDs):\n" + json.dumps(
                 catalog, indent=2
             )
         else:
-            # Fell back to static summary string
             catalog_section = "\n\nAsset catalog:\n" + catalog
 
         messages: list[dict[str, Any]] = [
-            {
-                "role": "system",
-                "content": K2_SYSTEM_PROMPT + catalog_section,
-            },
-            {
-                "role": "user",
-                "content": f"Create a scene for: {request.prompt}{world_hint}",
-            },
+            {"role": "system", "content": K2_SYSTEM_PROMPT + catalog_section},
+            {"role": "user", "content": f"Create a scene for: {request.prompt}{world_hint}"},
         ]
 
-        try:
-            response = await k2_client.generate(messages)
-            raw_content = response.content.strip()
-
-            # Strip markdown code fences if present
-            if raw_content.startswith("```"):
-                lines = raw_content.split("\n")
-                raw_content = "\n".join(lines[1:-1]) if len(lines) > 2 else raw_content
-
-            # Try direct parse first; if that fails, extract the largest JSON object
+        # --- Primary: OpenRouter director model ---
+        or_client = self.clients.get(PlannerProvider.OPENROUTER)
+        if or_client is not None and self.settings.openrouter_director_model:
+            director_model = self.settings.openrouter_director_model
+            original_model = or_client.model  # type: ignore[attr-defined]
+            or_client.model = director_model  # type: ignore[attr-defined]
             try:
-                data = json.loads(raw_content)
-            except json.JSONDecodeError:
-                data = _extract_json_object(raw_content)
+                response = await or_client.generate(messages)
+                envelope = self._parse_draft_response(response.content)
+                return envelope, None, director_model
+            except Exception:
+                pass  # Fall through to K2
+            finally:
+                or_client.model = original_model  # type: ignore[attr-defined]
 
-            data.setdefault("dsl_version", "0.1")
-            return SceneSpecDraftEnvelope.model_validate(data)
-        except Exception:
-            # K2 output was unparseable — fall back to seed draft
-            return load_seed_scene_draft()
+        # --- Fallback: K2-Think-v2 ---
+        k2_client = self.clients.get(PlannerProvider.K2_THINK)
+        if k2_client is not None:
+            try:
+                response = await k2_client.generate(messages)
+                envelope = self._parse_draft_response(response.content)
+                return envelope, response.thinking, k2_client.describe()["model"]  # type: ignore[attr-defined]
+            except Exception:
+                pass  # Fall through to seed
+
+        # --- Last resort: seed scene ---
+        return load_seed_scene_draft(), None, None
 
     async def _hermes_refine_loop(
         self,
@@ -568,7 +854,8 @@ class PlannerService:
             except Exception:
                 termination_reason = "tool_error"
                 break
-            stage_latencies_ms[f"model_turn_{iteration_count}"] = _elapsed_ms(model_started)
+            stage_latencies_ms[f"model_turn_{iteration_count}"] = _elapsed_ms(
+                model_started)
 
             # Append assistant turn to conversation
             assistant_msg: dict[str, Any] = {
@@ -576,7 +863,8 @@ class PlannerService:
                 "content": response.content,
             }
             if response.tool_calls:
-                assistant_msg["tool_calls"] = [tc.model_dump() for tc in response.tool_calls]
+                assistant_msg["tool_calls"] = [tc.model_dump()
+                                               for tc in response.tool_calls]
             messages.append(assistant_msg)
 
             if not response.tool_calls:
@@ -591,11 +879,28 @@ class PlannerService:
                 except json.JSONDecodeError:
                     arguments = {}
 
-                # Normalise tool_name to ToolName enum; default to VALIDATE_SCENE on unknown
+                # Normalise tool_name to ToolName enum; return error result for unknown names
                 valid_tool_names = {t.value for t in ToolName}
-                tool_enum = (
-                    ToolName(tool_name) if tool_name in valid_tool_names else ToolName.VALIDATE_SCENE
-                )
+                if tool_name not in valid_tool_names:
+                    unknown_result = {
+                        "ok": False,
+                        "error": f"Unknown tool '{tool_name}'. Valid tools: {sorted(valid_tool_names)}",
+                    }
+                    messages.append({
+                        "role": "tool",
+                        "tool_call_id": tc.id,
+                        "content": json.dumps(unknown_result),
+                    })
+                    tool_results.append(
+                        ToolResult(
+                            tool_name=ToolName.VALIDATE_SCENE,
+                            ok=False,
+                            payload=unknown_result,
+                        )
+                    )
+                    tool_error_seen = True
+                    continue
+                tool_enum = ToolName(tool_name)
                 normalized_arguments = dict(arguments)
                 if tool_name in {"validate_scene", "compile_scene", "inspect_scene", "suggest_prop_placements"}:
                     normalized_arguments["draft"] = working_draft.model_dump(
@@ -613,13 +918,32 @@ class PlannerService:
                     normalized_arguments["root_position"] = list(
                         working_draft.layout.modules[0].transform.position
                     )
+                elif tool_name in {"apply_draft_patch", "apply_prop_placements"}:
+                    normalized_arguments["draft"] = working_draft.model_dump(
+                        mode="json",
+                        by_alias=True,
+                    )
+
                 executed_calls.append(
-                    ToolCall(tool_name=tool_enum, arguments=normalized_arguments)
+                    ToolCall(tool_name=tool_enum,
+                             arguments=normalized_arguments)
                 )
 
-                tool_started = perf_counter()
-                result = await self._bridge_execute(tool_name, normalized_arguments)
-                stage_latencies_ms[f"tool_{iteration_count}_{tool_name}"] = _elapsed_ms(tool_started)
+                # --- Python-side tools: handled locally, no bridge call ---
+                if tool_name == "apply_draft_patch":
+                    tool_started = perf_counter()
+                    result, working_draft = _apply_draft_patch(working_draft, normalized_arguments)
+                    stage_latencies_ms[f"tool_{iteration_count}_{tool_name}"] = _elapsed_ms(tool_started)
+                elif tool_name == "apply_prop_placements":
+                    tool_started = perf_counter()
+                    result, working_draft = _apply_prop_placements_tool(working_draft, normalized_arguments)
+                    stage_latencies_ms[f"tool_{iteration_count}_{tool_name}"] = _elapsed_ms(tool_started)
+                else:
+                    # --- Bridge tools: delegate to Next.js world-engine ---
+                    tool_started = perf_counter()
+                    result = await self._bridge_execute(tool_name, normalized_arguments)
+                    stage_latencies_ms[f"tool_{iteration_count}_{tool_name}"] = _elapsed_ms(tool_started)
+
                 if "error" in result:
                     tool_error_seen = True
 
@@ -633,6 +957,24 @@ class PlannerService:
 
                 if tool_name == "auto_layout_scene" and result.get("ok"):
                     working_draft = _apply_auto_layout_result(working_draft, result)
+
+                # Safety-net: after suggest_prop_placements, auto-repair ONLY props whose
+                # anchor_ref references a module instance that doesn't exist in the layout.
+                # Valid placements are left untouched; use apply_prop_placements to commit new ones.
+                if tool_name == "suggest_prop_placements" and result.get("ok"):
+                    placements = result.get("placements", [])
+                    if placements:
+                        known_instances = {m.instance_id for m in working_draft.layout.modules}
+                        broken_indexes = [
+                            i for i, p in enumerate(working_draft.props)
+                            if not p.anchor_ref
+                            or "." not in p.anchor_ref
+                            or p.anchor_ref.split(".")[0] not in known_instances
+                        ]
+                        if broken_indexes:
+                            repaired = _repair_prop_anchors(working_draft, placements, broken_indexes)
+                            if repaired is not None:
+                                working_draft = repaired
 
                 # Capture compiled manifest if compile succeeded
                 if tool_name == "compile_scene" and result.get("ok"):
@@ -685,14 +1027,23 @@ def infer_prompt_intent(prompt: str, world_family_hint: str | None) -> PromptInt
     normalized = prompt.lower()
 
     environment_tags = _dedupe(
-        _extract_tags(normalized, ["forest", "castle", "cavern", "hallway", "outdoor"])
+        _extract_tags(normalized, [
+            "forest", "castle", "cavern", "hallway", "outdoor",
+            "city", "neon", "urban", "alley", "rooftop", "subway", "plaza",
+        ])
         + _extract_tags_whole_word(normalized, ["wizard", "academy", "magic"]),
     )
     mood_tags = _dedupe(
-        _extract_tags(normalized, ["moonlit", "night", "fog", "tense", "calm", "bright"]),
+        _extract_tags(normalized, [
+            "moonlit", "night", "fog", "tense", "calm", "bright",
+            "dark", "chase", "rain", "glow", "electric",
+        ]),
     )
     object_motifs = _dedupe(
-        _extract_tags(normalized, ["lantern", "lanterns", "ruins", "runes", "bridge", "path"]),
+        _extract_tags(normalized, [
+            "lantern", "lanterns", "ruins", "runes", "bridge", "path",
+            "sign", "neon sign", "barrel", "crate", "torch",
+        ]),
     )
 
     if not environment_tags and world_family_hint:
@@ -780,7 +1131,7 @@ def _extract_json_object(text: str) -> dict:
         elif char == "}":
             depth -= 1
             if depth == 0:
-                return json.loads(text[start : i + 1])
+                return json.loads(text[start: i + 1])
 
     raise ValueError("Unmatched braces in content")
 
@@ -819,7 +1170,8 @@ def _prefix_stage_latencies(prefix: str, latencies: dict[str, float]) -> dict[st
 
 
 def _has_layout_issue(issues: list[dict[str, Any]]) -> bool:
-    layout_issue_codes = {"CONNECTOR_GAP", "MODULE_OVERLAP", "LAYOUT_DISCONNECTED"}
+    layout_issue_codes = {"CONNECTOR_GAP",
+                          "MODULE_OVERLAP", "LAYOUT_DISCONNECTED"}
     return any(issue.get("code") in layout_issue_codes for issue in issues)
 
 
@@ -853,7 +1205,8 @@ def _apply_auto_layout_result(
 ) -> SceneSpecDraftEnvelope:
     draft_payload = draft.model_dump(mode="json", by_alias=True)
     draft_payload.setdefault("layout", {})
-    draft_payload["layout"]["modules"] = layout_result.get("modules", draft_payload["layout"]["modules"])
+    draft_payload["layout"]["modules"] = layout_result.get(
+        "modules", draft_payload["layout"]["modules"])
     draft_payload["layout"]["connections"] = layout_result.get(
         "connections",
         draft_payload["layout"]["connections"],
@@ -910,6 +1263,121 @@ def _repair_prop_anchors(
 
     draft_payload["props"] = props
     return SceneSpecDraftEnvelope.model_validate(draft_payload)
+
+
+def _apply_draft_patch(
+    draft: SceneSpecDraftEnvelope,
+    arguments: dict[str, Any],
+) -> tuple[dict[str, Any], SceneSpecDraftEnvelope]:
+    """Python-side handler for apply_draft_patch tool.
+
+    Applies full-section replacements to the working draft.
+    Returns (tool_result, updated_draft).
+    """
+    payload = draft.model_dump(mode="json", by_alias=True)
+    changed: list[str] = []
+
+    if "modules" in arguments:
+        payload.setdefault("layout", {})["modules"] = arguments["modules"]
+        changed.append("modules")
+    if "connections" in arguments:
+        payload.setdefault("layout", {})["connections"] = arguments["connections"]
+        changed.append("connections")
+    if "props" in arguments:
+        payload["props"] = arguments["props"]
+        changed.append("props")
+    if "atmosphere" in arguments:
+        payload["atmosphere"] = arguments["atmosphere"]
+        changed.append("atmosphere")
+    if "ui" in arguments:
+        payload["ui"] = arguments["ui"]
+        changed.append("ui")
+    if "constraints" in arguments:
+        payload["constraints"] = arguments["constraints"]
+        changed.append("constraints")
+
+    try:
+        updated = SceneSpecDraftEnvelope.model_validate(payload)
+    except Exception as exc:
+        return {"ok": False, "error": f"Draft patch produced invalid draft: {exc}"}, draft
+
+    result: dict[str, Any] = {
+        "ok": True,
+        "changed_fields": changed,
+        "draft": updated.model_dump(mode="json", by_alias=True),
+    }
+    return result, updated
+
+
+def _apply_prop_placements_tool(
+    draft: SceneSpecDraftEnvelope,
+    arguments: dict[str, Any],
+) -> tuple[dict[str, Any], SceneSpecDraftEnvelope]:
+    """Python-side handler for apply_prop_placements tool.
+
+    Merges or replaces props in the working draft from a list of {prop_id, anchor_ref}.
+    Returns (tool_result, updated_draft).
+    """
+    placements: list[dict[str, Any]] = arguments.get("placements", [])
+    mode: str = arguments.get("mode", "append")
+
+    payload = draft.model_dump(mode="json", by_alias=True)
+    existing_props: list[dict[str, Any]] = list(payload.get("props", []))
+    constraints = payload.get("constraints", {})
+    max_props: int = constraints.get("max_props", 6)
+    max_budget: int = constraints.get("max_budget_points", 30)
+
+    # Build occupied anchor set from props we're keeping
+    base_props = [] if mode == "replace" else existing_props
+    occupied_anchors: set[str] = {
+        p["anchor_ref"] for p in base_props if isinstance(p.get("anchor_ref"), str)
+    }
+
+    accepted: list[dict[str, Any]] = []
+    rejected: list[dict[str, Any]] = []
+
+    # Rough budget: count existing module points (2pt each as a heuristic)
+    module_budget = len(payload.get("layout", {}).get("modules", [])) * 2
+    current_prop_budget = sum(2 for _ in base_props)  # conservative estimate
+
+    for placement in placements:
+        prop_id = placement.get("prop_id")
+        anchor_ref = placement.get("anchor_ref")
+
+        if not isinstance(prop_id, str) or not isinstance(anchor_ref, str):
+            rejected.append({**placement, "reason": "missing prop_id or anchor_ref"})
+            continue
+        if anchor_ref in occupied_anchors:
+            rejected.append({**placement, "reason": f"anchor_ref '{anchor_ref}' already occupied"})
+            continue
+        if len(base_props) + len(accepted) >= max_props:
+            rejected.append({**placement, "reason": f"would exceed max_props ({max_props})"})
+            continue
+        if module_budget + current_prop_budget + 2 > max_budget:
+            rejected.append({**placement, "reason": f"would exceed max_budget_points ({max_budget})"})
+            continue
+
+        accepted.append({"prop_id": prop_id, "anchor_ref": anchor_ref})
+        occupied_anchors.add(anchor_ref)
+        current_prop_budget += 2  # assume 2pt per prop conservatively
+
+    new_props = base_props + accepted
+    payload["props"] = new_props
+
+    try:
+        updated = SceneSpecDraftEnvelope.model_validate(payload)
+    except Exception as exc:
+        return {"ok": False, "error": f"Prop placements produced invalid draft: {exc}"}, draft
+
+    result: dict[str, Any] = {
+        "ok": True,
+        "accepted": accepted,
+        "rejected": rejected,
+        "prop_count": len(new_props),
+        "budget_used_props": current_prop_budget,
+        "draft": updated.model_dump(mode="json", by_alias=True),
+    }
+    return result, updated
 
 
 def _annotate_compiled_manifest_trace(

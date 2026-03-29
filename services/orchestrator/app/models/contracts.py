@@ -23,6 +23,8 @@ class ToolName(str, Enum):
     GET_PROP_DETAILS = "get_prop_details"
     AUTO_LAYOUT_SCENE = "auto_layout_scene"
     SUGGEST_PROP_PLACEMENTS = "suggest_prop_placements"
+    APPLY_DRAFT_PATCH = "apply_draft_patch"
+    APPLY_PROP_PLACEMENTS = "apply_prop_placements"
     INSPECT_SCENE = "inspect_scene"
     VALIDATE_SCENE = "validate_scene"
     COMPILE_SCENE = "compile_scene"
@@ -156,6 +158,7 @@ class PlannerTrace(BaseModel):
     iteration_count: int = 0
     termination_reason: str = "model_stopped"
     stage_latencies_ms: dict[str, float] = Field(default_factory=dict)
+    k2_thinking: str | None = None  # Raw <think> reasoning from K2, if present
 
 
 class PlannerResponse(BaseModel):

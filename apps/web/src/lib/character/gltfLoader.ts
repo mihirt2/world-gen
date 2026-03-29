@@ -10,8 +10,9 @@ import * as THREE from 'three';
 // Keys are avatarAssetId values from CharacterArchetype.
 // Values are public-folder paths. Drop the GLB files into apps/web/public/avatars/.
 export const AVATAR_ASSET_REGISTRY: Record<string, string> = {
-  avatar_wizard_young_f: '/avatars/wizard_young_f.glb',
-  avatar_scholar_old_m: '/avatars/scholar_old_m.glb',
+  // Local dev default: keep empty until GLBs are added under apps/web/public/avatars/.
+  // avatar_wizard_young_f: '/avatars/wizard_young_f.glb',
+  // avatar_scholar_old_m: '/avatars/scholar_old_m.glb',
 };
 
 // When null, NPCCharacter / CharacterAvatar falls back to placeholder geometry.

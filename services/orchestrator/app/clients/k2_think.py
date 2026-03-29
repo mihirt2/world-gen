@@ -57,31 +57,37 @@ class K2ThinkClient(BaseChatClient):
             response.raise_for_status()
             raw = response.json()
 
+        content, thinking = _extract_message_content(raw)
         return ModelResponse(
             provider=self.provider,
             model=self.model,
-            content=_extract_message_content(raw),
+            content=content,
             tool_calls=[ToolCallItem(**tc) for tc in _extract_tool_calls(raw)],
             raw=raw,
+            thinking=thinking,
         )
 
 
-def _extract_message_content(raw: dict[str, Any]) -> str:
+def _extract_message_content(raw: dict[str, Any]) -> tuple[str, str | None]:
+    """Returns (content, thinking) where thinking is the <think> block if present."""
     choices = raw.get("choices") or []
     first_choice = choices[0] if choices else {}
     message = first_choice.get("message") or {}
     content = message.get("content")
 
     if not isinstance(content, str):
-        return ""
+        return "", None
 
     # K2-Think models wrap reasoning in <think>...</think> tags.
-    # The actual output comes after </think>. Strip the thinking chain.
+    # Capture the thinking block before stripping it.
+    thinking: str | None = None
+    think_start = content.find("<think>")
     think_end = content.rfind("</think>")
-    if think_end != -1:
+    if think_start != -1 and think_end != -1:
+        thinking = content[think_start + len("<think>"):think_end].strip()
         content = content[think_end + len("</think>"):].strip()
 
-    return content
+    return content, thinking
 
 
 def _extract_tool_calls(raw: dict[str, Any]) -> list[dict[str, Any]]:

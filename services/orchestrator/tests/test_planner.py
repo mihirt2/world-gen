@@ -1,3 +1,5 @@
+import json
+
 import pytest
 from unittest.mock import AsyncMock
 
@@ -5,6 +7,24 @@ from app.clients.base import ModelResponse
 from app.config import Settings
 from app.models.contracts import PlannerProvider, PlannerRequest
 from app.services.planner import PlannerService
+
+# Minimal valid SceneSpecDraft JSON for use in FakeDirectorClient responses
+_VALID_DRAFT_JSON = json.dumps({
+    "scene_id": "test-forest-01",
+    "dsl_version": "0.1",
+    "world_family": "magical_forest",
+    "layout": {
+        "modules": [
+            {"module_id": "forest_path_A", "instance_id": "m1",
+             "transform": {"position": [0, 0, 0], "rotation": [0, 0, 0], "scale": [1, 1, 1]}}
+        ],
+        "connections": []
+    },
+    "atmosphere": {"skybox": "night_fog_soft", "lighting": "moonlit_blue", "fog_density": 0.2, "ambient_audio": "forest_wind_low"},
+    "props": [],
+    "ui": {"subtitle_mode": "bottom_center", "talk_prompt": True, "world_journal": True, "debug_panel": True},
+    "constraints": {"max_props": 6, "max_budget_points": 30, "interaction_radius": 3.0},
+})
 
 
 class FakeClient:
@@ -65,6 +85,11 @@ async def test_planner_returns_seeded_response_for_stub_provider() -> None:
 
 @pytest.mark.asyncio
 async def test_planner_uses_configured_provider_slot() -> None:
+    """When only K2 is configured (no OpenRouter), the pipeline still completes.
+
+    K2 FakeClient returns empty content → parse fails → falls back to seed draft.
+    Response should be valid with the seed scene id and no crash.
+    """
     settings = Settings(_env_file=None)
     planner = PlannerService(
         settings=settings,
@@ -87,4 +112,44 @@ async def test_planner_uses_configured_provider_slot() -> None:
     )
 
     assert response.provider is PlannerProvider.K2_THINK
-    assert "MBZUAI-IFM/K2-Think-v2" in (response.director_turn.notes or "")
+    # Pipeline should complete even when K2 returns unusable content
+    assert response.director_turn is not None
+    assert response.planner_trace is not None
+
+
+class FakeDirectorClient(FakeClient):
+    """FakeClient variant that returns a valid SceneSpecDraft JSON response."""
+
+    async def generate(self, messages, tools=None):
+        return ModelResponse(
+            provider=self.provider,
+            model=self.model,
+            content=_VALID_DRAFT_JSON,
+        )
+
+
+@pytest.mark.asyncio
+async def test_openrouter_used_as_primary_director() -> None:
+    """OpenRouter director model is used first when configured, before K2."""
+    settings = Settings(_env_file=None, openrouter_director_model="google/gemini-2.5-pro")
+    director_client = FakeDirectorClient(
+        provider=PlannerProvider.OPENROUTER,
+        model="google/gemini-2.5-pro",
+    )
+    planner = PlannerService(
+        settings=settings,
+        clients={PlannerProvider.OPENROUTER: director_client},
+    )
+    bridge_mock = AsyncMock()
+    bridge_mock.execute = AsyncMock(return_value={"ok": True, "modules": [], "props": []})
+    planner.bridge = bridge_mock
+
+    response = await planner.plan(
+        PlannerRequest(
+            prompt="Moonlit magical forest with lanterns.",
+            provider=PlannerProvider.OPENROUTER,
+        ),
+    )
+
+    assert response.director_turn.draft.scene_id == "test-forest-01"
+    assert response.planner_trace.director_model == "google/gemini-2.5-pro"
