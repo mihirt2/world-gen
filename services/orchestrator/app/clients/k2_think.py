@@ -12,7 +12,8 @@ class K2ThinkClient(BaseChatClient):
 
     def __init__(self, settings: Settings) -> None:
         if not settings.k2_think_api_key:
-            raise ValueError("K2 Think provider selected but no K2 API key is configured.")
+            raise ValueError(
+                "K2 Think provider selected but no K2 API key is configured.")
 
         self.api_key = settings.k2_think_api_key
         self.base_url = settings.k2_think_base_url.rstrip("/")
@@ -75,11 +76,19 @@ def _extract_message_content(raw: dict[str, Any]) -> tuple[str, str | None]:
     message = first_choice.get("message") or {}
     content = message.get("content")
 
+    if isinstance(content, list):
+        parts: list[str] = []
+        for item in content:
+            if not isinstance(item, dict):
+                continue
+            text = item.get("text")
+            if isinstance(text, str):
+                parts.append(text)
+        content = "\n".join(parts).strip()
+
     if not isinstance(content, str):
         return "", None
 
-    # K2-Think models wrap reasoning in <think>...</think> tags.
-    # Capture the thinking block before stripping it.
     thinking: str | None = None
     think_start = content.find("<think>")
     think_end = content.rfind("</think>")

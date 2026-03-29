@@ -28,7 +28,10 @@ from app.models.contracts import (
     ToolName,
     ToolResult,
     ValidationIssue,
+    VisualFeedbackRequest,
+    VisualFeedbackResponse,
     VisualOverrides,
+    VisualSeerReport,
     VisualRevisionRequest,
 )
 from app.services.tools import openai_tool_specs
@@ -111,6 +114,7 @@ def _load_prompt_markdown(filename: str) -> str:
 
 DIRECTOR_VISUAL_REVISION_PROMPT = _load_prompt_markdown(
     "director_visual_revision.md")
+VISUAL_SEER_PROMPT = _load_prompt_markdown("visual_seer.md")
 
 K2_SYSTEM_PROMPT = """You are a senior scene designer that outputs strict SceneSpecDraft JSON for a deterministic 3D world engine.
 
@@ -1059,6 +1063,109 @@ class PlannerService:
             overrides=overrides,
         )
 
+    def _parse_visual_feedback_response(
+        self,
+        raw_content: str,
+        images_analyzed: int,
+    ) -> VisualFeedbackResponse:
+        raw_content = raw_content.strip()
+        if raw_content.startswith("```"):
+            lines = raw_content.split("\n")
+            raw_content = "\n".join(lines[1:-1]) if len(lines) > 2 else raw_content
+
+        try:
+            data = json.loads(raw_content)
+        except json.JSONDecodeError:
+            data = _extract_json_object(raw_content)
+
+        if isinstance(data, dict) and "seer_report" in data:
+            data.setdefault("ok", True)
+            data.setdefault("images_analyzed", images_analyzed)
+            return VisualFeedbackResponse.model_validate(data)
+
+        seer_report = VisualSeerReport.model_validate(data)
+        return VisualFeedbackResponse(
+            ok=True,
+            feedback=seer_report.summary,
+            issues=list(seer_report.blocking_visual_issues),
+            seer_report=seer_report,
+            images_analyzed=images_analyzed,
+        )
+
+    async def visual_feedback(
+        self,
+        request: VisualFeedbackRequest,
+    ) -> VisualFeedbackResponse:
+        or_client = self.clients.get(PlannerProvider.OPENROUTER)
+        if or_client is None:
+            raise ProviderConfigurationError(
+                "Visual feedback requires an OpenRouter client with a vision-capable critic model."
+            )
+
+        model_name = self.settings.openrouter_critic_model
+        if not model_name:
+            raise ProviderConfigurationError(
+                "OPENROUTER_CRITIC_MODEL must be set to a vision-capable model for visual feedback."
+            )
+
+        review_history_json = json.dumps(
+            [entry.model_dump(mode="json", by_alias=True) for entry in request.review_history],
+            indent=2,
+        )
+
+        manifest_json = json.dumps(request.manifest, indent=2)
+        draft_json = (
+            request.draft.model_dump_json(indent=2, by_alias=True)
+            if request.draft is not None
+            else "null"
+        )
+        node_summaries_json = json.dumps(
+            request.render_node_summaries,
+            indent=2,
+            default=str,
+        )
+
+        user_content: list[dict[str, Any]] = [
+            {
+                "type": "text",
+                "text": (
+                    f"ORIGINAL USER PROMPT:\n{request.original_prompt}\n\n"
+                    f"CURRENT DRAFT:\n{draft_json}\n\n"
+                    f"CURRENT MANIFEST:\n{manifest_json}\n\n"
+                    f"PASS INDEX:\n{request.pass_index}\n\n"
+                    f"REVIEW HISTORY:\n{review_history_json}\n\n"
+                    f"RENDER NODE SUMMARIES:\n{node_summaries_json}\n\n"
+                    "Analyze the screenshots and return only valid JSON."
+                ),
+            }
+        ]
+
+        for screenshot in request.screenshots:
+            user_content.append(
+                {
+                    "type": "image_url",
+                    "image_url": {
+                        "url": f"data:image/png;base64,{screenshot.image_base64}"
+                    },
+                }
+            )
+
+        original_model = or_client.model  # type: ignore[attr-defined]
+        or_client.model = model_name  # type: ignore[attr-defined]
+        try:
+            response = await or_client.generate(
+                [
+                    {"role": "system", "content": VISUAL_SEER_PROMPT},
+                    {"role": "user", "content": user_content},
+                ]
+            )
+            return self._parse_visual_feedback_response(
+                response.content,
+                images_analyzed=len(request.screenshots),
+            )
+        finally:
+            or_client.model = original_model  # type: ignore[attr-defined]
+
     async def _k2_generate_draft(
         self,
         request: PlannerRequest,
@@ -1313,20 +1420,18 @@ class PlannerService:
                         "ok": False,
                         "error": f"Unknown tool '{tool_name}'. Valid tools: {sorted(valid_tool_names)}",
                     }
-                    messages.append({
-                        "role": "tool",
-                        "tool_call_id": tc.id,
-                        "content": json.dumps(unknown_result),
-                    })
-                    tool_results.append(
-                        ToolResult(
-                            tool_name=ToolName.VALIDATE_SCENE,
-                            ok=False,
-                            payload=unknown_result,
-                        )
+                    messages.append(
+                        {
+                            "role": "tool",
+                            "tool_call_id": tc.id,
+                            "content": json.dumps(unknown_result),
+                        }
                     )
                     tool_error_seen = True
-                    continue
+                    termination_reason = "invalid_tool_call"
+                    if on_tool_event is not None:
+                        on_tool_event(tool_name, "invalid", False, len(tool_results) + 1)
+                    break
                 tool_enum = ToolName(tool_name)
                 normalized_arguments = dict(arguments)
                 if tool_name in {"validate_scene", "compile_scene", "inspect_scene", "suggest_prop_placements"}:
@@ -1426,6 +1531,9 @@ class PlannerService:
                         "content": json.dumps(result),
                     }
                 )
+
+            if termination_reason == "invalid_tool_call":
+                break
 
             # Stop once we have a compiled manifest
             if compiled_manifest is not None:

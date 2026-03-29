@@ -12,7 +12,8 @@ class OpenRouterClient(BaseChatClient):
 
     def __init__(self, settings: Settings) -> None:
         if not settings.openrouter_api_key:
-            raise ValueError("OpenRouter provider selected but no OpenRouter API key is configured.")
+            raise ValueError(
+                "OpenRouter provider selected but no OpenRouter API key is configured.")
 
         self.api_key = settings.openrouter_api_key
         self.base_url = settings.openrouter_base_url.rstrip("/")
@@ -70,7 +71,20 @@ def _extract_message_content(raw: dict[str, Any]) -> str:
     message = first_choice.get("message") or {}
     content = message.get("content")
 
-    return content if isinstance(content, str) else ""
+    if isinstance(content, str):
+        return content
+
+    if isinstance(content, list):
+        parts: list[str] = []
+        for item in content:
+            if not isinstance(item, dict):
+                continue
+            text = item.get("text")
+            if isinstance(text, str):
+                parts.append(text)
+        return "\n".join(parts).strip()
+
+    return ""
 
 
 def _extract_tool_calls(raw: dict[str, Any]) -> list[dict[str, Any]]:

@@ -222,6 +222,35 @@ class VisualViewCapture(BaseModel):
     image_base64: str
 
 
+class VisualNodeSummary(BaseModel):
+    node_id: str
+    kind: Literal["module_recipe", "prop_recipe", "light"]
+    template_id: str | None = None
+    theme_variant: str | None = None
+    current_values: dict[str, Any] = Field(default_factory=dict)
+    supported_controls: list[dict[str, Any]] = Field(default_factory=list)
+
+
+class VisualFeedbackRequest(BaseModel):
+    original_prompt: str
+    manifest: dict[str, Any]
+    draft: SceneSpecDraftEnvelope | None = None
+    screenshots: list[VisualViewCapture]
+    render_node_summaries: list[VisualNodeSummary] = Field(
+        default_factory=list)
+    pass_index: int = 1
+    review_history: list["VisualReviewHistoryEntry"] = Field(
+        default_factory=list)
+
+
+class VisualFeedbackResponse(BaseModel):
+    ok: bool = True
+    feedback: str
+    issues: list[str] = Field(default_factory=list)
+    seer_report: "VisualSeerReport | None" = None
+    images_analyzed: int = 0
+
+
 class VisualViewFinding(BaseModel):
     view_id: str
     summary: str

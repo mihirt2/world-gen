@@ -4,7 +4,13 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
 
 from app.config import get_settings
-from app.models.contracts import PlannerRequest, PlannerResponse, VisualRevisionRequest
+from app.models.contracts import (
+    PlannerRequest,
+    PlannerResponse,
+    VisualFeedbackRequest,
+    VisualFeedbackResponse,
+    VisualRevisionRequest,
+)
 from app.services.planner import PlannerService, ProviderConfigurationError
 
 router = APIRouter()
@@ -60,6 +66,17 @@ async def plan_scene_stream(
             "X-Accel-Buffering": "no",
         },
     )
+
+
+@router.post("/visual-feedback", response_model=VisualFeedbackResponse)
+async def scene_visual_feedback(
+    request: VisualFeedbackRequest,
+    planner: PlannerService = Depends(get_planner_service),
+) -> VisualFeedbackResponse:
+    try:
+        return await planner.visual_feedback(request)
+    except ProviderConfigurationError as error:
+        raise HTTPException(status_code=503, detail=str(error)) from error
 
 
 @router.post("/visual-revise", response_model=PlannerResponse)
