@@ -35,6 +35,18 @@ A Python orchestrator runs a multi-role LLM loop against a typed Scene DSL:
 
 The models never touch runtime geometry directly. They operate on a constrained DSL, and the engine handles everything else.
 
+### Agent Swarm
+
+The planning pipeline is powered by three specialized agents, each with a distinct role:
+
+| Agent | Default Model | Role |
+|---|---|---|
+| **Director** | `MBZUAI-IFM/K2-Think-v2` | Parses user intent, proposes and refines Scene DSL drafts, runs the critic-refine loop |
+| **Builder** | `google/gemini-3.1-flash-lite-preview` | Powers NPC dialogue, outputs structured actor turns (emotion, gesture, movement intent, memory write) |
+| **Seer** | `Qwen/Qwen3-VL-32B-Instruct` (local, ASUS GPU) | Multimodal visual critic — inspects rendered scene previews and scores against the quality rubric before the scene loads |
+
+All three agents route through the same OpenRouter-compatible API abstraction — swap any model via environment variable without touching orchestration logic. The Seer agent runs locally on the ASUS GPU (vLLM), keeping visual critique off the OpenRouter bill and sub-second for iteration loops.
+
 ### 2. Real-Time 3D Browser Runtime
 The compiled manifest loads directly in the browser:
 
