@@ -1,6 +1,6 @@
 # Todo
 
-## Active Slice: Visual Seer Pipeline Fixes
+## Active Slice: Visual Seer Pipeline Fixes + Live Agent UX
 
 - [x] Fix `apply_draft_patch` tool docs and Hermes prompt to include `visual_overrides` as valid section (Issue 2 — HIGH)
 - [x] Add `get_visual_controls` tool reference and usage guidance to Hermes system prompt (Issue 4 — MEDIUM)
@@ -8,6 +8,11 @@
 - [x] Remove dead `scene_feedback.py` client and `SCENE_FEEDBACK_ENABLED` config flag (Issue 1 — cleanup)
 - [x] Fix test expectations for new visual controls bridge calls in revision flow
 - [x] Full pipeline smoke test on `/create` to verify seer fires and visual_overrides flow through
+- [x] Add SSE streaming to Python planner (PlannerEvent model + plan_stream() async generator + /plan-stream route)
+- [x] Add Next.js /api/orchestrate-stream SSE proxy route
+- [x] Build AgentProgress component with live stage tracking, tool call feed, intent tags, progress bar
+- [x] Replace generic loading spinner with real-time agent telemetry in /create
+- [x] Verified full SSE pipeline: 13 events streamed from prompt to compiled scene (2 modules, 3 props)
 
 Review 2026-03-28:
 - Fixed 4 visual seer divergence issues:
