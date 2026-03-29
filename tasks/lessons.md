@@ -16,3 +16,5 @@
 - When subagents produce placeholder or transitional code, normalize it back into the shared package boundaries before treating the slice as done.
 - Do not block the first engine milestone on agent orchestration, persistence, characters, or speech.
 - Verify with the real workspace commands, not app-local shortcuts: `pnpm test`, `pnpm typecheck`, and `pnpm build`.
+- When the user asks to debug the agent pipeline end to end, do not stop at backend planner traces; run the real `/create` web path too and inspect both planner/tool traces and the browser-only render/seer phase.
+- When the user explicitly rejects iteration caps for the agent loop, remove the user-facing cap instead of just tuning the number upward; keep safety via timeouts or stall detection, not tiny fixed turn counts.

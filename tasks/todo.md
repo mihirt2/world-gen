@@ -1,5 +1,71 @@
 # Todo
 
+## Active Slice: Remove Iteration Caps From Agent Loop
+
+- [x] Re-ground every place `max_iterations` is enforced across orchestrator contracts, loop control, tests, and the `/create` web path.
+- [x] Remove the user-facing iteration cap from planner and web contracts so the builder is no longer bounded by a tiny fixed turn budget.
+- [x] Replace the backend loop stop condition with a timeout/stall-based safety guard instead of a hard iteration limit.
+- [x] Update targeted tests to cover the new timeout-based stopping behavior.
+- [x] Verify with focused tests plus a live prompt trace, then add a review note with any remaining loop-reliability gaps.
+
+Review 2026-03-29:
+- Removed the user-facing `max_iterations` field from:
+  - Python planner contracts (`PlannerRequest`, `VisualRevisionRequest`)
+  - shared TypeScript scene-schema request schemas
+  - `/create` fetch payloads
+  - Next.js `/api/orchestrate` and `/api/orchestrate-stream` proxy routes
+- Replaced the Hermes `for range(max_iterations * 3)` loop with a timeout-based guard in `planner.py`.
+  - New setting: `PLANNER_LOOP_TIMEOUT_SECONDS` (default `180`)
+  - The builder now keeps iterating until it compiles, stops on its own, errors, or hits the overall loop timeout
+  - New termination reason: `planner_timeout`
+- Increased the web proxy request timeout to `300s` so the local web/orchestrator boundary is no longer a smaller hidden cap than the planner loop itself.
+- Updated the debug drawer fallback so incomplete histories no longer get mislabeled as `max_iterations`.
+- Verification passed:
+  - `uv run --project services/orchestrator --extra dev pytest services/orchestrator/tests/test_config.py services/orchestrator/tests/test_planner.py services/orchestrator/tests/test_planner_integration.py services/orchestrator/tests/test_routes.py -q`
+  - `pnpm --filter @world-gen/scene-schema test`
+- Live web-proxy smoke passed from the real app surface:
+  - `POST /api/orchestrate-stream` with prompt `make a bright forest`
+  - no `max_iterations` sent in the request body
+  - `22` streamed events
+  - `8` tool calls
+  - `6` builder iterations
+  - termination: `compiled`
+- Remaining gap:
+  - the planner is no longer turn-capped, but the agent behavior can still meander; if we want it to iterate intelligently instead of just longer, the next step is improving tool affordances/prompting and adding stronger stall-detection or critic-guided revision logic
+
+## Active Slice: Restore Multi-Agent Iteration Pipeline
+
+- [x] Reproduce the current `/create` failure where the pipeline terminates immediately after the initial draft instead of entering the builder/seer loop.
+- [x] Confirm the live provider/model/env wiring for director, builder, and visual seer so the actual runtime behavior matches the intended multi-agent architecture.
+- [x] Add a regression test that fails when Hermes exits without tool use in the misconfigured/improperly-routed case we identify.
+- [x] Fix the orchestrator and/or web integration so the builder performs iterative tool-calling refinement, exposes why it cannot when blocked, and preserves the post-render seer revision path.
+- [x] Verify with targeted tests plus a real prompt smoke on `/create`, then add a review note with timings and remaining gaps.
+
+Review 2026-03-29:
+- Root cause of the "immediate terminate / no real builder loop" regression was cwd-dependent orchestrator config loading.
+  - Starting the Python service from the repo root loaded only the root `.env`, which left the orchestrator on generic defaults like `openrouter/auto` instead of the intended Gemini director/Hermes models from `services/orchestrator/.env`.
+  - `services/orchestrator/app/config.py` now loads absolute env files from both repo root and `services/orchestrator`, with the service env taking precedence regardless of startup directory.
+- Added config regression coverage in `services/orchestrator/tests/test_config.py`:
+  - default env file paths are absolute
+  - service env values override repo-root env values even after changing cwd
+- Focused verification passed:
+  - `uv run --project services/orchestrator --extra dev pytest services/orchestrator/tests/test_config.py services/orchestrator/tests/test_planner.py services/orchestrator/tests/test_planner_integration.py services/orchestrator/tests/test_routes.py -q`
+  - result: `27 passed`
+- Live smoke with the orchestrator intentionally launched from repo root now works through the real web proxy:
+  - `POST /api/orchestrate` with prompt `make a bright forest`
+  - director draft latency: `24.4s`
+  - Hermes/refiner latency: `6.0s`
+  - Hermes executed `6` tool calls over `5` model turns
+  - termination: `compiled`
+- Streamed live trace on the same prompt also showed the expected agent stages:
+  - `12` SSE events
+  - `k2_done` after ~`30.0s`
+  - builder tool usage visible in-stream (`validate_scene`, `compile_scene`)
+- Remaining real gaps after the config fix:
+  - the current architecture is still not a multi-agent consensus loop; it is `director -> preflight -> Hermes tool loop -> optional single seer revision pass`
+  - a later browser run of `/create` still showed stochastic `max_iterations` on the same prompt, so prompt/model variance remains a separate reliability issue
+  - headless browser verification cannot complete the screenshot/seer phase in this environment because Chromium failed to create a WebGL context, so the browser-only capture loop could not be fully exercised here
+
 ## Active Slice: Visual Seer Pipeline Fixes + Live Agent UX
 
 - [x] Fix `apply_draft_patch` tool docs and Hermes prompt to include `visual_overrides` as valid section (Issue 2 — HIGH)

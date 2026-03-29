@@ -62,7 +62,7 @@ Copy `.env.example` to `.env` and fill in API keys.
 | `OPENROUTER_DIRECTOR_MODEL` | `openrouter/auto` | Gemini 2.5 Pro recommended |
 | `OPENROUTER_HERMES_MODEL` | `openrouter/auto` | Gemini 3 Flash recommended |
 | `TOOL_BRIDGE_URL` | `http://localhost:3000` | Set to wherever Next.js runs (currently :3001) |
-| `PLANNER_MAX_ITERATIONS` | `3` | Hermes gets 3× this many tool turns |
+| `PLANNER_LOOP_TIMEOUT_SECONDS` | `180` | Overall Hermes loop time budget before timeout |
 | `PLANNER_TIMEOUT_SECONDS` | `30` | Per-call timeout for httpx |
 | `SCENE_FEEDBACK_ENABLED` | `false` | Enable vision critique after compile |
 | `K2_THINK_API_KEY_2` | — | Optional fallback |
