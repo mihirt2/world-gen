@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import "./globals.css";
-import { Providers } from "../src/app/providers";
+import { Providers } from "./providers";
 
 export const metadata: Metadata = {
-  title: "World Gen Preview",
-  description: "Deterministic compiled-scene preview shell for the world engine."
+  title: "WorldGen",
+  description: "Create, resume, and explore generated worlds with character runtime support.",
 };
 
 export default function RootLayout({
