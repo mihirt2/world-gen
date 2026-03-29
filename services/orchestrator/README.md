@@ -14,6 +14,18 @@ Still intentionally deferred:
 - direct execution of TypeScript validator/compiler tools from Python
 - character runtime, speech, persistence, and app-specific work
 
+## GX10 role
+
+If the project adopts an ASUS Ascent GX10, this service should remain a separate HTTP boundary.
+
+Recommended role:
+
+- keep `apps/web` local
+- optionally move planner/model-serving workloads onto the GX10 later
+- do not make the GX10 the machine that runs the browser runtime or the entire monorepo dev loop
+
+That makes `services/orchestrator` a later-stage GX10 candidate, after image generation, image-to-3D, and facial-rigging services are already stable.
+
 ## Source Of Truth
 
 `packages/scene-schema` remains the canonical schema package for:

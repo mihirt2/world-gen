@@ -12,13 +12,15 @@
 4. [Camera Controls](#4-camera-controls)
 5. [Talking to NPCs](#5-talking-to-npcs)
 6. [Voice Controls](#6-voice-controls)
-7. [What the NPCs Know](#7-what-the-npcs-know)
-8. [First-Person Mode](#8-first-person-mode)
-9. [Developer Tools](#9-developer-tools)
-10. [Adding New Characters](#10-adding-new-characters)
-11. [Generating Scenes with AI](#11-generating-scenes-with-ai)
-12. [API Reference](#12-api-reference)
-13. [Troubleshooting](#13-troubleshooting)
+7. [Character Interaction Guide](./CHARACTER_INTERACTION.md)
+8. [What the NPCs Know](#7-what-the-npcs-know)
+9. [First-Person Mode](#8-first-person-mode)
+10. [Developer Tools](#9-developer-tools)
+11. [Adding New Characters](#10-adding-new-characters)
+12. [Generating Scenes with AI](#11-generating-scenes-with-ai)
+13. [API Reference](#12-api-reference)
+14. [Troubleshooting](#13-troubleshooting)
+15. [GX10 Integration](#14-gx10-integration)
 
 ---
 
@@ -55,13 +57,36 @@ OPENROUTER_ACTOR_MODEL=meta-llama/llama-3.3-70b-instruct:free
 NEXT_PUBLIC_AZURE_SPEECH_KEY=...
 NEXT_PUBLIC_AZURE_SPEECH_REGION=eastus
 
-# Optional — Convex persistence (get a project at convex.dev)
+# Optional - Convex persistence (get a project at convex.dev)
 NEXT_PUBLIC_CONVEX_URL=https://your-deployment.convex.cloud
+
+# Optional - prompt model for generated character assets
+OPENROUTER_CHARACTER_PIPELINE_MODEL=meta-llama/llama-3.3-70b-instruct:free
+
+# Optional - fal.ai FLUX image generation
+FAL_KEY=...
+# Optional - FLUX model variant override
+FAL_FLUX_MODEL=fal-ai/flux/dev
+
+# Optional - hosted Meshy image-to-3D service
+MESHY_API_KEY=...
+
+# Optional - facial-rigging service for viseme-ready generated avatars
+FACIAL_RIG_SERVICE_URL=http://localhost:8083
+
+# Optional - external auto-rigging service
+AUTO_RIG_SERVICE_URL=http://localhost:8082
+
+# Optional - GX10-backed remote background generation host
+GX10_BASE_URL=http://gx10.local
+GX10_IMAGE_SERVICE_URL=http://gx10.local:8090
+GX10_MESH_SERVICE_URL=http://gx10.local:8091
+GX10_ORCHESTRATOR_URL=http://gx10.local:8092
 ```
 
 **Without any keys:** The scene loads but dialogue returns an error bubble.
 **With OpenRouter only:** Full LLM dialogue + browser speech synthesis (robotic voice).
-**With Azure too:** Neural TTS voices + viseme-driven lip sync + push-to-talk microphone.
+**With Azure too:** Neural TTS voices + Azure viseme-driven lip sync + push-to-talk microphone.
 
 ---
 
@@ -73,6 +98,16 @@ pnpm dev
 
 Opens at **http://localhost:3000**
 
+This now also starts the local facial-rigging microservice on **http://localhost:8083** when the service package is present in the workspace.
+
+### Routes
+- `/` — character runtime scene with the NPCs
+- `/preview` — deterministic compiled-scene preview shell
+- `/create` — prompt-to-scene generation flow
+
+On `/`, the first screen is now the character setup flow. You choose how many characters you want, then describe or name them before the live scene starts.
+After you press `Start scene`, the setup screen stays in place until the requested characters are actually visible in the world.
+
 > Changes to any source file hot-reload instantly — no restart needed.
 > Only `package.json` changes (new deps) require restarting.
 
@@ -82,9 +117,245 @@ Opens at **http://localhost:3000**
 
 When you open the app you'll see:
 
+- A **character setup panel** asking how many characters you want
+- Textareas where you can enter either a known movie/TV character or describe an original one
 - A **dark moonlit grid** with atmospheric fog
 - A **"Moonlit Forest"** title card that fades after 3 seconds
-- **Two NPCs** glowing in the scene with large colored name plates
+- Your configured NPCs in the scene with large colored name plates
+
+### Character setup
+
+Before interaction starts, the runtime asks:
+
+- how many characters you want in the scene
+- which characters you want to meet
+
+Each character entry can be:
+
+- a recognizable character from a movie or TV show
+- a brand-new original character description
+
+The setup flow generates:
+
+- a display name
+- a short UI role label
+- a content summary explaining the source material or concept
+- a persona/system prompt that tells the model how the character should act
+- a character-appropriate voice choice for Azure TTS and browser speech fallback
+- stronger full-body concept-art instructions so generated characters are less likely to come back as cropped upper-body meshes
+
+### Generated character asset pipeline
+
+There is also a separate server-side pipeline scaffold for generated 3D characters:
+
+```text
+user description
+-> prompt generation
+-> fal.ai FLUX 2D concept art
+-> Meshy image-to-3D conversion
+-> facial rigging / viseme rig
+-> rigging handoff
+-> animation plan
+-> runtime spawn integration
+```
+
+Route:
+
+```text
+POST /api/character-pipeline
+```
+
+Current status:
+
+- prompt generation is implemented
+- fal.ai FLUX image generation is implemented
+- Meshy hosted image-to-3D conversion is implemented
+- optional facial-rigging service stage is implemented through `FACIAL_RIG_SERVICE_URL`
+- rigging supports `mixamo_manual` or an external `http_autorig` service
+- generated runtime replacement prefers the facial-rigged GLB when that stage succeeds
+- generated asset persistence is still not fully wired yet
+
+### Local character generation cache
+
+`apps/web` now keeps a local file-backed cache for generated character assets at:
+
+```text
+apps/web/.cache/character-pipeline-cache.json
+```
+
+What it caches:
+
+- generated 2D concept metadata
+- Meshy 3D mesh results
+- facial-rigging results
+- body-rigging metadata/results
+
+Cache safety behavior:
+
+- cached third-party signed asset URLs can be discarded automatically once they expire
+- cached local facial-rigging URLs can be discarded automatically if they point at a local service output that is no longer reachable
+- if a better cached rigged avatar is rejected, the runtime can still fall back to a usable cached mesh result instead of returning an empty model
+
+How matching works:
+
+- exact normalized description matches are reused first
+- otherwise the cache can reuse a result for a short, very similar character name
+- matching is case-insensitive
+- fuzzy name matching is conservative on purpose to avoid returning the wrong character body
+
+How to clear it:
+
+```bash
+Remove-Item apps/web/.cache/character-pipeline-cache.json
+```
+
+Then restart `pnpm dev` or start the setup flow again.
+
+### Running Meshy as the hosted image-to-3D provider
+
+The simplest setup now is to use Meshy instead of self-hosting TRELLIS.
+
+In `apps/web/.env.local`, set:
+
+```env
+MESHY_API_KEY=...
+```
+
+Then restart the web app:
+
+```bash
+pnpm dev
+```
+
+Runtime flow:
+
+1. user enters character descriptions
+2. the app generates prompts
+3. fal.ai FLUX generates concept art
+4. Meshy turns the image into a GLB
+5. an optional facial-rigging service can add viseme-ready facial data
+6. rigging stays on `mixamo_manual`
+
+### GX10 integration
+
+The ASUS Ascent GX10 fits this repo best as a remote GPU appliance for background generation.
+
+Recommended split:
+
+- keep `apps/web` on your normal development machine
+- keep browser rendering, Azure STT/TTS, and the Next.js runtime local
+- use the GX10 for GPU-heavy background services over LAN
+
+Most sensible rollout order:
+
+1. facial-rigging and avatar post-processing
+2. local image generation
+3. local image-to-3D generation
+4. optional later planner/model-serving
+
+Recommended pipeline shape:
+
+```text
+apps/web
+-> prompt generation
+-> GX10 image generation service
+-> GX10 image-to-3D service
+-> GX10 facial-rigging service
+-> /api/generated-avatar proxy
+-> runtime spawn
+```
+
+Important rule:
+
+- the GX10 should strengthen the existing service layer
+- it should not replace the browser runtime or the normal local UI/dev loop
+
+Full architecture note:
+
+- [../docs/architecture/gx10-background-generation.md](../docs/architecture/gx10-background-generation.md)
+
+### Facial rigging service
+
+If you want generated avatars to support Azure viseme lip sync, add:
+
+```env
+FACIAL_RIG_SERVICE_URL=http://localhost:8083
+```
+
+With the current repo scripts, `pnpm dev` will also start the local facial-rig service automatically.
+
+The pipeline calls:
+
+```text
+POST {FACIAL_RIG_SERVICE_URL}/facial-rig
+```
+
+Expected response body:
+
+```json
+{
+  "riggedGlbUrl": "https://...",
+  "notes": ["optional notes"]
+}
+```
+
+If this stage succeeds, the runtime prefers the facial-rigged GLB over the raw Meshy mesh.
+If it fails or is not configured, runtime falls back to the generated Meshy GLB, and then to the placeholder avatar if needed.
+
+If you already have a cached character mesh from a previous run, the pipeline now tries to upgrade that cached mesh through the facial-rig stage instead of keeping the stale `not_configured` result forever.
+
+### Same-origin generated avatar proxy
+
+Generated Meshy avatar files are not loaded from signed Meshy URLs directly in the browser.
+Instead, `apps/web` proxies them through:
+
+```text
+/api/generated-avatar
+```
+
+Why this exists:
+
+- keeps generated avatar loading on the app origin instead of a third-party signed URL
+- reduces browser-side CORS and signed-URL expiry issues
+- gives the runtime one consistent avatar-loading path for generated characters
+
+What to expect:
+
+- the setup screen remains visible until each requested character is actually visible in the world
+- generated GLB avatars are height-normalized on load so they appear at a consistent in-world scale and stand on the ground plane correctly
+- if the proxied GLB cannot be fetched or parsed, the runtime can still fall back to the placeholder avatar
+- the scene stays blocked until each requested character is either fully rendered or has reached placeholder fallback
+- talk/status/name overlays stay hidden until that character-render gate clears
+- the proxy only accepts hosts from `GENERATED_AVATAR_ALLOWED_HOSTS` and defaults to Meshy hosts, so arbitrary remote URLs are rejected on purpose
+
+### Mixamo manual rigging
+
+For now, keep rigging on:
+
+```text
+mixamo_manual
+```
+
+That means:
+
+1. the app generates the character prompt, concept image, and Meshy GLB
+2. you upload the GLB to Mixamo manually
+3. you download the rigged result from Mixamo manually
+4. you bring that rigged asset back into your runtime flow
+
+You do not need `AUTO_RIG_SERVICE_URL` when using `mixamo_manual`.
+
+### Avatar fallback
+
+The runtime prefers GLB avatars when files exist under:
+
+```text
+apps/web/public/avatars/
+```
+
+If those files are missing, the app falls back to the glowing capsule placeholder automatically instead of crashing.
+
+Generated avatars follow the same rule after proxying. If `/api/generated-avatar` cannot fetch or serve the generated GLB, the runtime should continue with the placeholder avatar and mark that character as rendered through the fallback path.
 
 ### The two characters
 
@@ -107,7 +378,7 @@ Each NPC has:
 
 Controls are shown in the **top-left corner** of the screen.
 
-### Orbit mode (default)
+### Orbit mode
 
 | Action | How |
 |--------|-----|
@@ -127,9 +398,13 @@ Controls are shown in the **top-left corner** of the screen.
 
 ### Starting a conversation
 
+For a focused runtime walkthrough, see [Character Interaction Guide](./CHARACTER_INTERACTION.md).
+
 1. **Click any NPC** (click the capsule body, name plate, or anywhere near them — there's a wide invisible click zone)
 2. The **dialogue overlay** slides up from the bottom
 3. The NPC's name appears at the top with a speaking/listening indicator
+
+If you have not completed character setup yet, no NPCs are spawned and the interaction flow does not start.
 
 ### Sending a message
 
@@ -137,6 +412,7 @@ Controls are shown in the **top-left corner** of the screen.
 - The NPC will show a "thinking…" indicator, then respond
 - Response appears as a chat bubble with an emotion tag in italics (e.g. `[calm_supportive]`)
 - Azure TTS speaks the response aloud while the subtitle floats above the NPC
+- If `/api/actor-turn` fails, the overlay shows an in-chat error message and clears speaking/listening state
 
 ### What happens during a response
 
@@ -169,9 +445,12 @@ Up to the last 10 turns are shown in the overlay. Older turns are kept in memory
 Requires `NEXT_PUBLIC_AZURE_SPEECH_KEY` in your `.env.local`.
 
 ### Text-to-Speech (automatic)
+
+Detailed interaction and response flow: [Character Interaction Guide](./CHARACTER_INTERACTION.md).
 - Every NPC response is spoken aloud using Azure Neural TTS
-- Voice: Elara uses `en-US-JennyNeural`, Aldric uses `en-US-GuyNeural`
-- Lip sync: Azure sends viseme events that drive facial blend shapes on real character meshes
+- Voice: built-in archetypes use their authored Azure voices, while setup-generated characters now choose the closest runtime voice from their prompt/persona metadata
+- Lip sync: Azure viseme events drive facial blend shapes when speech morph targets exist, and fall back to jaw-bone animation when a jaw rig is present but speech morphs are missing
+- Lip-sync diagnostics: the browser console now logs Azure viseme delivery plus avatar speech-rig detection so you can distinguish missing viseme frames from missing morph targets or jaw rigs
 - While speaking: green ring pulses above the NPC
 
 ### Push-to-talk (microphone input)
@@ -181,7 +460,7 @@ Requires `NEXT_PUBLIC_AZURE_SPEECH_KEY` in your `.env.local`.
 4. The recognized text is submitted automatically
 5. The button turns **red 🔴** while listening
 
-**Without Azure keys:** The 🎤 button still appears but will silently fail — use the text input instead.
+**Without Azure keys:** The 🎤 button is disabled — use the text input instead.
 
 ---
 
@@ -224,17 +503,17 @@ This keeps token costs bounded and responses fast.
 
 ## 8. First-Person Mode
 
-By default the scene uses orbit camera. To switch to walking around:
+The runtime now starts with first-person movement enabled by default.
 
 ### Enable FPS mode
 
 Open `apps/web/src/app/page.tsx` and find:
 ```tsx
-<PlayerController enabled={false} spawnPosition={[0, 0.5, 4]} />
+const FPS_MODE_ENABLED = true;
 ```
-Change to:
+Change to `false` if you want to go back to orbit-only mode:
 ```tsx
-<PlayerController enabled={true} spawnPosition={[0, 0.5, 4]} />
+const FPS_MODE_ENABLED = false;
 ```
 Save — hot reload activates it immediately.
 
@@ -320,31 +599,34 @@ Always respond in valid JSON matching the ActorTurn schema — no prose outside 
 },
 ```
 
-### Step 2 — Add a spawn in the scene
+### Step 2 — Make it available to the setup flow
 
-In `apps/web/src/app/page.tsx`, add to `NPC_SPAWNS`:
+The live runtime now starts from the setup panel instead of a hardcoded `NPC_SPAWNS` list. The setup flow uses:
 
-```ts
-{
-  instanceId: 'ryven_01',
-  archetypeId: 'forest_guardian',
-  spawnAnchor: 'anchor_npc_03',
-  position: [-2.5, 0, -3] as [number, number, number],
-  sceneRole: 'guardian',
-},
-```
+- `apps/web/src/components/ui/CharacterSetupPanel.tsx`
+- `apps/web/src/app/api/character-setup/route.ts`
+- `apps/web/src/app/page.tsx`
+
+The setup flow generates or derives:
+
+- a display name
+- a short UI role label
+- a content summary that explains the source material or original concept
+- a persona/system prompt that tells the actor model how the character should behave
+
+It then maps that character onto an available runtime archetype for visuals and voice.
 
 ### Step 3 — Add accent color
 
-In `apps/web/src/components/npc/NPCCharacter.tsx`, add to `ARCHETYPE_ACCENT`:
+Accent color and role metadata should now live in archetype or runtime metadata, not in a local `ARCHETYPE_ACCENT` map.
 
-```ts
-const ARCHETYPE_ACCENT: Record<string, string> = {
-  young_supportive_wizard: '#3b82f6',
-  ancient_scholar: '#8b5cf6',
-  forest_guardian: '#22c55e',  // green
-};
+For built-in characters, add them in:
+
+```text
+apps/web/src/lib/character/archetypes.ts
 ```
+
+For generated runtime characters, provide them through runtime character details during spawn.
 
 ### Step 4 — Add a 3D model (optional)
 
@@ -363,6 +645,7 @@ export const AVATAR_ASSET_REGISTRY: Record<string, string> = {
 ```
 
 If no GLB is provided, the character renders as the glowing capsule placeholder automatically.
+Generated GLB avatars are also normalized to a consistent adult height on load so imported characters do not appear miniature or oversized by default.
 
 ---
 
@@ -496,20 +779,151 @@ Validate + critique an existing scene draft.
 **Body:** `{ "draft": SceneSpecDraft, "prompt": string }`
 **Response:** `{ "validation": SceneValidationResult, "critique": CritiqueReport }`
 
+### `POST /api/character-setup`
+Generate per-character identity, content summary, and persona prompt from user descriptions.
+
+**Body:** `{ "count": number, "prompts": string[] }`
+**Response:** `{ "characters": CharacterSetupDefinition[] }`
+
+### `POST /api/character-pipeline`
+Run the generated-character asset pipeline.
+
+**Body:** `{ "characters": CharacterInput[], "options"?: CharacterPipelineOptions }`
+**Response:** `{ "results": CharacterPipelineResult[] }`
+
+## 13.5 Runtime + Background 3D Integration
+
+This project is easiest to reason about as two connected systems:
+
+### Interactive runtime
+
+This is the live browser experience in `apps/web`:
+
+- character setup UI
+- world title and camera controls
+- NPC spawning
+- player interaction
+- dialogue and speech
+- avatar rendering
+
+Primary runtime entrypoint:
+
+```text
+apps/web/src/app/page.tsx
+```
+
+### Background generation pipeline
+
+This is the server-side asset-preparation path:
+
+```text
+character prompt
+-> character setup
+-> concept image generation
+-> image-to-3D
+-> optional facial rigging
+-> optional later rigging
+-> generated avatar proxy
+-> runtime avatar swap
+```
+
+Primary background pipeline code:
+
+```text
+apps/web/src/lib/character-pipeline/
+```
+
+### How they connect
+
+At startup:
+
+1. the setup panel collects the requested characters
+2. `/api/character-setup` produces runtime-safe character definitions
+3. those definitions spawn live NPCs immediately in the runtime
+4. `/api/character-pipeline` runs in parallel to produce generated assets
+5. when a generated GLB is ready, the runtime rewrites it through `/api/generated-avatar`
+6. the NPC swaps from placeholder or baseline avatar to the generated avatar when the GLB is usable
+
+### Why the separation matters
+
+The runtime should stay usable even if the background pipeline is slow or partially failing.
+
+That means:
+
+- the scene can still start with placeholders
+- dialogue does not depend on 3D generation finishing
+- provider failures should degrade to fallback avatars, not a broken scene
+- the browser should load generated assets through the app origin instead of third-party signed URLs directly
+
+### Recommended service boundary for the separate 3D rendering project
+
+If you are combining this repo with a separate background 3D rendering/generation project, keep the interface at the HTTP/service layer instead of coupling the repos directly.
+
+Recommended shape:
+
+```text
+apps/web
+-> /api/character-pipeline
+-> external image generation service
+-> external image-to-3D service
+-> external facial-rigging service
+-> /api/generated-avatar
+-> CharacterAvatar runtime
+```
+
+That gives you:
+
+- local frontend/runtime iteration without waiting on heavy generation code
+- interchangeable providers
+- easier GX10 or remote GPU hosting later
+- clear fallback behavior when one background stage fails
+
+### Current practical contract points
+
+- setup definitions:
+  - `POST /api/character-setup`
+- generated asset pipeline:
+  - `POST /api/character-pipeline`
+- same-origin generated asset loading:
+  - `GET /api/generated-avatar?source=...`
+- optional facial rigging:
+  - `POST {FACIAL_RIG_SERVICE_URL}/facial-rig`
+
+### Combining with the background 3D rendering project
+
+If the other project owns heavy 3D generation, keep this repo as:
+
+- the orchestration and runtime layer
+- the user-facing interaction layer
+- the speech/dialogue layer
+- the same-origin asset-serving layer
+
+And let the other project own:
+
+- offline or GPU-heavy rendering
+- mesh generation
+- facial rigging
+- post-processing or asset baking
+
+That division keeps both projects simpler and easier to test independently.
+
 ---
 
 ## 13. Troubleshooting
 
-### "Error — check console and verify .env.local is set up"
-The NPC responded with an error bubble. Check:
+### Actor-turn errors in chat
+If the NPC responds with an error bubble, check:
 1. `apps/web/.env.local` exists (not `.env.local.example`)
 2. `OPENROUTER_API_KEY` is set and valid
 3. The model in `OPENROUTER_ACTOR_MODEL` is available on your OpenRouter account
+4. The backend error message shown in chat for the exact failing cause
 
 ### NPCs aren't visible
 - Scroll out with the mouse wheel
 - Right-click drag to re-center the view
-- The NPCs are at positions `[0, 0, -3]` and `[2.5, 0, -2]` — directly in front of the default camera
+- Generated/setup-driven NPCs now spawn in randomized front-of-camera positions with spacing constraints, so they should still appear near the scene center instead of at one fixed pair of coordinates
+- If avatar `.glb` files are missing, you should still see glowing placeholder characters instead of a crash
+- During generated-avatar loading, check the runtime status pill and network/server logs before assuming spawn failed
 
 ### Clicking NPC does nothing
 - Click the **glowing capsule body** or the **name plate area**
@@ -519,6 +933,13 @@ The NPC responded with an error bubble. Check:
 - Check `NEXT_PUBLIC_AZURE_SPEECH_KEY` is set in `apps/web/.env.local` (not the root `.env`)
 - If no Azure key: the app falls back to browser `SpeechSynthesisUtterance` (robotic voice) — this is expected
 - Check browser hasn't blocked audio — click anywhere on the page to unblock autoplay
+
+### Mouth not moving during speech
+- Azure lip sync prefers speech morph targets first and falls back to jaw-bone animation only when no supported speech morphs are present
+- If speech audio works but the face stays static, the avatar likely has neither compatible speech morph targets nor a detectable jaw bone
+- If generated avatars should support real viseme-driven lip sync, configure `FACIAL_RIG_SERVICE_URL` so the pipeline can produce a facial-rigged GLB
+- Generated avatars are normalized for height automatically, but lip sync still depends on the imported mesh exposing either usable speech morphs or a jaw rig
+- The browser console now logs lip-sync diagnostics during speech so you can see whether Azure viseme frames arrived and whether the avatar exposes a usable speech rig
 
 ### Push-to-talk not working
 - Requires `NEXT_PUBLIC_AZURE_SPEECH_KEY`
@@ -537,7 +958,37 @@ pnpm install
 Then restart the dev server.
 
 ### Convex errors in console
-Set `NEXT_PUBLIC_CONVEX_URL` in `.env.local`, or ignore — the app fully works without Convex (persistence is just disabled).
+Set `NEXT_PUBLIC_CONVEX_URL` in `.env.local` and run `npx convex dev` to generate the client API, or ignore — the app fully works without Convex and persistence stays unavailable.
+
+### Need the runtime interaction flow?
+See [Character Interaction Guide](./CHARACTER_INTERACTION.md).
+
+### Generated avatar proxy issues
+- Generated avatars are fetched through `/api/generated-avatar`, not direct Meshy signed URLs in the browser
+- The proxy only allows approved upstream hosts. If you switch providers, set `GENERATED_AVATAR_ALLOWED_HOSTS` in `apps/web/.env.local`
+- Local facial-rig service outputs on `127.0.0.1` and `localhost` are now accepted by default so cached rigged avatars can still be proxied through the app
+- If a generated avatar does not appear, check the pipeline status text plus proxy/GLTF errors in the logs
+- Placeholder fallback means the character still counts as rendered and the scene can continue
+- A placeholder result usually means the generated mesh fetch failed, the proxied asset was unavailable, or the GLB could not be parsed cleanly
+- If a character unexpectedly reuses an older generated mesh, clear `apps/web/.cache/character-pipeline-cache.json` to force a fresh asset pipeline run
+
+### GX10 stage failures
+- If you are using a GX10-backed remote service, check that the specific GX10 service URL is reachable from your local machine
+- Keep failures stage-specific: image generation, image-to-3D, facial rigging, and planner/model-serving should fail independently
+- A GX10 failure should not stop the runtime from falling back to earlier generated assets, archetype avatars, or placeholders
+
+## 14. GX10 Integration
+
+The GX10 plan is documented in:
+
+- [../docs/architecture/gx10-background-generation.md](../docs/architecture/gx10-background-generation.md)
+
+The short version is:
+
+- use the GX10 as a remote ARM64 GPU host
+- keep `apps/web` local
+- move background generation to service containers on the GX10
+- preserve the current HTTP service boundaries and runtime fallbacks
 
 ---
 
@@ -545,36 +996,41 @@ Set `NEXT_PUBLIC_CONVEX_URL` in `.env.local`, or ignore — the app fully works 
 
 ```
 world-gen/
-├── apps/web/src/
+├── apps/web/
 │   ├── app/
-│   │   ├── page.tsx              # Main scene — edit spawns and camera here
-│   │   ├── providers.tsx         # Convex provider wrapper
-│   │   └── api/
-│   │       ├── actor-turn/       # NPC dialogue endpoint
-│   │       ├── generate-scene/   # Full scene generation pipeline
-│   │       └── scene-critique/   # Validate + critique a scene draft
-│   ├── components/
-│   │   ├── npc/
-│   │   │   ├── NPCCharacter.tsx  # NPC labels, click, indicators
-│   │   │   ├── CharacterAvatar.tsx # GLTF or placeholder geometry
-│   │   │   └── NPCManager.tsx    # Spawns all NPCs
-│   │   ├── player/
-│   │   │   └── PlayerController.tsx # FPS movement (disabled by default)
-│   │   ├── world/
-│   │   │   ├── PhysicsWorld.tsx  # Rapier wrapper + static colliders
-│   │   │   └── NavmeshDebug.tsx  # Green navmesh overlay (dev)
-│   │   └── ui/
-│   │       ├── DialogueOverlay.tsx # Chat UI + push-to-talk
-│   │       ├── ControlsHUD.tsx   # Top-left controls hint
-│   │       ├── SceneTitle.tsx    # Fade-in title card
-│   │       └── WorldSelect.tsx   # Save/resume world modal (needs Convex)
-│   └── lib/
-│       ├── character/            # Types, store, archetypes, GLTF, animation
-│       ├── actor/                # LLM dialogue context + OpenRouter call
-│       ├── voice/                # Azure Speech TTS + STT
-│       ├── nav/                  # Navmesh builder, pathfinder, hook
-│       ├── scene/                # Scene DSL, Director, Critic, orchestrator
-│       └── persistence/          # Convex sync hook
+│   │   ├── page.tsx              # Root route — character runtime
+│   │   ├── preview/page.tsx      # Deterministic compiled-scene preview shell
+│   │   └── runtime/page.tsx      # Runtime alias route
+│   └── src/
+│       ├── app/
+│       │   ├── page.tsx              # Main character scene — edit spawns and camera here
+│       │   ├── providers.tsx         # Convex provider wrapper
+│       │   └── api/
+│       │       ├── actor-turn/       # NPC dialogue endpoint
+│       │       ├── generate-scene/   # Full scene generation pipeline
+│       │       └── scene-critique/   # Validate + critique a scene draft
+│       ├── components/
+│       │   ├── npc/
+│       │   │   ├── NPCCharacter.tsx  # NPC labels, click, indicators
+│       │   │   ├── CharacterAvatar.tsx # GLTF or placeholder geometry
+│       │   │   └── NPCManager.tsx    # Spawns all NPCs
+│       │   ├── player/
+│       │   │   └── PlayerController.tsx # FPS movement (disabled by default)
+│       │   ├── world/
+│       │   │   ├── PhysicsWorld.tsx  # Rapier wrapper + static colliders
+│       │   │   └── NavmeshDebug.tsx  # Green navmesh overlay (dev)
+│       │   └── ui/
+│       │       ├── DialogueOverlay.tsx # Chat UI + push-to-talk
+│       │       ├── ControlsHUD.tsx   # Top-left controls hint
+│       │       ├── SceneTitle.tsx    # Fade-in title card
+│       │       └── WorldSelect.tsx   # Save/resume world modal (needs Convex + generated client API)
+│       └── lib/
+│           ├── character/            # Types, store, archetypes, GLTF, animation
+│           ├── actor/                # LLM dialogue context + OpenRouter call
+│           ├── voice/                # Azure Speech TTS + STT
+│           ├── nav/                  # Navmesh builder, pathfinder, hook
+│           ├── scene/                # Scene DSL, Director, Critic, orchestrator
+│           └── persistence/          # Convex sync hook
 ├── packages/
 │   ├── scene-schema/             # Canonical Zod types for SceneSpecDraft
 │   ├── world-engine/             # validateSceneSpec + compileScene

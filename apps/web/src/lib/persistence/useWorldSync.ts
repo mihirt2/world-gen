@@ -74,6 +74,21 @@ export function useWorldSync(config: WorldSyncConfig): WorldSyncResult {
 
   const worldIdTyped = toWorldInstanceId(worldInstanceId);
 
+  useEffect(() => {
+    if (enabled && worldInstanceId) {
+      useCharacterStore.getState().resetWorldState();
+    }
+
+    initialLoadDone.current = false;
+    lastPushedCharactersKey.current = '';
+    lastPushedDialogueKey.current = {};
+
+    if (debounceTimer.current) {
+      clearTimeout(debounceTimer.current);
+      debounceTimer.current = null;
+    }
+  }, [enabled, sessionId, worldInstanceId]);
+
   // ─── Convex subscriptions ─────────────────────────────────────────────────
   const remoteCharacters = useQuery(
     api.characters.getCharacters,
@@ -227,7 +242,6 @@ export function useWorldSync(config: WorldSyncConfig): WorldSyncResult {
         if (!remoteChar) continue;
 
         for (const turn of newTurns) {
-          if (turn.role !== 'npc') continue; // only persist NPC turns
           try {
             await addConversationTurn({
               worldInstanceId: worldIdTyped,

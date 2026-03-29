@@ -4,7 +4,7 @@
   "packageManager": "pnpm@10.33.0",
   "scripts": {
     "build": "turbo run build",
-    "dev": "turbo run dev --filter=@world-gen/web",
+    "dev": "turbo run dev --filter=@world-gen/web --filter=@world-gen/facial-rig-service",
     "test": "turbo run test",
     "typecheck": "turbo run typecheck"
   },

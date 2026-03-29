@@ -55,6 +55,7 @@ const APPROACH_ACTIONS = new Set<ActionTag>([
 // ─── Reusable vectors ─────────────────────────────────────────────────────────
 const _targetVec  = new THREE.Vector3();
 const _dirVec     = new THREE.Vector3();
+const _wanderVec  = new THREE.Vector3();
 
 // ─── PathStepResult ───────────────────────────────────────────────────────────
 
@@ -65,6 +66,125 @@ export interface PathStepResult {
   pathIndex: number;
   /** True when the NPC has reached the final waypoint. */
   arrived: boolean;
+}
+
+export interface WanderProfile {
+  speed: number;
+  radius: number;
+  moveProbability: number;
+  pauseDurationRange: readonly [number, number];
+  minimumTravelDistance: number;
+}
+
+export interface WanderState {
+  anchorPosition: THREE.Vector3;
+  targetPosition: THREE.Vector3 | null;
+  pauseRemainingSeconds: number;
+}
+
+export interface WanderStepResult {
+  state: WanderState;
+  targetPosition: THREE.Vector3 | null;
+  isPaused: boolean;
+}
+
+const DEFAULT_WANDER_PROFILE: WanderProfile = {
+  speed: 0.28,
+  radius: 0.95,
+  moveProbability: 0.5,
+  pauseDurationRange: [1.9, 4.6],
+  minimumTravelDistance: 0.25,
+};
+
+const MOVEMENT_PROFILE_WANDER_SETTINGS: Record<string, WanderProfile> = {
+  movement_cautious: {
+    speed: 0.22,
+    radius: 0.7,
+    moveProbability: 0.45,
+    pauseDurationRange: [2.4, 5.2],
+    minimumTravelDistance: 0.2,
+  },
+  movement_slow_deliberate: {
+    speed: 0.18,
+    radius: 0.6,
+    moveProbability: 0.42,
+    pauseDurationRange: [3.0, 6.0],
+    minimumTravelDistance: 0.18,
+  },
+  movement_runtime: DEFAULT_WANDER_PROFILE,
+};
+
+function randomInRange(
+  [min, max]: readonly [number, number],
+  random: () => number
+): number {
+  return min + (max - min) * random();
+}
+
+export function getWanderProfile(movementProfileId: string): WanderProfile {
+  return MOVEMENT_PROFILE_WANDER_SETTINGS[movementProfileId] ?? DEFAULT_WANDER_PROFILE;
+}
+
+export function createWanderState(anchorPosition: THREE.Vector3): WanderState {
+  return {
+    anchorPosition: anchorPosition.clone(),
+    targetPosition: null,
+    pauseRemainingSeconds: 0,
+  };
+}
+
+export function planWanderStep(
+  currentState: WanderState,
+  currentPosition: THREE.Vector3,
+  deltaTime: number,
+  profile: WanderProfile,
+  random: () => number = Math.random
+): WanderStepResult {
+  const state: WanderState = {
+    anchorPosition: currentState.anchorPosition.clone(),
+    targetPosition: currentState.targetPosition?.clone() ?? null,
+    pauseRemainingSeconds: Math.max(0, currentState.pauseRemainingSeconds - deltaTime),
+  };
+
+  if (state.targetPosition) {
+    const distanceToTarget = currentPosition.distanceTo(state.targetPosition);
+    if (distanceToTarget <= Math.max(0.2, profile.minimumTravelDistance * 0.5)) {
+      state.targetPosition = null;
+      state.pauseRemainingSeconds = randomInRange(profile.pauseDurationRange, random);
+      return { state, targetPosition: null, isPaused: true };
+    }
+
+    return { state, targetPosition: state.targetPosition.clone(), isPaused: false };
+  }
+
+  if (state.pauseRemainingSeconds > 0) {
+    return { state, targetPosition: null, isPaused: true };
+  }
+
+  if (random() >= profile.moveProbability) {
+    state.pauseRemainingSeconds = randomInRange(profile.pauseDurationRange, random);
+    return { state, targetPosition: null, isPaused: true };
+  }
+
+  for (let attempt = 0; attempt < 6; attempt += 1) {
+    const angle = random() * Math.PI * 2;
+    const radius =
+      profile.minimumTravelDistance +
+      random() * (profile.radius - profile.minimumTravelDistance);
+    _wanderVec.set(
+      state.anchorPosition.x + Math.cos(angle) * radius,
+      currentPosition.y,
+      state.anchorPosition.z + Math.sin(angle) * radius
+    );
+
+    if (_wanderVec.distanceTo(currentPosition) >= profile.minimumTravelDistance) {
+      state.targetPosition = _wanderVec.clone();
+      return { state, targetPosition: state.targetPosition.clone(), isPaused: false };
+    }
+  }
+
+  state.pauseRemainingSeconds = randomInRange(profile.pauseDurationRange, random);
+  return { state, targetPosition: null, isPaused: true };
 }
 
 // ─── NPCMovementController ────────────────────────────────────────────────────

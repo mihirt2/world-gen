@@ -1,3 +1,7 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
 :root {
   --bg: #0e1220;
   --panel: rgba(15, 20, 34, 0.86);

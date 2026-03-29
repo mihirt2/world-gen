@@ -15,10 +15,12 @@ export function buildDialogueContext(
 ): DialogueRequestContext {
   const archetype = getArchetype(character.archetypeId);
   const recentTurns = history.slice(-MAX_RECENT_TURNS);
+  const personaSummary = character.personaPrompt ?? archetype.personaPrompt;
+  const contentSummary = character.contentSummary?.trim();
 
   return {
-    personaSummary: archetype.personaPrompt,
-    worldFacts,
+    personaSummary,
+    worldFacts: contentSummary ? [...worldFacts, `Character background: ${contentSummary}`] : worldFacts,
     recentTurns,
     memorySummary: memory.summary,
     playerUtterance,

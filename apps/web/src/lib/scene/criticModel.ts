@@ -18,7 +18,9 @@ function getClient(): OpenAI {
 }
 
 const CRITIC_MODEL =
-  process.env.OPENROUTER_ACTOR_MODEL ?? 'nousresearch/hermes-3-llama-3.1-405b';
+  process.env.OPENROUTER_CRITIC_MODEL ??
+  process.env.OPENROUTER_ACTOR_MODEL ??
+  'nousresearch/hermes-3-llama-3.1-405b';
 
 const APPROVAL_THRESHOLD = 0.65;
 

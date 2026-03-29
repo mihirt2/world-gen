@@ -12,6 +12,6 @@
  */
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export declare const api: any;
+export const api: any = {};
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export declare const internal: any;
+export const internal: any = {};

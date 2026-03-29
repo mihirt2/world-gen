@@ -1,6 +1,7 @@
 import { compileScene } from '@world-gen/world-engine';
 import { defaultSceneRegistry } from '@world-gen/asset-registry';
 import type { SceneSpecDraft, CompiledSceneManifest } from '@world-gen/scene-schema';
+import { getArchetypeIds } from '@/lib/character/archetypes';
 import { generateSceneDraft, type DirectorContext } from './directorModel';
 import { validateDraft, validateDraftSimple } from './sceneValidator';
 import { getCritique } from './criticModel';
@@ -46,14 +47,7 @@ const DEFAULT_CONFIG: OrchestratorConfig = {
 function buildDirectorContext(userPrompt: string, worldFamily?: string): DirectorContext {
   const availableModules = defaultSceneRegistry.modules.map((m) => m.module_id);
   const availableProps = defaultSceneRegistry.props.map((p) => p.prop_id);
-
-  // Character archetypes are a web-layer concept. Provide the known defaults.
-  const availableArchetypes = [
-    'young_supportive_wizard',
-    'ancient_scholar',
-    'forest_guardian',
-    'wandering_merchant',
-  ];
+  const availableArchetypes = getArchetypeIds();
 
   return {
     userPrompt,
