@@ -1,5 +1,30 @@
 # Todo
 
+## Active Slice: Restore Front-Page Navigation + Smoke Test Key Routes
+
+- [x] Re-ground the effective Next.js app route tree and reproduce the broken front-page navigation path to `/impact`.
+- [x] Fix the frontend route and button behavior with the smallest change that makes the front page navigation reliable.
+- [x] Run an end-to-end smoke test across the key website routes and interactions, then add a review note with exact verification results.
+
+Review 2026-03-29:
+- Root cause was a split route tree: the live Next app was serving `apps/web/app`, while the home page UI was re-exported from `apps/web/src/app/page.tsx` and linked to `/impact`, a page that only existed under `src/app`.
+- The same split also left `/api/scene-feedback` and `/api/visual-revise` registered only under `src/app`, even though the `/create` page calls both endpoints.
+- Fixed this with small root-app shims:
+  - `apps/web/app/impact/page.tsx`
+  - `apps/web/app/api/scene-feedback/route.ts`
+  - `apps/web/app/api/visual-revise/route.ts`
+- Verified with a production build and a live browser smoke on `http://127.0.0.1:3100`:
+  - `pnpm --filter @world-gen/web build`
+  - Node fetch route probe returned `200` for `/`, `/impact`, `/create`, `/preview`, `/runtime`
+  - Node fetch route probe returned `405` for `GET /api/scene-feedback` and `GET /api/visual-revise`, confirming the routes are now registered instead of 404
+  - `pnpm dlx @playwright/test@1.51.1 test --config=/tmp/world-gen-frontend-smoke.config.ts`
+- Browser smoke passed through the real UI flow:
+  - `/` loaded with the world setup overlay visible
+  - clicking `Impact` navigated to `/impact`
+  - clicking `Worlds` opened the modal
+  - clicking `Advanced World Builder` navigated to `/create`
+- Remaining risk: the duplicated `app` and `src/app` trees are still easy to drift out of sync, so future routes can regress unless that structure is unified or every new `src/app` route gets a root `app` shim.
+
 ## Active Slice: Stop Unwanted Auto-Resume On `/`
 
 - [x] Reproduce the home-page auto-open regression with a focused test around saved-world restore behavior.

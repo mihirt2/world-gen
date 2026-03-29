@@ -1,5 +1,6 @@
 # Lessons
 
+- When the user asks for a full website smoke test after a UI bug, verify the real navigable routes end to end before treating a visual-layer fix as complete.
 - After any user correction, update this file immediately and reflect the change in the active plan before continuing.
 - When the user narrows a bug report to one pipeline segment, stop broad root-cause hunting and debug only that exact segment before expanding scope.
 - Leave helper dump files like `dump_code.py` and similar scratch artifacts untouched unless the user explicitly asks to remove or commit them.
