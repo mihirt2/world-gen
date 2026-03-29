@@ -11,7 +11,6 @@ from uuid import uuid4
 from app.clients.base import BaseChatClient
 from app.clients.k2_think import K2ThinkClient
 from app.clients.openrouter import OpenRouterClient
-from app.clients.scene_feedback import SceneFeedbackClient
 from app.clients.tool_bridge import ToolBridgeClient
 from app.config import Settings
 from app.models.contracts import (
@@ -264,7 +263,17 @@ TOOL REFERENCE
                "size": [0.4, 0.6, 0.4]
              }}
 
-5. auto_layout_scene   ← NO ARGUMENTS NEEDED
+5. get_visual_controls   ← DISCOVER SUPPORTED VISUAL KEYS
+   Returns supported visual override controls for a target kind.
+   Call:    { "target_kind": "module", "module_id": "forest_path_A" }
+   Call:    { "target_kind": "atmosphere" }
+   Call:    { "target_kind": "light" }
+   Call:    { "target_kind": "prop", "prop_id": "lantern_hanging" }
+   Returns: { "ok": true, "controls": [{ "key": "base_color", "label": "Base Color",
+               "value_type": "color" }, ...] }
+   → Call BEFORE writing visual_overrides so you only use supported keys.
+
+6. auto_layout_scene   ← NO ARGUMENTS NEEDED
    Snaps all current draft modules into a valid connected layout with correct transforms.
    Always call early if modules lack connections or have bad transforms.
    Call:    {}
@@ -279,7 +288,7 @@ TOOL REFERENCE
             }
    → IMMEDIATELY call apply_draft_patch with the returned modules[] and connections[].
 
-6. apply_draft_patch   ← COMMIT LAYOUT CHANGES OR ANY SECTION
+7. apply_draft_patch   ← COMMIT LAYOUT CHANGES OR ANY SECTION
    Replaces one or more sections of the working draft. Only supply sections you want to replace.
    AFTER auto_layout_scene — commit new modules + connections:
      Call: {
@@ -289,12 +298,12 @@ TOOL REFERENCE
    TO FIX ATMOSPHERE ONLY:
      Call: { "atmosphere": { "skybox": "night_fog_soft", "lighting": "moonlit_blue",
                              "fog_density": 0.3, "ambient_audio": "forest_wind_low" } }
-   VALID SECTIONS: modules, connections, props, atmosphere, ui, constraints
+   VALID SECTIONS: modules, connections, props, atmosphere, ui, constraints, visual_overrides
    Returns: { "ok": true, "changed_fields": ["modules","connections"],
               "draft": { ...full updated draft... } }
    On error: { "ok": false, "error": "..." }
 
-7. suggest_prop_placements   ← NO ARGUMENTS NEEDED
+8. suggest_prop_placements   ← NO ARGUMENTS NEEDED
    Returns all valid {prop_id, anchor_ref} candidates for props in the current draft.
    Call:    {}
    Returns: { "ok": true, "placements": [
@@ -305,7 +314,7 @@ TOOL REFERENCE
              ]}
    → IMMEDIATELY call apply_prop_placements with selected placements from this list.
 
-8. apply_prop_placements   ← COMMIT PROP PLACEMENTS
+9. apply_prop_placements   ← COMMIT PROP PLACEMENTS
    Merges placements into the draft. Rejects duplicates and over-budget placements.
    mode "append" adds to existing props (default); mode "replace" clears props first.
    Call:    {
@@ -323,7 +332,7 @@ TOOL REFERENCE
               "budget_used_props": 4
             }
 
-9. inspect_scene   ← NO ARGUMENTS NEEDED
+10. inspect_scene   ← NO ARGUMENTS NEEDED
    Checks for overlaps, connector gaps, budget violations, and unoccupied anchors.
    Call:    {}
    Returns: { "ok": true,
@@ -339,7 +348,7 @@ TOOL REFERENCE
               "unoccupied_anchor_refs": ["m2.anchor_focus_01"]
             }
 
-10. validate_scene   ← NO ARGUMENTS NEEDED
+11. validate_scene   ← NO ARGUMENTS NEEDED
     Full structural validation. If ok=true, safe to compile.
     Call:    {}
     Returns (ok): { "ok": true, "issues": [],
@@ -350,7 +359,7 @@ TOOL REFERENCE
                          "message": "...", "path": ["props","0"], "suggestion": "..." }
                      ]}
 
-11. compile_scene   ← NO ARGUMENTS NEEDED — FINAL STEP
+12. compile_scene   ← NO ARGUMENTS NEEDED — FINAL STEP
     Compile the validated draft into a runtime manifest. Only call after validate_scene ok=true.
     Call:    {}
     Returns (ok):   { "ok": true, "issues": [], "manifest": { ...compiled manifest... } }
@@ -391,6 +400,7 @@ Over budget:
   When fixing PROP_ANCHOR_TAG_MISMATCH, just call suggest_prop_placements → apply_prop_placements.
   Do NOT research the registry unless the error specifically says an ID is unknown.
 - After validate_scene returns ok=true, IMMEDIATELY call compile_scene. Do not call any other tool.
+- When applying visual_overrides via apply_draft_patch, call get_visual_controls first. Only use keys returned by that tool.
 - Call multiple tools per turn when they are independent (e.g. suggest_prop_placements and auto_layout_scene).
 """
 
@@ -420,10 +430,6 @@ class PlannerService:
         self.clients = clients if clients is not None else self._build_clients(
             settings)
         self.bridge = ToolBridgeClient(settings)
-        self.feedback_client: SceneFeedbackClient | None = (
-            SceneFeedbackClient(
-                settings) if settings.scene_feedback_enabled else None
-        )
 
     def _build_clients(self, settings: Settings) -> dict[PlannerProvider, BaseChatClient]:
         clients: dict[PlannerProvider, BaseChatClient] = {}
@@ -494,97 +500,9 @@ class PlannerService:
         termination_reason = loop_result.termination_reason
         iteration_count = loop_result.iteration_count
 
-        # Phase 3: Visual critique (only if enabled and we got a compiled manifest)
+        # Note: visual critique (seer) is handled client-side in /create via
+        # ScreenshotCapture → /api/scene-feedback → /api/visual-revise.
         feedback_critique: str | None = None
-        if self.feedback_client is not None and compiled_manifest is not None:
-            feedback_started = perf_counter()
-            try:
-                critique_result = await self.feedback_client.get_critique(
-                    manifest=compiled_manifest,
-                    original_prompt=request.prompt,
-                )
-                if critique_result.get("ok") and critique_result.get("feedback"):
-                    feedback_critique = critique_result.get(
-                        "feedback", "") or ""
-                    issues = critique_result.get("issues", []) or []
-
-                    if not isinstance(feedback_critique, str):
-                        feedback_critique = ""
-
-                    if not isinstance(issues, list):
-                        issues = []
-                    # If there are issues, run one more K2 revision with the critique
-                    if issues and len(issues) > 0:
-                        critique_prompt = (
-                            f"Original prompt: {request.prompt}\n\n"
-                            f"Visual critique of current scene:\n{feedback_critique}\n\n"
-                            f"Specific issues to fix:\n"
-                            + "\n".join(f"- {i}" for i in issues)
-                            + "\n\nOutput a revised SceneSpecDraft JSON addressing these issues:"
-                        )
-                        revised_request = PlannerRequest(
-                            prompt=critique_prompt,
-                            world_family_hint=request.world_family_hint,
-                            max_iterations=request.max_iterations,
-                            provider=request.provider,
-                        )
-                        revised_intent = PromptIntent(
-                            prompt=critique_prompt,
-                            world_family_hint=intent.world_family_hint,
-                            environment_tags=intent.environment_tags,
-                            mood_tags=intent.mood_tags,
-                            object_motifs=intent.object_motifs,
-                            complexity=intent.complexity,
-                            interaction_tone=intent.interaction_tone,
-                        )
-                        revised_envelope, _, _dm = await self._k2_generate_draft(
-                            revised_request,
-                            revised_intent,
-                        )
-                        if revised_envelope.scene_id != "moonlit-forest-v0":
-                            revised_preflight_started = perf_counter()
-                            revised_working_draft, revised_actions, revised_preflight_latencies = (
-                                await self._run_preflight_repairs(revised_envelope)
-                            )
-                            stage_latencies_ms["feedback_preflight_total"] = _elapsed_ms(
-                                revised_preflight_started
-                            )
-                            stage_latencies_ms.update(
-                                _prefix_stage_latencies(
-                                    "feedback_preflight", revised_preflight_latencies
-                                )
-                            )
-                            preflight_actions.extend(
-                                [f"feedback:{action}" for action in revised_actions])
-                            # Re-run the Hermes loop on the revised draft
-                            revised_hermes_started = perf_counter()
-                            revised_loop_result = await self._hermes_refine_loop(
-                                revised_working_draft,
-                                max_iters,
-                            )
-                            stage_latencies_ms["feedback_hermes_total"] = _elapsed_ms(
-                                revised_hermes_started
-                            )
-                            stage_latencies_ms.update(
-                                _prefix_stage_latencies(
-                                    "feedback_hermes", revised_loop_result.stage_latencies_ms
-                                )
-                            )
-                            executed_calls.extend(
-                                revised_loop_result.executed_calls)
-                            tool_results.extend(
-                                revised_loop_result.tool_results)
-                            if revised_loop_result.compiled_manifest is not None:
-                                compiled_manifest = revised_loop_result.compiled_manifest
-                                final_draft = revised_loop_result.working_draft
-                                termination_reason = revised_loop_result.termination_reason
-                                iteration_count += revised_loop_result.iteration_count
-
-            except Exception:
-                pass  # feedback loop is best-effort, never fail the main plan
-            finally:
-                stage_latencies_ms["feedback_total"] = _elapsed_ms(
-                    feedback_started)
 
         hermes_client = self.clients.get(PlannerProvider.OPENROUTER)
         planner_trace = PlannerTrace(
@@ -916,6 +834,40 @@ class PlannerService:
         # --- Last resort: seed scene ---
         return load_seed_scene_draft(), None, None
 
+    async def _fetch_visual_controls_summary(
+        self,
+        draft: SceneSpecDraftEnvelope,
+    ) -> str:
+        """Fetch supported visual controls for all target kinds in the draft."""
+        coros: list[Any] = [
+            self.bridge.execute("get_visual_controls", {"target_kind": "atmosphere"}),
+            self.bridge.execute("get_visual_controls", {"target_kind": "light"}),
+        ]
+        seen_modules: set[str] = set()
+        for mod in draft.layout.modules:
+            mid = mod.module_id
+            if mid not in seen_modules:
+                seen_modules.add(mid)
+                coros.append(self.bridge.execute(
+                    "get_visual_controls",
+                    {"target_kind": "module", "module_id": mid},
+                ))
+        seen_props: set[str] = set()
+        for prop in draft.props:
+            pid = prop.prop_id
+            if pid not in seen_props:
+                seen_props.add(pid)
+                coros.append(self.bridge.execute(
+                    "get_visual_controls",
+                    {"target_kind": "prop", "prop_id": pid},
+                ))
+        results = await asyncio.gather(*coros, return_exceptions=True)
+        controls: list[dict[str, Any]] = []
+        for r in results:
+            if isinstance(r, dict) and r.get("ok"):
+                controls.append(r)
+        return json.dumps(controls, indent=2) if controls else "[]"
+
     async def _director_generate_visual_overrides(
         self,
         request: VisualRevisionRequest,
@@ -923,6 +875,13 @@ class PlannerService:
         or_client = self.clients.get(PlannerProvider.OPENROUTER)
         if or_client is None or not self.settings.openrouter_director_model:
             return request.seer_report.visual_override_patch, None
+
+        # Fetch supported visual controls (non-blocking on failure)
+        controls_json = "[]"
+        try:
+            controls_json = await self._fetch_visual_controls_summary(request.draft)
+        except Exception:
+            pass  # Proceed without controls if bridge is unavailable
 
         director_model = self.settings.openrouter_director_model
         original_model = or_client.model  # type: ignore[attr-defined]
@@ -937,6 +896,7 @@ class PlannerService:
                         f"CURRENT DRAFT:\n{request.draft.model_dump_json(indent=2, by_alias=True)}\n\n"
                         f"CURRENT MANIFEST SUMMARY:\n{json.dumps(request.manifest, indent=2)}\n\n"
                         f"SEER REPORT:\n{request.seer_report.model_dump_json(indent=2, by_alias=True)}\n\n"
+                        f"SUPPORTED VISUAL CONTROLS:\n{controls_json}\n\n"
                         "Return only the final visual_overrides JSON object."
                     ),
                 },

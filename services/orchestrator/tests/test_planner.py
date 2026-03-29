@@ -193,9 +193,16 @@ async def test_visual_revision_flow_applies_overrides_and_compiles() -> None:
         },
     )
 
+    visual_controls_response = {"ok": True, "controls": []}
     bridge_mock = AsyncMock()
     bridge_mock.execute = AsyncMock(side_effect=[
+        # 3 get_visual_controls calls (atmosphere, light, module:forest_path_A)
+        visual_controls_response,
+        visual_controls_response,
+        visual_controls_response,
+        # validate_scene
         {"ok": True, "issues": [], "budget": {"module_points": 5, "prop_points": 1, "total_points": 6, "max_budget_points": 30}},
+        # compile_scene
         {
             "ok": True,
             "issues": [],

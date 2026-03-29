@@ -252,7 +252,7 @@ def openai_tool_specs() -> list[dict[str, Any]]:
                     "Returns: { ok, changed_fields: ['modules','connections',...], draft: { ...updated draft... } }. "
                     "PRIMARY USE: after auto_layout_scene, call with the returned modules[] and connections[]. "
                     "OTHER USES: update atmosphere, ui, constraints, or props independently. "
-                    "Valid sections: modules, connections, props, atmosphere, ui, constraints. "
+                    "Valid sections: modules, connections, props, atmosphere, ui, constraints, visual_overrides. "
                     "Example — commit layout: { modules: [...], connections: [...] }. "
                     "Example — fix atmosphere only: { atmosphere: { skybox: 'night_fog_soft', "
                     "lighting: 'moonlit_blue', fog_density: 0.3, ambient_audio: 'forest_wind_low' } }."
@@ -286,6 +286,13 @@ def openai_tool_specs() -> list[dict[str, Any]]:
                         "constraints": {
                             "type": "object",
                             "description": "Replacement constraints — { max_props, max_budget_points, interaction_radius }",
+                        },
+                        "visual_overrides": {
+                            "type": "object",
+                            "description": (
+                                "Visual overrides — { module_overrides, prop_overrides, light_overrides, atmosphere_override }. "
+                                "Call get_visual_controls first to discover supported keys."
+                            ),
                         },
                     },
                     "required": [],
