@@ -1,7 +1,5 @@
 # WorldGen: Prompt-Driven 3D Worlds with Agentic Scene Planning
 
-> *Type a description. Walk through it.*
-
 ---
 
 ## Inspiration
