@@ -2,10 +2,10 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useQuery, useMutation } from 'convex/react';
-import { api } from '../../../../../convex/_generated/api';
-import type { Id } from '../../../../../convex/_generated/dataModel';
+import { api } from '../../../convex/_generated/api';
+import type { Id } from '../../../convex/_generated/dataModel';
 import { useCharacterStore } from '@/lib/character/store';
-import type { EmotionTag } from '@/lib/character/types';
+import type { CharacterMemory, DialogueTurn, EmotionTag } from '@/lib/character/types';
 
 export { useConvex } from 'convex/react';
 
@@ -72,6 +72,10 @@ export function useWorldSync(config: WorldSyncConfig): WorldSyncResult {
   const lastPushedCharactersKey = useRef<string>('');
   const lastPushedDialogueKey = useRef<Record<string, number>>({});
 
+  // Track whether history/memory has been restored from Convex for this world
+  const historyRestored = useRef(false);
+  const memoryRestored = useRef(false);
+
   const worldIdTyped = toWorldInstanceId(worldInstanceId);
 
   useEffect(() => {
@@ -80,6 +84,8 @@ export function useWorldSync(config: WorldSyncConfig): WorldSyncResult {
     }
 
     initialLoadDone.current = false;
+    historyRestored.current = false;
+    memoryRestored.current = false;
     lastPushedCharactersKey.current = '';
     lastPushedDialogueKey.current = {};
 
@@ -94,6 +100,17 @@ export function useWorldSync(config: WorldSyncConfig): WorldSyncResult {
     api.characters.getCharacters,
     enabled && worldIdTyped ? { worldInstanceId: worldIdTyped } : 'skip'
   ) as RemoteCharacter[] | undefined;
+
+  // Bulk history and memory — fetched once on world load to restore state
+  const worldConversationHistory = useQuery(
+    api.characters.getWorldConversationHistory,
+    enabled && worldIdTyped ? { worldInstanceId: worldIdTyped } : 'skip'
+  ) as Record<string, Array<{ role: 'player' | 'npc'; text: string; emotion?: string; timestamp: number }>> | undefined;
+
+  const worldMemories = useQuery(
+    api.characters.getWorldMemories,
+    enabled && worldIdTyped ? { worldInstanceId: worldIdTyped } : 'skip'
+  ) as Array<{ characterInstanceId: Id<'characterInstances'>; entries: string[]; summary: string; lastSummarizedAt: number }> | undefined;
 
   // ─── Convex mutations ─────────────────────────────────────────────────────
   const upsertCharacter = useMutation(api.characters.upsertCharacter);
@@ -138,6 +155,70 @@ export function useWorldSync(config: WorldSyncConfig): WorldSyncResult {
       }));
     }
   }, [enabled, remoteCharacters, spawnCharacter]);
+
+  // ─── 1b. Restore conversation history from Convex on initial load ─────────
+  // Fires after characters are loaded so the convexId→instanceId map is ready.
+  useEffect(() => {
+    if (!enabled || !remoteCharacters || !worldConversationHistory || historyRestored.current) return;
+    if (!initialLoadDone.current) return; // wait for character load to complete first
+
+    historyRestored.current = true;
+
+    // Build a map from Convex characterInstance _id → instanceId (runtime key)
+    const convexIdToInstanceId: Record<string, string> = {};
+    for (const rc of remoteCharacters) {
+      convexIdToInstanceId[rc._id as string] = rc.instanceId;
+    }
+
+    // Map raw Convex turns to DialogueTurn shape
+    const historyByConvexId: Record<string, DialogueTurn[]> = {};
+    for (const [convexId, turns] of Object.entries(worldConversationHistory)) {
+      historyByConvexId[convexId] = turns.map((t) => ({
+        role: t.role,
+        text: t.text,
+        emotion: t.emotion as EmotionTag | undefined,
+        timestamp: t.timestamp,
+      }));
+    }
+
+    useCharacterStore.getState().restoreDialogueHistory(historyByConvexId, convexIdToInstanceId);
+
+    // Also seed lastPushedDialogueKey so we don't re-push turns we just loaded
+    for (const [convexId, turns] of Object.entries(historyByConvexId)) {
+      const instanceId = convexIdToInstanceId[convexId];
+      if (instanceId) {
+        lastPushedDialogueKey.current[instanceId] = turns.length;
+      }
+    }
+  }, [enabled, remoteCharacters, worldConversationHistory]);
+
+  // ─── 1c. Restore memory from Convex on initial load ───────────────────────
+  useEffect(() => {
+    if (!enabled || !remoteCharacters || !worldMemories || memoryRestored.current) return;
+    if (!initialLoadDone.current) return;
+
+    memoryRestored.current = true;
+
+    // Build convexId → instanceId map
+    const convexIdToInstanceId: Record<string, string> = {};
+    for (const rc of remoteCharacters) {
+      convexIdToInstanceId[rc._id as string] = rc.instanceId;
+    }
+
+    const memoryByInstanceId: Record<string, CharacterMemory> = {};
+    for (const mem of worldMemories) {
+      const instanceId = convexIdToInstanceId[mem.characterInstanceId as string];
+      if (!instanceId) continue;
+      memoryByInstanceId[instanceId] = {
+        instanceId,
+        entries: mem.entries,
+        summary: mem.summary,
+        lastSummarizedAt: mem.lastSummarizedAt,
+      };
+    }
+
+    useCharacterStore.getState().restoreMemory(memoryByInstanceId);
+  }, [enabled, remoteCharacters, worldMemories]);
 
   // ─── 2. Subscribe to remote pushes and merge into Zustand ────────────────
   useEffect(() => {

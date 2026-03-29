@@ -136,3 +136,47 @@ export const getConversationHistory = query({
     return turns.reverse();
   },
 });
+
+// ─── getWorldConversationHistory ──────────────────────────────────────────────
+// Returns all conversation turns for a world, grouped by characterInstanceId.
+// Used to bulk-restore dialogue history on world resume.
+export const getWorldConversationHistory = query({
+  args: {
+    worldInstanceId: v.id('worldInstances'),
+    limitPerCharacter: v.optional(v.number()),
+  },
+  handler: async (ctx, { worldInstanceId, limitPerCharacter = 50 }) => {
+    const allTurns = await ctx.db
+      .query('conversationTurns')
+      .withIndex('by_world', (q) => q.eq('worldInstanceId', worldInstanceId))
+      .order('asc')
+      .collect();
+
+    // Group by characterInstanceId, keeping only the last N per character
+    const grouped: Record<string, typeof allTurns> = {};
+    for (const turn of allTurns) {
+      const key = turn.characterInstanceId as string;
+      if (!grouped[key]) grouped[key] = [];
+      grouped[key].push(turn);
+    }
+    for (const key of Object.keys(grouped)) {
+      if (grouped[key].length > limitPerCharacter) {
+        grouped[key] = grouped[key].slice(-limitPerCharacter);
+      }
+    }
+    return grouped;
+  },
+});
+
+// ─── getWorldMemories ─────────────────────────────────────────────────────────
+// Returns all characterMemory records for all characters in a world.
+// Used to bulk-restore memory on world resume.
+export const getWorldMemories = query({
+  args: { worldInstanceId: v.id('worldInstances') },
+  handler: async (ctx, { worldInstanceId }) => {
+    return await ctx.db
+      .query('characterMemories')
+      .withIndex('by_world', (q) => q.eq('worldInstanceId', worldInstanceId))
+      .collect();
+  },
+});

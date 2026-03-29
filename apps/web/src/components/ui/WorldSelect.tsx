@@ -3,8 +3,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useQuery, useMutation } from 'convex/react';
-import { api } from '../../../../../convex/_generated/api';
-import type { Id } from '../../../../../convex/_generated/dataModel';
+import { api } from '../../../convex/_generated/api';
+import type { Id } from '../../../convex/_generated/dataModel';
 import { hasGeneratedConvexApi } from '@/lib/persistence/convexAvailability';
 
 interface RemoteWorld {
@@ -173,16 +173,35 @@ function WorldSelectShell({
 function ConfiguredWorldSelect({ open, onClose, onSelectWorld, sessionId }: WorldSelectProps) {
   const worlds = useQuery(api.worlds.listWorlds, { sessionId }) as RemoteWorld[] | undefined;
   const touchWorld = useMutation(api.worlds.touchWorld);
+  const deleteWorld = useMutation(api.worlds.deleteWorld);
   const [showNewForm, setShowNewForm] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
 
   useEffect(() => {
     if (!open) return;
     const handler = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') {
+        if (confirmDeleteId) { setConfirmDeleteId(null); return; }
+        onClose();
+      }
     };
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
-  }, [open, onClose]);
+  }, [open, onClose, confirmDeleteId]);
+
+  async function handleDelete(worldInstanceId: string) {
+    if (isDeleting) return;
+    setIsDeleting(true);
+    try {
+      await deleteWorld({ worldInstanceId: worldInstanceId as Id<'worldInstances'> });
+    } catch (err) {
+      console.warn('[WorldSelect] deleteWorld failed:', err);
+    } finally {
+      setIsDeleting(false);
+      setConfirmDeleteId(null);
+    }
+  }
 
   async function handleResume(worldInstanceId: string) {
     try {
@@ -238,6 +257,31 @@ function ConfiguredWorldSelect({ open, onClose, onSelectWorld, sessionId }: Worl
                     className="px-3 py-1 text-xs bg-indigo-600 hover:bg-indigo-500 text-white rounded-md transition-colors"
                   >
                     Resume
+                  </button>
+                )}
+                {confirmDeleteId === world._id ? (
+                  <div className="flex items-center gap-1">
+                    <button
+                      onClick={() => handleDelete(world._id)}
+                      disabled={isDeleting}
+                      className="px-2 py-1 text-xs bg-red-600 hover:bg-red-500 disabled:opacity-50 text-white rounded-md transition-colors"
+                    >
+                      {isDeleting ? '…' : 'Confirm'}
+                    </button>
+                    <button
+                      onClick={() => setConfirmDeleteId(null)}
+                      className="px-2 py-1 text-xs text-white/50 hover:text-white/80 transition-colors"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    onClick={() => setConfirmDeleteId(world._id)}
+                    className="px-2 py-1 text-xs text-white/30 hover:text-red-400 transition-colors"
+                    title="Delete world"
+                  >
+                    ✕
                   </button>
                 )}
               </div>

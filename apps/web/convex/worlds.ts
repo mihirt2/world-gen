@@ -87,3 +87,46 @@ export const touchWorld = mutation({
     });
   },
 });
+
+// ─── deleteWorld ──────────────────────────────────────────────────────────────
+// Hard-deletes a world and all associated records (characters, memories,
+// conversation turns, player states, world events).
+export const deleteWorld = mutation({
+  args: { worldInstanceId: v.id('worldInstances') },
+  handler: async (ctx, { worldInstanceId }) => {
+    const chars = await ctx.db
+      .query('characterInstances')
+      .withIndex('by_world', (q) => q.eq('worldInstanceId', worldInstanceId))
+      .collect();
+
+    for (const char of chars) {
+      const memory = await ctx.db
+        .query('characterMemories')
+        .withIndex('by_character', (q) => q.eq('characterInstanceId', char._id))
+        .unique();
+      if (memory) await ctx.db.delete(memory._id);
+
+      const turns = await ctx.db
+        .query('conversationTurns')
+        .withIndex('by_character', (q) => q.eq('characterInstanceId', char._id))
+        .collect();
+      for (const turn of turns) await ctx.db.delete(turn._id);
+
+      await ctx.db.delete(char._id);
+    }
+
+    const playerStates = await ctx.db
+      .query('playerStates')
+      .withIndex('by_world_session', (q) => q.eq('worldInstanceId', worldInstanceId))
+      .collect();
+    for (const ps of playerStates) await ctx.db.delete(ps._id);
+
+    const events = await ctx.db
+      .query('worldEvents')
+      .withIndex('by_world', (q) => q.eq('worldInstanceId', worldInstanceId))
+      .collect();
+    for (const ev of events) await ctx.db.delete(ev._id);
+
+    await ctx.db.delete(worldInstanceId);
+  },
+});

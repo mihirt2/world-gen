@@ -60,6 +60,13 @@ interface CharacterStore {
 
   addDialogueTurn: (instanceId: string, turn: DialogueTurn) => void;
 
+  // Bulk-restore dialogue history from Convex on world resume.
+  // Keyed by characterInstanceId (Convex _id), mapped back to instanceId via the provided map.
+  restoreDialogueHistory: (historyByConvexId: Record<string, DialogueTurn[]>, convexIdToInstanceId: Record<string, string>) => void;
+
+  // Bulk-restore memory from Convex on world resume.
+  restoreMemory: (memoryByInstanceId: Record<string, CharacterMemory>) => void;
+
   setActiveInteraction: (instanceId: string | null) => void;
 
   updateMemorySummary: (instanceId: string, summary: string, atTurn: number) => void;
@@ -312,6 +319,31 @@ export const useCharacterStore = create<CharacterStore>((set) => ({
           [instanceId]: [...(state.dialogueHistory[instanceId] ?? []), turn],
         },
       };
+    }),
+
+  restoreDialogueHistory: (historyByConvexId, convexIdToInstanceId) =>
+    set((state) => {
+      const restored: Record<string, DialogueTurn[]> = { ...state.dialogueHistory };
+      for (const [convexId, turns] of Object.entries(historyByConvexId)) {
+        const instanceId = convexIdToInstanceId[convexId];
+        if (!instanceId) continue;
+        // Only restore if we don't already have history (don't overwrite live turns)
+        if (!restored[instanceId] || restored[instanceId].length === 0) {
+          restored[instanceId] = turns;
+        }
+      }
+      return { dialogueHistory: restored };
+    }),
+
+  restoreMemory: (memoryByInstanceId) =>
+    set((state) => {
+      const restored: Record<string, CharacterMemory> = { ...state.memory };
+      for (const [instanceId, mem] of Object.entries(memoryByInstanceId)) {
+        if (!restored[instanceId] || (!restored[instanceId].entries.length && !restored[instanceId].summary)) {
+          restored[instanceId] = mem;
+        }
+      }
+      return { memory: restored };
     }),
 
   setActiveInteraction: (instanceId) =>
