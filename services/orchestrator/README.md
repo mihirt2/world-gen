@@ -11,7 +11,7 @@ Python FastAPI service that powers the prompt-to-scene pipeline for `/create`.
 3. **Director draft** — Gemini 2.5 Pro generates a `SceneSpecDraft` JSON using the live catalog
 4. **Preflight repairs** — deterministic auto-layout and prop anchor fixes
 5. **Hermes refinement** — Gemini 3 Flash calls tools iteratively (validate → fix → compile)
-6. **Optional critique** — `SceneFeedbackClient` if `SCENE_FEEDBACK_ENABLED=true` (off by default)
+6. **Visual critique** — handled client-side via `/api/scene-feedback` + `/api/visual-revise` (browser captures screenshots and sends to seer model)
 
 Returns `PlannerResponse` with `compiled_manifest`, `director_turn`, `tool_results`, `planner_trace`.
 

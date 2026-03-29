@@ -560,11 +560,9 @@ def test_infer_intent_interaction_tone_calm() -> None:
 # ---------------------------------------------------------------------------
 
 @pytest.mark.asyncio
-async def test_feedback_critique_stored_in_response() -> None:
-    """With scene_feedback_enabled=False (default), feedback_critique must be None."""
+async def test_feedback_critique_always_none() -> None:
+    """Visual critique is client-side only; feedback_critique is always None in planner."""
     settings = Settings(_env_file=None)
-    # Confirm the flag defaults to False
-    assert settings.scene_feedback_enabled is False
 
     planner = PlannerService(settings=settings, clients={})
     # No clients configured → K2 falls back to seed, Hermes is skipped

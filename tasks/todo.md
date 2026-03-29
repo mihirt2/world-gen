@@ -1,5 +1,27 @@
 # Todo
 
+## Active Slice: Visual Seer Pipeline Fixes
+
+- [x] Fix `apply_draft_patch` tool docs and Hermes prompt to include `visual_overrides` as valid section (Issue 2 — HIGH)
+- [x] Add `get_visual_controls` tool reference and usage guidance to Hermes system prompt (Issue 4 — MEDIUM)
+- [x] Inject supported visual controls into director visual-revision call via bridge (Issue 3 — MEDIUM)
+- [x] Remove dead `scene_feedback.py` client and `SCENE_FEEDBACK_ENABLED` config flag (Issue 1 — cleanup)
+- [x] Fix test expectations for new visual controls bridge calls in revision flow
+- [x] Full pipeline smoke test on `/create` to verify seer fires and visual_overrides flow through
+
+Review 2026-03-28:
+- Fixed 4 visual seer divergence issues:
+  1. `apply_draft_patch` tool description and Hermes prompt now list `visual_overrides` as a valid section, matching the runtime handler that already accepted it.
+  2. Hermes system prompt now documents `get_visual_controls` as tool #5 with usage examples, and CRITICAL RULES require calling it before writing visual_overrides.
+  3. Director visual-revision call now fetches supported controls from the tool bridge (parallel `asyncio.gather` for atmosphere/light/modules/props) and includes them in the prompt.
+  4. Removed dead `scene_feedback.py` client, `SCENE_FEEDBACK_ENABLED` config flag, and the never-executed Phase 3 feedback block from the planner. Visual critique is client-side only.
+- All 28 Python tests pass, all 11 scene-schema tests pass, all 22 world-engine tests pass.
+- Live pipeline smoke passed:
+  - `/api/orchestrate` returned compiled manifest (2 modules, 2 props, 4 render nodes) with `visual_overrides` in draft
+  - `/api/tools/execute` get_visual_controls returned 4 atmosphere controls correctly
+  - `/api/scene-feedback` correctly rejects empty screenshots with "Visual critique unavailable"
+  - `/api/visual-revise` returns planner_trace successfully
+
 ## Active Slice: Fix the Four Confirmed Correctness Bugs
 
 - [x] Re-ground the current live contracts and confirm the exact runtime behavior for the Convex stub, planner tool schemas, transform math, and prop position semantics.

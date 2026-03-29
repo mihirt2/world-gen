@@ -53,8 +53,6 @@ class Settings(BaseSettings):
         validation_alias="TOOL_BRIDGE_URL",
     )
 
-    scene_feedback_enabled: bool = Field(default=False, alias="SCENE_FEEDBACK_ENABLED")
-
     @property
     def k2_configured(self) -> bool:
         return bool(self.k2_think_api_key)
