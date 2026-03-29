@@ -16,7 +16,7 @@ function resolveOrchestratorUrl(): string {
 export async function POST(req: NextRequest): Promise<Response> {
   try {
     const body = await req.json();
-    const { prompt, max_iterations = 3, provider = 'k2_think', world_family_hint } = body;
+    const { prompt, provider = 'k2_think', world_family_hint } = body;
 
     if (!prompt || typeof prompt !== 'string' || prompt.trim().length === 0) {
       return new Response(JSON.stringify({ error: 'prompt is required' }), {
@@ -33,10 +33,9 @@ export async function POST(req: NextRequest): Promise<Response> {
       body: JSON.stringify({
         prompt: prompt.trim(),
         provider,
-        max_iterations,
         world_family_hint,
       }),
-      signal: AbortSignal.timeout(180_000),
+      signal: AbortSignal.timeout(300_000),
     });
 
     if (!upstream.ok) {

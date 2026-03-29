@@ -275,7 +275,7 @@ const WalkableSurfaceKindValues = [
 ] as const;
 const TraceTerminationReasonValues = [
   "compiled",
-  "max_iterations",
+  "planner_timeout",
   "tool_error",
   "model_stopped",
   "invalid_tool_call",

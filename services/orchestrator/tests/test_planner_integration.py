@@ -10,6 +10,7 @@ Tests cover:
 - Intent inference / world family extraction
 """
 
+import asyncio
 import json
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
@@ -339,12 +340,12 @@ async def test_hermes_self_correction_loop() -> None:
 
 
 # ---------------------------------------------------------------------------
-# Test 5: Max iterations cap
+# Test 5: Timeout-based loop guard
 # ---------------------------------------------------------------------------
 
 @pytest.mark.asyncio
-async def test_hermes_loop_stops_at_max_iterations() -> None:
-    """When Hermes never converges (always validates, never compiles), loop stops at cap."""
+async def test_hermes_loop_stops_at_planner_timeout() -> None:
+    """When Hermes never converges, the planner stops on elapsed loop timeout."""
     # Produce an infinite stream of validate_scene calls
     class InfiniteHermesClient:
         provider = PlannerProvider.OPENROUTER
@@ -356,6 +357,7 @@ async def test_hermes_loop_stops_at_max_iterations() -> None:
 
         async def generate(self, messages: list, tools: list | None = None) -> ModelResponse:
             self._call += 1
+            await asyncio.sleep(0.2)
             return make_model_response(
                 PlannerProvider.OPENROUTER,
                 "hermes-3",
@@ -368,7 +370,7 @@ async def test_hermes_loop_stops_at_max_iterations() -> None:
                 ],
             )
 
-    settings = Settings(_env_file=None, planner_max_iterations=2)
+    settings = Settings(_env_file=None, planner_loop_timeout_seconds=1)
     planner = PlannerService(
         settings=settings,
         clients={PlannerProvider.OPENROUTER: InfiniteHermesClient()},
@@ -383,14 +385,12 @@ async def test_hermes_loop_stops_at_max_iterations() -> None:
         PlannerRequest(
             prompt="Endless forest.",
             provider=PlannerProvider.OPENROUTER,
-            max_iterations=2,
         )
     )
 
-    # max_iterations=2, inner loop cap = max_iterations * 3 = 6
-    assert len(response.tool_results) <= 6
+    assert len(response.tool_results) > 0
     assert response.planner_trace is not None
-    assert response.planner_trace.termination_reason == "max_iterations"
+    assert response.planner_trace.termination_reason == "planner_timeout"
 
 
 # ---------------------------------------------------------------------------

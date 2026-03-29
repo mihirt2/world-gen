@@ -412,8 +412,8 @@ function deriveTerminationReason(response: PlannerResponse | null | undefined, m
 
   if (toolResults.length > 0) {
     return {
-      reason: "max_iterations",
-      source: "inferred from exhausted tool history" as const,
+      reason: "incomplete",
+      source: "inferred from incomplete tool history" as const,
     };
   }
 

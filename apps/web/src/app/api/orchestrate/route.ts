@@ -18,7 +18,6 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   try {
     const {
       prompt,
-      max_iterations = 3,
       provider = 'k2_think',
       world_family_hint,
     } = await req.json();
@@ -35,10 +34,9 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       body: JSON.stringify({
         prompt: prompt.trim(),
         provider,
-        max_iterations,
         world_family_hint,
       }),
-      signal: AbortSignal.timeout(120_000),
+      signal: AbortSignal.timeout(300_000),
     });
 
     if (!response.ok) {

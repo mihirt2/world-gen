@@ -108,7 +108,6 @@ export const VisualRevisionRequestSchema = z.object({
   draft: SceneSpecDraftSchema,
   manifest: CompiledSceneManifestSchema,
   seer_report: VisualSeerReportSchema,
-  max_iterations: z.number().int().positive().max(2).default(1),
   provider: PlanningProviderSchema.default("openrouter"),
 });
 
@@ -499,7 +498,6 @@ export const DirectorTurnSchema = z.object({
 export const PlanningRequestSchema = z.object({
   prompt: z.string().min(1),
   world_family_hint: z.string().min(1).optional(),
-  max_iterations: z.number().int().positive().max(4).default(3),
   budget_cap: z.number().int().positive().optional(),
   provider: PlanningProviderSchema.default("stub"),
 });

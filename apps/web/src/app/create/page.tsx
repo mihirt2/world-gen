@@ -172,7 +172,6 @@ export default function CreatePage() {
           draft,
           manifest,
           seer_report: data.seer_report,
-          max_iterations: 1,
         }),
         signal: AbortSignal.timeout(120_000),
       });
@@ -229,7 +228,7 @@ export default function CreatePage() {
       const res = await fetch('/api/orchestrate-stream', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ prompt: prompt.trim(), max_iterations: 3 }),
+        body: JSON.stringify({ prompt: prompt.trim() }),
       });
 
       if (!res.ok || !res.body) {
@@ -237,7 +236,7 @@ export default function CreatePage() {
         const fallbackRes = await fetch('/api/orchestrate', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ prompt: prompt.trim(), max_iterations: 3 }),
+          body: JSON.stringify({ prompt: prompt.trim() }),
         });
         const data: PlannerResponse = await fallbackRes.json();
         setPlannerResponse(data);

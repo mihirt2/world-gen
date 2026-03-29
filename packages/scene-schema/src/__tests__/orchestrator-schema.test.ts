@@ -63,7 +63,7 @@ describe("orchestrator schema", () => {
     });
 
     expect(request.provider).toBe("stub");
-    expect(request.max_iterations).toBe(3);
+    expect("max_iterations" in request).toBe(false);
   });
 
   it("rejects unknown tool calls", () => {

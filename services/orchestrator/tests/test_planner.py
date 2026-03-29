@@ -57,11 +57,11 @@ class FakeClient:
         )
 
 
-def test_planner_caps_iterations() -> None:
-    settings = Settings(_env_file=None, planner_max_iterations=2)
+def test_planner_uses_loop_timeout_setting() -> None:
+    settings = Settings(_env_file=None, planner_loop_timeout_seconds=45)
     planner = PlannerService(settings=settings, clients={})
 
-    assert planner.resolve_iteration_limit(4) == 2
+    assert planner.resolve_loop_timeout_seconds() == 45
 
 
 @pytest.mark.asyncio

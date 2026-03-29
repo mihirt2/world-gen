@@ -448,13 +448,12 @@ class PlannerService:
 
         return clients
 
-    def resolve_iteration_limit(self, requested_iterations: int) -> int:
-        return min(requested_iterations, self.settings.planner_max_iterations)
+    def resolve_loop_timeout_seconds(self) -> int:
+        return max(1, self.settings.planner_loop_timeout_seconds)
 
     async def plan(self, request: PlannerRequest) -> PlannerResponse:
         request_id = f"plan-{uuid4().hex[:12]}"
         intent = infer_prompt_intent(request.prompt, request.world_family_hint)
-        max_iters = self.resolve_iteration_limit(request.max_iterations)
         stage_latencies_ms: dict[str, float] = {}
 
         # Phase 1: Director generates initial SceneSpecDraft (OpenRouter → K2 → seed fallback)
@@ -496,7 +495,7 @@ class PlannerService:
         # Phase 2: OpenRouter/Hermes refines via tool calls (skipped if not configured)
         hermes_started = perf_counter()
         scene_ctx = _build_scene_context(intent, request.prompt)
-        loop_result = await self._hermes_refine_loop(working_draft, max_iters, scene_context=scene_ctx)
+        loop_result = await self._hermes_refine_loop(working_draft, scene_context=scene_ctx)
         stage_latencies_ms["hermes_total"] = _elapsed_ms(hermes_started)
         stage_latencies_ms.update(_prefix_stage_latencies(
             "hermes", loop_result.stage_latencies_ms))
@@ -563,7 +562,6 @@ class PlannerService:
         """Streaming version of plan() that yields progress events."""
         request_id = f"plan-{uuid4().hex[:12]}"
         intent = infer_prompt_intent(request.prompt, request.world_family_hint)
-        max_iters = self.resolve_iteration_limit(request.max_iterations)
         stage_latencies_ms: dict[str, float] = {}
 
         # Intent extracted
@@ -651,7 +649,7 @@ class PlannerService:
         # Run the loop in a task so we can drain the queue concurrently
         scene_ctx = _build_scene_context(intent, request.prompt)
         loop_task = asyncio.create_task(
-            self._hermes_refine_loop(working_draft, max_iters, on_tool_event=_on_tool_event, scene_context=scene_ctx)
+            self._hermes_refine_loop(working_draft, on_tool_event=_on_tool_event, scene_context=scene_ctx)
         )
 
         # Drain events as they arrive while the loop runs
@@ -1093,7 +1091,6 @@ class PlannerService:
     async def _hermes_refine_loop(
         self,
         draft: SceneSpecDraftEnvelope,
-        max_iterations: int,
         on_tool_event: Callable[[str, str, bool, int], None] | None = None,
         scene_context: str | None = None,
     ) -> HermesLoopResult:
@@ -1143,10 +1140,15 @@ class PlannerService:
         termination_reason = "model_stopped"
         tool_error_seen = False
         iteration_count = 0
+        loop_started = perf_counter()
+        loop_timeout_seconds = self.resolve_loop_timeout_seconds()
 
-        # Allow up to max_iterations * 3 inner steps so multi-tool turns don't eat the budget
-        for iteration in range(max_iterations * 3):
-            iteration_count = iteration + 1
+        while True:
+            if perf_counter() - loop_started >= loop_timeout_seconds:
+                termination_reason = "planner_timeout"
+                break
+
+            iteration_count += 1
             if on_tool_event is not None:
                 on_tool_event("_model_turn", "thinking", True, iteration_count)
             model_started = perf_counter()
@@ -1294,8 +1296,10 @@ class PlannerService:
             # Stop once we have a compiled manifest
             if compiled_manifest is not None:
                 break
-        else:
-            termination_reason = "max_iterations"
+
+            if perf_counter() - loop_started >= loop_timeout_seconds:
+                termination_reason = "planner_timeout"
+                break
 
         if compiled_manifest is None and termination_reason == "model_stopped" and tool_results:
             termination_reason = "tool_error" if tool_error_seen else "validation_unresolved"

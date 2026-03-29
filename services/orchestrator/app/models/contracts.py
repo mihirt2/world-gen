@@ -196,7 +196,6 @@ class DirectorTurn(BaseModel):
 class PlannerRequest(BaseModel):
     prompt: str
     world_family_hint: str | None = None
-    max_iterations: int = Field(default=3, ge=1, le=4)
     budget_cap: int | None = Field(default=None, ge=1)
     provider: PlannerProvider = PlannerProvider.STUB
 
@@ -245,7 +244,6 @@ class VisualRevisionRequest(BaseModel):
     draft: SceneSpecDraftEnvelope
     manifest: dict[str, Any]
     seer_report: VisualSeerReport
-    max_iterations: int = Field(default=1, ge=1, le=2)
     provider: PlannerProvider = PlannerProvider.OPENROUTER
 
 
