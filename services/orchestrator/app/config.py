@@ -1,12 +1,23 @@
 from functools import lru_cache
+from pathlib import Path
 
 from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
+SERVICE_ROOT = Path(__file__).resolve().parents[1]
+REPO_ROOT = SERVICE_ROOT.parents[1]
+DEFAULT_ENV_FILES = (
+    REPO_ROOT / ".env",
+    REPO_ROOT / ".env.local",
+    SERVICE_ROOT / ".env",
+    SERVICE_ROOT / ".env.local",
+)
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_file=".env",
+        env_file=DEFAULT_ENV_FILES,
         env_file_encoding="utf-8",
         extra="ignore",
         populate_by_name=True,
@@ -14,8 +25,11 @@ class Settings(BaseSettings):
 
     orchestrator_host: str = Field(default="0.0.0.0", validation_alias="ORCHESTRATOR_HOST")
     orchestrator_port: int = Field(default=8000, validation_alias="ORCHESTRATOR_PORT")
-    planner_max_iterations: int = Field(default=3, validation_alias="PLANNER_MAX_ITERATIONS")
     planner_timeout_seconds: int = Field(default=30, validation_alias="PLANNER_TIMEOUT_SECONDS")
+    planner_loop_timeout_seconds: int = Field(
+        default=180,
+        validation_alias="PLANNER_LOOP_TIMEOUT_SECONDS",
+    )
 
     k2_think_api_key: str | None = Field(
         default=None,
