@@ -1216,7 +1216,7 @@ export default function HomePage() {
 
       {/* 3D Scene */}
       <Canvas
-        camera={{ position: [0, 1.35, 5], fov: 60 }}
+        camera={{ position: [0, 1.2, 5], fov: 60 }}
         shadows={{ type: PCFShadowMap }}
         className="absolute inset-0"
       >
