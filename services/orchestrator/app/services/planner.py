@@ -491,7 +491,8 @@ class PlannerService:
 
         # Phase 2: OpenRouter/Hermes refines via tool calls (skipped if not configured)
         hermes_started = perf_counter()
-        loop_result = await self._hermes_refine_loop(working_draft, max_iters)
+        scene_ctx = _build_scene_context(intent, request.prompt)
+        loop_result = await self._hermes_refine_loop(working_draft, max_iters, scene_context=scene_ctx)
         stage_latencies_ms["hermes_total"] = _elapsed_ms(hermes_started)
         stage_latencies_ms.update(_prefix_stage_latencies(
             "hermes", loop_result.stage_latencies_ms))
@@ -644,8 +645,9 @@ class PlannerService:
                 ))
 
         # Run the loop in a task so we can drain the queue concurrently
+        scene_ctx = _build_scene_context(intent, request.prompt)
         loop_task = asyncio.create_task(
-            self._hermes_refine_loop(working_draft, max_iters, on_tool_event=_on_tool_event)
+            self._hermes_refine_loop(working_draft, max_iters, on_tool_event=_on_tool_event, scene_context=scene_ctx)
         )
 
         # Drain events as they arrive while the loop runs
@@ -1089,6 +1091,7 @@ class PlannerService:
         draft: SceneSpecDraftEnvelope,
         max_iterations: int,
         on_tool_event: Callable[[str, str, bool, int], None] | None = None,
+        scene_context: str | None = None,
     ) -> HermesLoopResult:
         """Phase 2: OpenRouter/Hermes refines draft via tool calls.
 
@@ -1112,6 +1115,10 @@ class PlannerService:
         working_draft = draft.model_copy(deep=True)
         draft_json = working_draft.model_dump(mode="json", by_alias=True)
 
+        context_section = ""
+        if scene_context:
+            context_section = f"\n\nSCENE DESIGN CONTEXT (from the director):\n{scene_context}\n\nUse this context to make better decisions about props, atmosphere, and visual priorities.\n"
+
         messages: list[dict[str, Any]] = [
             {"role": "system", "content": HERMES_SYSTEM_PROMPT},
             {
@@ -1120,6 +1127,7 @@ class PlannerService:
                     "Please validate and compile this scene draft. "
                     "Use the draft below as the only source of truth, and prefer deterministic tools to repair it.\n\n"
                     f"{json.dumps(draft_json, indent=2)}"
+                    f"{context_section}"
                 ),
             },
         ]
@@ -1449,6 +1457,24 @@ def _dedupe(values: list[str]) -> list[str]:
         deduped.append(normalized)
 
     return deduped
+
+
+def _build_scene_context(intent: PromptIntent, prompt: str) -> str:
+    """Build a short design context string from the director's intent."""
+    parts = [f"User prompt: {prompt}"]
+    if intent.world_family_hint:
+        parts.append(f"World family: {intent.world_family_hint}")
+    if intent.mood_tags:
+        parts.append(f"Mood: {', '.join(intent.mood_tags)}")
+    if intent.environment_tags:
+        parts.append(f"Environment: {', '.join(intent.environment_tags)}")
+    if intent.object_motifs:
+        parts.append(f"Key objects: {', '.join(intent.object_motifs)}")
+    if intent.complexity:
+        parts.append(f"Complexity: {intent.complexity}")
+    if intent.interaction_tone:
+        parts.append(f"Tone: {intent.interaction_tone}")
+    return "\n".join(parts)
 
 
 def _elapsed_ms(started_at: float) -> float:
