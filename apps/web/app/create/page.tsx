@@ -21,7 +21,8 @@ import {
   PlannerDebugDrawer,
   type PlannerFeedback,
   type PlannerResponse,
-} from '../../../components/debug-panel';
+  type PlannerToolResult,
+} from '@/components/debug-panel';
 import { AgentProgress, type PlannerEvent } from '@/components/ui/AgentProgress';
 
 // ─── Screenshot capture — must live inside <Canvas> to access useThree ────────
@@ -395,7 +396,7 @@ export default function CreatePage() {
       const revisedManifest =
         revised.compiled_manifest ??
         revised.tool_results?.find(
-          (result) => result.tool_name === 'compile_scene' && result.ok && result.payload?.manifest,
+          (result: PlannerToolResult) => result.tool_name === 'compile_scene' && result.ok && result.payload?.manifest,
         )?.payload?.manifest ??
         manifest;
       const revisedDraft = revised.director_turn?.draft ?? draft;

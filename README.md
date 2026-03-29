@@ -205,6 +205,75 @@ Spoken text routes directly to Azure Speech TTS. Viseme events from Azure drive 
 
 ---
 
+## Getting Started
+
+### Prerequisites
+
+- Node.js 20+, pnpm 9+
+- Python 3.11+
+- A Convex account (`npx convex dev` to initialize)
+
+### Install
+
+```bash
+pnpm install
+```
+
+### Environment Variables
+
+Create a `.env.local` in the repo root (and optionally in `services/orchestrator/`):
+
+```bash
+# ── LLM ──────────────────────────────────────────────────────
+OPENROUTER_API_KEY=           # openrouter.ai — routes Director, Builder, Critic
+K2_THINK_API_KEY=             # k2think.ai — Director agent (MBZUAI/K2-Think-v2)
+K2_THINK_BASE_URL=https://api.k2think.ai/v1   # optional override
+
+# ── Local Seer (ASUS GPU) ────────────────────────────────────
+VLLM_SEER_BASE_URL=           # your local vLLM endpoint (Qwen3-VL-32B)
+VLLM_SEER_API_KEY=            # set to "EMPTY" for local vLLM
+VLLM_SEER_MODEL=Qwen/Qwen3-VL-32B-Instruct
+
+# ── Voice ────────────────────────────────────────────────────
+NEXT_PUBLIC_AZURE_SPEECH_KEY=     # Azure Speech resource key
+NEXT_PUBLIC_AZURE_SPEECH_REGION=  # e.g. eastus
+
+# ── Character pipeline ───────────────────────────────────────
+FAL_KEY=                      # fal.ai — FLUX image generation
+MESHY_API_KEY=                # meshy.ai — image-to-3D
+
+# ── Persistence ──────────────────────────────────────────────
+NEXT_PUBLIC_CONVEX_URL=       # from `npx convex dev`
+```
+
+**Minimum to run locally:** `OPENROUTER_API_KEY` + `NEXT_PUBLIC_CONVEX_URL`. Everything else degrades gracefully (voice falls back to mocked TTS, character pipeline falls back to placeholder avatars, Seer visual critique is skipped).
+
+### Run
+
+```bash
+# Terminal 1 — Next.js web app
+pnpm --filter @world-gen/web dev
+
+# Terminal 2 — Python orchestrator (scene planning)
+cd services/orchestrator
+python -m uvicorn app.main:app --reload --port 8000
+
+# Terminal 3 — Convex dev server
+npx convex dev
+```
+
+App runs at `http://localhost:3000`.
+
+- `/` — character runtime (talk to NPCs, voice I/O, 3D world)
+- `/create` — prompt-to-world builder with live agent planning trace
+- `/preview` — deterministic scene manifest preview shell
+
+### Local Seer (Qwen3-VL-32B on ASUS GPU)
+
+The Seer agent runs locally via vLLM. See `services/vllm-feedback-service/` for the service wrapper. Set `VLLM_SEER_BASE_URL` to your vLLM endpoint and the scene feedback loop will route visual critique there instead of OpenRouter.
+
+---
+
 ## Tech Stack
 
 | Layer | Technology |
