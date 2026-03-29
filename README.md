@@ -356,7 +356,13 @@ Worlds persist via a dual model:
 - **Local snapshots** (`localStorage`) for instant resume on reload — no re-generation
 - **Convex real-time sync** for cross-device persistence, session state, character memory, and world event logs
 
-The event-sourced model stores both an append-only event log and periodic snapshots. Resume rehydrates from the latest snapshot and replays unresolved events.
+### Multi-world support
+
+The Worlds panel (accessible in-game) lists all saved worlds per session. Each world can be resumed or permanently deleted. Deletion cascades through all associated records — character instances, memories, conversation turns, player states, and events.
+
+### Character conversation continuity
+
+Conversation history and character memory are persisted to Convex after every turn and fully restored on world resume. If you talk to character A, switch to B, then return to A — character A has the full prior conversation in context. History is keyed per character per world; switching worlds resets the active context to that world's stored history.
 
 ---
 
