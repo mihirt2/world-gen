@@ -2054,17 +2054,6 @@ function paletteIdForWorld(worldFamily: string): string {
   return LEGACY_WORLD_PALETTE_IDS[worldFamily] ?? worldFamily;
 }
 
-function positionWithOffset(
-  position: readonly [number, number, number],
-  offset?: readonly [number, number, number],
-): [number, number, number] {
-  if (!offset) {
-    return toXYZ(position);
-  }
-
-  return [position[0] + offset[0], position[1] + offset[1], position[2] + offset[2]];
-}
-
 function hasOpening(node: RenderModuleNode, side: string): boolean {
   return node.opening_sides.includes(side as RenderModuleNode['opening_sides'][number]);
 }
@@ -3113,29 +3102,29 @@ const MODULE_TEMPLATES: Record<string, ModuleTemplateEntry> = {
 };
 
 const PROP_TEMPLATES: Record<string, PropTemplateComponent> = {
-  lantern: ({ node }) => <LanternProp position={positionWithOffset(node.world_position, node.anchor_offset)} />,
-  torch: ({ node }) => <WallTorchProp position={positionWithOffset(node.world_position, node.anchor_offset)} />,
-  stool: ({ node }) => <CampStoolProp position={positionWithOffset(node.world_position, node.anchor_offset)} />,
-  statue: ({ node }) => <KnightStatueProp position={positionWithOffset(node.world_position, node.anchor_offset)} />,
-  sign: ({ node }) => <NeonSignProp position={positionWithOffset(node.world_position, node.anchor_offset)} />,
-  holoboard: ({ node }) => <HoloboardProp position={positionWithOffset(node.world_position, node.anchor_offset)} />,
-  obelisk: ({ node }) => <RuneObeliskProp position={positionWithOffset(node.world_position, node.anchor_offset)} />,
-  mushroom: ({ node }) => <GlowingMushroomProp position={positionWithOffset(node.world_position, node.anchor_offset)} />,
-  tome: ({ node }) => <AncientTomeProp position={positionWithOffset(node.world_position, node.anchor_offset)} />,
-  crystal: ({ node }) => <MagicCrystalProp position={positionWithOffset(node.world_position, node.anchor_offset)} />,
-  fountain: ({ node }) => <StoneFountainProp position={positionWithOffset(node.world_position, node.anchor_offset)} />,
-  vendor_stall: ({ node }) => <VendorStallProp position={positionWithOffset(node.world_position, node.anchor_offset)} />,
-  crystal_orb: ({ node }) => <CrystalOrbProp position={positionWithOffset(node.world_position, node.anchor_offset)} />,
-  barrel: ({ node }) => <BarrelProp position={positionWithOffset(node.world_position, node.anchor_offset)} />,
-  bench: ({ node }) => <BenchProp position={positionWithOffset(node.world_position, node.anchor_offset)} />,
-  campfire: ({ node }) => <CampfireProp position={positionWithOffset(node.world_position, node.anchor_offset)} />,
-  rack: ({ node }) => <ScrollRackProp position={positionWithOffset(node.world_position, node.anchor_offset)} />,
-  pillar: ({ node }) => <StonePillarProp position={positionWithOffset(node.world_position, node.anchor_offset)} />,
-  pedestal: ({ node }) => <ArcanePedestalProp position={positionWithOffset(node.world_position, node.anchor_offset)} />,
-  brazier: ({ node }) => <IronBrazierProp position={positionWithOffset(node.world_position, node.anchor_offset)} />,
-  basket: ({ node }) => <HerbBasketProp position={positionWithOffset(node.world_position, node.anchor_offset)} />,
-  chest: ({ node }) => <TreasureChestProp position={positionWithOffset(node.world_position, node.anchor_offset)} />,
-  crate: ({ node }) => <SupplyCrateProp position={positionWithOffset(node.world_position, node.anchor_offset)} />,
+  lantern: ({ node }) => <LanternProp position={toXYZ(node.world_position)} />,
+  torch: ({ node }) => <WallTorchProp position={toXYZ(node.world_position)} />,
+  stool: ({ node }) => <CampStoolProp position={toXYZ(node.world_position)} />,
+  statue: ({ node }) => <KnightStatueProp position={toXYZ(node.world_position)} />,
+  sign: ({ node }) => <NeonSignProp position={toXYZ(node.world_position)} />,
+  holoboard: ({ node }) => <HoloboardProp position={toXYZ(node.world_position)} />,
+  obelisk: ({ node }) => <RuneObeliskProp position={toXYZ(node.world_position)} />,
+  mushroom: ({ node }) => <GlowingMushroomProp position={toXYZ(node.world_position)} />,
+  tome: ({ node }) => <AncientTomeProp position={toXYZ(node.world_position)} />,
+  crystal: ({ node }) => <MagicCrystalProp position={toXYZ(node.world_position)} />,
+  fountain: ({ node }) => <StoneFountainProp position={toXYZ(node.world_position)} />,
+  vendor_stall: ({ node }) => <VendorStallProp position={toXYZ(node.world_position)} />,
+  crystal_orb: ({ node }) => <CrystalOrbProp position={toXYZ(node.world_position)} />,
+  barrel: ({ node }) => <BarrelProp position={toXYZ(node.world_position)} />,
+  bench: ({ node }) => <BenchProp position={toXYZ(node.world_position)} />,
+  campfire: ({ node }) => <CampfireProp position={toXYZ(node.world_position)} />,
+  rack: ({ node }) => <ScrollRackProp position={toXYZ(node.world_position)} />,
+  pillar: ({ node }) => <StonePillarProp position={toXYZ(node.world_position)} />,
+  pedestal: ({ node }) => <ArcanePedestalProp position={toXYZ(node.world_position)} />,
+  brazier: ({ node }) => <IronBrazierProp position={toXYZ(node.world_position)} />,
+  basket: ({ node }) => <HerbBasketProp position={toXYZ(node.world_position)} />,
+  chest: ({ node }) => <TreasureChestProp position={toXYZ(node.world_position)} />,
+  crate: ({ node }) => <SupplyCrateProp position={toXYZ(node.world_position)} />,
 };
 
 function RenderPlanModule({ node }: { node: RenderModuleNode }) {
@@ -3170,7 +3159,7 @@ function RenderPlanProp({ node }: { node: RenderPropNode }) {
 
   if (!Component) {
     return (
-      <mesh position={positionWithOffset(node.world_position, node.anchor_offset)} castShadow>
+      <mesh position={toXYZ(node.world_position)} castShadow>
         <sphereGeometry args={[0.35, 12, 10]} />
         <meshStandardMaterial color="#9fd6ff" emissive="#9fd6ff" emissiveIntensity={0.4} roughness={0.3} />
       </mesh>
