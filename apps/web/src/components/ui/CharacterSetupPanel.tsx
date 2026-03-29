@@ -60,8 +60,8 @@ export function CharacterSetupPanel({
   const hasAnyIdea = ideas.slice(0, count).some((idea) => idea.trim());
 
   return (
-    <div className="absolute inset-0 z-[70] bg-black/70 backdrop-blur-sm flex items-center justify-center px-4">
-      <div className="w-full max-w-xl rounded-3xl border border-white/10 bg-zinc-950/95 shadow-2xl p-6 md:p-8 text-white">
+    <div className="absolute inset-0 z-[70] bg-black/70 backdrop-blur-sm flex items-center justify-center px-4 pointer-events-none">
+      <div className="w-full max-w-xl rounded-3xl border border-white/10 bg-zinc-950/95 shadow-2xl p-6 md:p-8 text-white pointer-events-auto">
 
         {/* Header */}
         <div className="flex flex-col gap-1.5 mb-7">

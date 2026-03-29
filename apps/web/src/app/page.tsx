@@ -1289,7 +1289,7 @@ export default function HomePage() {
         {Object.keys(characters).length} NPC{Object.keys(characters).length !== 1 ? 's' : ''} in scene
       </div>
 
-      <div className="absolute top-4 right-4 z-20 flex flex-wrap items-center justify-end gap-2">
+      <div className="absolute top-4 right-4 z-[80] flex flex-wrap items-center justify-end gap-2">
         {worldManifest && (
           <button
             onClick={handleReturnToMainMenu}
@@ -1376,8 +1376,8 @@ export default function HomePage() {
       <DialogueOverlay onPlayerInput={handlePlayerInput} />
 
       {showWorldSetup && (
-        <div className="absolute inset-0 z-[70] bg-black/70 backdrop-blur-sm flex items-center justify-center px-4">
-          <div className="w-full max-w-3xl rounded-3xl border border-white/10 bg-zinc-950/95 shadow-2xl p-6 md:p-8 text-white">
+        <div className="absolute inset-0 z-[70] bg-black/70 backdrop-blur-sm flex items-center justify-center px-4 pointer-events-none">
+          <div className="w-full max-w-3xl rounded-3xl border border-white/10 bg-zinc-950/95 shadow-2xl p-6 md:p-8 text-white pointer-events-auto">
             <div className="flex flex-col gap-2">
               <p className="text-xs uppercase tracking-[0.3em] text-white/35">
                 World Setup
