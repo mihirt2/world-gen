@@ -1307,6 +1307,13 @@ export default function HomePage() {
         </button>
 
         <Link
+          href="/impact"
+          className="bg-black/60 hover:bg-black/75 text-white text-xs px-3 py-1.5 rounded-lg transition-colors border border-white/10"
+        >
+          Impact
+        </Link>
+
+        <Link
           href="/create"
           className="bg-indigo-600/80 hover:bg-indigo-500 text-white text-xs px-3 py-1.5 rounded-lg transition-colors"
         >
