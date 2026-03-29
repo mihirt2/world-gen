@@ -7,6 +7,7 @@ import Link from 'next/link';
 import { PCFShadowMap } from 'three';
 import { NPCManager } from '@/components/npc/NPCManager';
 import type { CharacterRenderStatus } from '@/components/npc/CharacterAvatar';
+import { SceneScreenshotCapture } from '@/components/scene/SceneScreenshotCapture';
 import { CharacterSetupPanel } from '@/components/ui/CharacterSetupPanel';
 import { DialogueOverlay } from '@/components/ui/DialogueOverlay';
 import { ControlsHUD } from '@/components/ui/ControlsHUD';
@@ -29,9 +30,10 @@ import { getArchetype } from '@/lib/character/archetypes';
 import { WorldSelect } from '@/components/ui/WorldSelect';
 import { useWorldSync } from '@/lib/persistence/useWorldSync';
 import { hasGeneratedConvexApi } from '@/lib/persistence/convexAvailability';
+import { downloadSceneCaptures } from '@/lib/scene/downloadCaptures';
 import type { CharacterSpawnConfig } from '@/lib/character/spawnPlan';
 import type { CharacterPipelineResult } from '@/lib/character-pipeline/types';
-import type { CompiledSceneManifest } from '@world-gen/scene-schema';
+import type { CompiledSceneManifest, VisualViewCapture } from '@world-gen/scene-schema';
 
 // ─── Scene config ─────────────────────────────────────────────────────────────
 const DEFAULT_WORLD_PROMPT = 'A moonlit magical forest clearing with ancient stone ruins, drifting lanterns, and soft blue fog.';
@@ -388,6 +390,8 @@ export default function HomePage() {
   const [pendingGeneratedRenderIds, setPendingGeneratedRenderIds] = useState<
     Record<string, true>
   >({});
+  const [runtimeCaptureCycle, setRuntimeCaptureCycle] = useState(0);
+  const [runtimeCaptureStatus, setRuntimeCaptureStatus] = useState<string | null>(null);
   const orbitControlsRef = useRef<OrbitControlsHandle | null>(null);
 
   const activeId = activeInteractionId;
@@ -440,6 +444,47 @@ export default function HomePage() {
       // Best-effort warmup only.
     });
   }, []);
+
+  useEffect(() => {
+    if (!worldManifest) {
+      setRuntimeCaptureStatus(null);
+      return;
+    }
+    setRuntimeCaptureStatus('Capturing scene screenshots...');
+    setRuntimeCaptureCycle((value) => value + 1);
+  }, [worldManifest?.scene_id]);
+
+  const handleRuntimeSceneCapture = useCallback(
+    async (captures: VisualViewCapture[]) => {
+      if (!worldManifest) return;
+
+      try {
+        console.info('[runtime-scene-capture] downloading screenshots', {
+          scene_id: worldManifest.scene_id,
+          captureCount: captures.length,
+        });
+        await downloadSceneCaptures(worldManifest.scene_id, captures, 'runtime', 1);
+
+        console.info('[runtime-scene-capture] screenshots-saved', {
+          scene_id: worldManifest.scene_id,
+          saved_count: captures.length,
+        });
+        setRuntimeCaptureStatus(
+          `Downloaded ${captures.length} runtime screenshots`,
+        );
+        setTimeout(() => setRuntimeCaptureStatus(null), 5000);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'Runtime scene capture failed';
+        console.error('[runtime-scene-capture] save failed', {
+          message,
+          scene_id: worldManifest.scene_id,
+          captureCount: captures.length,
+        });
+        setRuntimeCaptureStatus(`Screenshot save failed: ${message}`);
+      }
+    },
+    [worldManifest, worldPrompt],
+  );
 
   const handleWorldSetupSubmit = useCallback(async () => {
     const trimmedPrompt = worldPrompt.trim();
@@ -1030,6 +1075,18 @@ export default function HomePage() {
             enabled={Boolean(activeId)}
             controlsRef={orbitControlsRef}
           />
+          {worldManifest ? (
+            <SceneScreenshotCapture
+              key={`${worldManifest.scene_id}-${runtimeCaptureCycle}`}
+              manifest={worldManifest}
+              captureCycle={runtimeCaptureCycle}
+              onCapture={handleRuntimeSceneCapture}
+              disabled={false}
+              logPrefix="[runtime-scene-capture]"
+              maxViews={3}
+              maxWidth={960}
+            />
+          ) : null}
         </Suspense>
       </Canvas>
 
@@ -1048,6 +1105,12 @@ export default function HomePage() {
       <div className="fixed bottom-4 right-4 text-white/40 text-xs pointer-events-none">
         {Object.keys(characters).length} NPC{Object.keys(characters).length !== 1 ? 's' : ''} in scene
       </div>
+
+      {runtimeCaptureStatus ? (
+        <div className="absolute top-16 left-4 z-20 rounded-lg border border-white/10 bg-black/60 px-3 py-2 text-xs text-white/75">
+          {runtimeCaptureStatus}
+        </div>
+      ) : null}
 
       {/* World builder link */}
       <Link

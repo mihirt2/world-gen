@@ -16,6 +16,7 @@ import type {
 } from '@world-gen/scene-schema';
 import { WorldModuleRenderer } from '@/components/scene/WorldModuleRenderer';
 import { buildSceneCaptureViews } from '@/lib/scene/captureViews';
+import { downloadSceneCaptures } from '@/lib/scene/downloadCaptures';
 import {
   PlannerDebugDrawer,
   type PlannerFeedback,
@@ -163,6 +164,12 @@ function PlaceholderScene() {
 type PageState = 'idle' | 'loading' | 'result' | 'error';
 
 const VISUAL_REVIEW_LOOP_TIMEOUT_MS = 180_000;
+const VISUAL_REVIEW_MODEL_CALLS_PER_PASS = 2;
+const MAX_VISUAL_REVIEW_MODEL_CALLS = 8;
+const MAX_VISUAL_REVIEW_PASSES = Math.max(
+  1,
+  Math.floor(MAX_VISUAL_REVIEW_MODEL_CALLS / VISUAL_REVIEW_MODEL_CALLS_PER_PASS)
+);
 
 function buildReviewSignature(
   manifest: CompiledSceneManifest | null,
@@ -199,8 +206,18 @@ export default function CreatePage() {
     if (!manifest || !draft || captureStartedRef.current || !reviewLoopEnabled) return;
     captureStartedRef.current = true;
     const passIndex = reviewHistoryRef.current.length + 1;
+
+    if (passIndex > MAX_VISUAL_REVIEW_PASSES) {
+      setReviewLoopEnabled(false);
+      setSeerStatus(
+        `Review loop stopped after ${MAX_VISUAL_REVIEW_MODEL_CALLS} model calls (${MAX_VISUAL_REVIEW_PASSES} passes).`
+      );
+      return;
+    }
+
     setSeerStatus(`Seer analyzing ${captures.length} views for pass ${passIndex}...`);
     try {
+      await downloadSceneCaptures(manifest.scene_id, captures, 'create', passIndex);
       const res = await fetch('/api/scene-feedback', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -277,6 +294,12 @@ export default function CreatePage() {
       ];
 
       if (!reviseRes.ok || revised.error) {
+        if (!data.seer_report.should_revise) {
+          setReviewLoopEnabled(false);
+          setSeerStatus(`Seer satisfied after pass ${passIndex}; no further revision needed`);
+          setTimeout(() => setSeerStatus(null), 5000);
+          return;
+        }
         setSeerStatus('Reasoner revision failed');
         setReviewLoopEnabled(false);
         return;
@@ -315,6 +338,14 @@ export default function CreatePage() {
         setReviewLoopEnabled(false);
         setSeerStatus(`Seer and reasoner satisfied after pass ${passIndex}`);
         setTimeout(() => setSeerStatus(null), 5000);
+        return;
+      }
+
+      if (passIndex >= MAX_VISUAL_REVIEW_PASSES) {
+        setReviewLoopEnabled(false);
+        setSeerStatus(
+          `Review loop stopped after ${MAX_VISUAL_REVIEW_MODEL_CALLS} model calls (${MAX_VISUAL_REVIEW_PASSES} passes).`
+        );
         return;
       }
 
@@ -375,7 +406,9 @@ export default function CreatePage() {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ prompt: prompt.trim() }),
         });
-        const data: PlannerResponse = await fallbackRes.json();
+        const data = await fallbackRes.json() as PlannerResponse & {
+          draft?: SceneSpecDraft | null;
+        };
         setPlannerResponse(data);
         if (!fallbackRes.ok || data.error) {
           setErrorMsg(data.detail ?? data.error ?? `HTTP ${fallbackRes.status}`);
@@ -383,8 +416,10 @@ export default function CreatePage() {
           return;
         }
         const m = data.compiled_manifest ?? null;
+        const nextDraft = data.director_turn?.draft ?? data.draft ?? null;
         setManifest(m);
-        setDraft(data.director_turn?.draft ?? null);
+        setDraft(nextDraft);
+        setReviewLoopEnabled(Boolean(m && nextDraft));
         setPageState('result');
         return;
       }
@@ -430,8 +465,10 @@ export default function CreatePage() {
       if (finalResponse) {
         setPlannerResponse(finalResponse);
         const m = finalResponse.compiled_manifest ?? null;
+        const nextDraft = finalResponse.director_turn?.draft ?? null;
         setManifest(m);
-        setDraft(finalResponse.director_turn?.draft ?? null);
+        setDraft(nextDraft);
+        setReviewLoopEnabled(Boolean(m && nextDraft));
 
         if (finalResponse.feedback_critique) {
           setFeedback({

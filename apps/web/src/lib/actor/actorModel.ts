@@ -3,22 +3,21 @@ import type { ActorTurn, EmotionTag, ActionTag } from '@/lib/character/types';
 import { ACTION_VOCABULARY, EMOTION_VOCABULARY } from '@/lib/character/types';
 import { contextToMessages, buildMemorySummarizationPrompt } from './dialogueContext';
 import type { DialogueRequestContext, CharacterMemory } from '@/lib/character/types';
+import {
+  createLoggedChatCompletion,
+  createOpenRouterClient,
+  resolveOpenRouterModel,
+} from '@/lib/llm/client';
 
 // ─── OpenRouter client (OpenAI-compatible) ───────────────────────────────────
 function getClient(): OpenAI {
-  const apiKey = process.env.OPENROUTER_API_KEY;
-  if (!apiKey) throw new Error('OPENROUTER_API_KEY is not set');
-  return new OpenAI({
-    baseURL: 'https://openrouter.ai/api/v1',
-    apiKey,
-    defaultHeaders: {
-      'HTTP-Referer': 'http://localhost:3000',
-      'X-Title': 'world-gen',
-    },
-  });
+  return createOpenRouterClient();
 }
 
-const ACTOR_MODEL = process.env.OPENROUTER_ACTOR_MODEL ?? 'nousresearch/hermes-3-llama-3.1-405b';
+const ACTOR_MODEL = resolveOpenRouterModel(
+  process.env.OPENROUTER_ACTOR_MODEL,
+  'nousresearch/hermes-3-llama-3.1-405b'
+);
 
 interface ActorCompletionDebugInfo {
   model: string;
@@ -150,9 +149,9 @@ function parseActorTurn(raw: string, debugInfo: ActorCompletionDebugInfo): Actor
 // ─── Main: get an actor turn from the LLM ────────────────────────────────────
 export async function getActorTurn(ctx: DialogueRequestContext): Promise<ActorTurn> {
   const { system, user } = contextToMessages(ctx);
-  const client = getClient();
+  getClient();
 
-  const completion = await client.chat.completions.create({
+  const completion = await createLoggedChatCompletion('openrouter', 'actor-turn', {
     model: ACTOR_MODEL,
     messages: [
       { role: 'system', content: system },
@@ -175,9 +174,9 @@ export async function getActorTurn(ctx: DialogueRequestContext): Promise<ActorTu
 // ─── Summarize character memory ───────────────────────────────────────────────
 export async function summarizeMemory(memory: CharacterMemory): Promise<string> {
   const { system, user } = buildMemorySummarizationPrompt(memory);
-  const client = getClient();
+  getClient();
 
-  const completion = await client.chat.completions.create({
+  const completion = await createLoggedChatCompletion('openrouter', 'actor-memory-summary', {
     model: ACTOR_MODEL,
     messages: [
       { role: 'system', content: system },

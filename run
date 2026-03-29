@@ -8,6 +8,7 @@ ORCHESTRATOR_ENV="$ORCHESTRATOR_DIR/.env"
 ORCHESTRATOR_ENV_EXAMPLE="$ORCHESTRATOR_DIR/.env.example"
 ORCHESTRATOR_HOST="${ORCHESTRATOR_HOST:-127.0.0.1}"
 ORCHESTRATOR_PORT="${ORCHESTRATOR_PORT:-8000}"
+ORCHESTRATOR_HEALTH_URL="http://${ORCHESTRATOR_HOST}:${ORCHESTRATOR_PORT}/health"
 
 info() {
   printf '[run] %s\n' "$*"
@@ -55,12 +56,13 @@ ORCHESTRATOR_PID=$!
 
 info "Waiting for orchestrator health check"
 for _ in $(seq 1 60); do
-  if uv run --project "$ORCHESTRATOR_DIR" python - <<'PY' >/dev/null 2>&1
+  if ORCHESTRATOR_HEALTH_URL="$ORCHESTRATOR_HEALTH_URL" uv run --project "$ORCHESTRATOR_DIR" python - <<'PY' >/dev/null 2>&1
 import sys
+import os
 from urllib.request import urlopen
 
 try:
-    with urlopen("http://127.0.0.1:8000/health", timeout=1) as response:
+    with urlopen(os.environ["ORCHESTRATOR_HEALTH_URL"], timeout=1) as response:
         sys.exit(0 if response.status == 200 else 1)
 except Exception:
     sys.exit(1)
@@ -77,12 +79,13 @@ PY
   sleep 1
 done
 
-if ! uv run --project "$ORCHESTRATOR_DIR" python - <<'PY' >/dev/null 2>&1
+if ! ORCHESTRATOR_HEALTH_URL="$ORCHESTRATOR_HEALTH_URL" uv run --project "$ORCHESTRATOR_DIR" python - <<'PY' >/dev/null 2>&1
 import sys
+import os
 from urllib.request import urlopen
 
 try:
-    with urlopen("http://127.0.0.1:8000/health", timeout=1) as response:
+    with urlopen(os.environ["ORCHESTRATOR_HEALTH_URL"], timeout=1) as response:
         sys.exit(0 if response.status == 200 else 1)
 except Exception:
     sys.exit(1)

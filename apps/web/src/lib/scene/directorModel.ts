@@ -1,26 +1,24 @@
 import OpenAI from 'openai';
+import { defaultSceneRegistry } from '@world-gen/asset-registry';
 import { SceneSpecDraftSchema } from '@world-gen/scene-schema';
 import type { SceneSpecDraft } from '@world-gen/scene-schema';
+import {
+  createLoggedChatCompletion,
+  createSceneLlmClient,
+  resolveSceneModel,
+} from '@/lib/llm/client';
 
 // ─── OpenRouter client (OpenAI-compatible) ────────────────────────────────────
 
 function getClient(): OpenAI {
-  const apiKey = process.env.OPENROUTER_API_KEY;
-  if (!apiKey) throw new Error('OPENROUTER_API_KEY is not set');
-  return new OpenAI({
-    baseURL: 'https://openrouter.ai/api/v1',
-    apiKey,
-    defaultHeaders: {
-      'HTTP-Referer': 'http://localhost:3000',
-      'X-Title': 'world-gen',
-    },
-  });
+  return createSceneLlmClient();
 }
 
-const DIRECTOR_MODEL =
-  process.env.OPENROUTER_DIRECTOR_MODEL ??
-  process.env.OPENROUTER_ACTOR_MODEL ??
-  'nousresearch/hermes-3-llama-3.1-405b';
+const DIRECTOR_MODEL = resolveSceneModel(
+  process.env.OPENROUTER_DIRECTOR_MODEL,
+  process.env.OPENROUTER_ACTOR_MODEL,
+  'nousresearch/hermes-3-llama-3.1-405b'
+);
 
 // ─── Director context ─────────────────────────────────────────────────────────
 
@@ -28,6 +26,8 @@ export interface DirectorContext {
   userPrompt: string;
   /** Optional hint; the Director chooses the world_family if absent. */
   worldFamily?: string;
+  /** valid world_family ids from the registry */
+  worldFamilies: string[];
   /** module_ids from the asset registry. */
   availableModules: string[];
   /** prop_ids from the asset registry. */
@@ -44,6 +44,23 @@ export interface DirectorContext {
 // ─── System prompt ────────────────────────────────────────────────────────────
 
 function buildSystemPrompt(ctx: DirectorContext): string {
+  const moduleReference = ctx.availableModules
+    .map((moduleId) => {
+      const module = defaultSceneRegistry.modulesById.get(moduleId);
+      if (!module) return null;
+
+      const connectors = module.connectors.map((connector) => connector.id).join(', ');
+      const anchors = module.anchors
+        .map((anchor) => `${anchor.id} (${anchor.tags.join(', ')})`)
+        .join(', ');
+
+      return `  ${module.module_id} [world_family=${module.world_family}]
+    connectors: ${connectors || 'none'}
+    anchors: ${anchors || 'none'}`;
+    })
+    .filter(Boolean)
+    .join('\n');
+
   return `You are a Scene Director for a 3D world engine. Your role is to read a user prompt describing the desired scene and output a valid SceneSpecDraft JSON document.
 
 AVAILABLE ASSETS
@@ -60,6 +77,7 @@ CONSTRAINTS
 - Max props: ${ctx.constraints.maxProps}
 - Max modules: ${ctx.constraints.maxModules}
 - Max NPCs: ${ctx.constraints.maxNpcs}
+- Valid world_family values: ${ctx.worldFamilies.join(', ')}
 ${ctx.worldFamily ? `- Target world_family: "${ctx.worldFamily}"` : '- Choose an appropriate world_family from the module catalog.'}
 
 SCENESPECDRAFT SCHEMA (output must match this exactly):
@@ -105,15 +123,8 @@ SCENESPECDRAFT SCHEMA (output must match this exactly):
   }
 }
 
-CONNECTOR IDS REFERENCE (use these when wiring connections):
-  forest_path_A:    entry_south, exit_north
-  forest_clearing_B: entry_south, exit_north, entry_west
-  forest_overlook_C: entry_south, exit_east
-
-ANCHOR IDS REFERENCE (use these for prop anchor_ref):
-  forest_path_A:    anchor_lantern_02 (hanging, path_edge), anchor_crate_01 (ground, path_edge)
-  forest_clearing_B: anchor_lantern_01 (hanging, visible), anchor_stool_01 (ground, conversation), anchor_focus_01 (ground, focal)
-  forest_overlook_C: anchor_signal_01 (hanging, focal), anchor_bench_01 (ground, vista)
+MODULE CONNECTOR AND ANCHOR REFERENCE:
+${moduleReference}
 
 PROP ANCHOR KIND REQUIREMENTS:
   lantern_hanging — requires "hanging" tag
@@ -122,11 +133,16 @@ PROP ANCHOR KIND REQUIREMENTS:
 
 RULES:
 - Output ONLY valid JSON matching the schema above — no markdown, no extra text.
+- world_family must be one of the valid world_family values listed above. Never use a module_id as world_family.
 - All module_id and prop_id values must come from the catalog lists above.
-- All anchor_ref values must use real anchor IDs from the reference above.
-- Connections must match real connector IDs listed above.
+- All anchor_ref values must use real anchor IDs from the module connector and anchor reference above.
+- anchor_ref must use a real layout instance_id plus a real anchor id, for example "m1.anchor_lantern_01".
+- Connections must match real connector IDs listed in the module connector and anchor reference above.
 - All modules in a scene must share the same world_family.
 - If there are multiple modules, define connections between them.
+- Never connect to a connector id that is not listed for that module. Do not invent ids like exit_south if the module only exposes exit_north.
+- Do not place more than one prop on the same anchor_ref.
+- Do not overlap modules in world space.
 - scene_id must be a valid UUID v4.
 - dsl_version must be exactly "0.1".`;
 }
@@ -172,7 +188,7 @@ export async function generateSceneDraft(ctx: DirectorContext): Promise<SceneSpe
   const systemPrompt = buildSystemPrompt(ctx);
 
   // First attempt
-  const firstCompletion = await client.chat.completions.create({
+  const firstCompletion = await createLoggedChatCompletion('scene', 'scene-director-initial', {
     model: DIRECTOR_MODEL,
     messages: [
       { role: 'system', content: systemPrompt },
@@ -214,7 +230,8 @@ async function retryWithCorrection(
   previousOutput: string,
   errorMessage: string,
 ): Promise<SceneSpecDraft> {
-  const retryCompletion = await client.chat.completions.create({
+  void client;
+  const retryCompletion = await createLoggedChatCompletion('scene', 'scene-director-retry', {
     model: DIRECTOR_MODEL,
     messages: [
       { role: 'system', content: systemPrompt },

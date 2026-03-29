@@ -1,29 +1,28 @@
 import OpenAI from 'openai';
+import { defaultSceneRegistry } from '@world-gen/asset-registry';
 import { SceneSpecDraftSchema } from '@world-gen/scene-schema';
 import { validateDraftSimple } from './sceneValidator';
 import { getCritique } from './criticModel';
 import type { SceneSpecDraft } from '@world-gen/scene-schema';
 import type { CritiqueReport, ValidationResult } from './sceneTypes';
+import { normalizeSceneDraft } from './draftNormalizer';
+import {
+  createLoggedChatCompletion,
+  createSceneLlmClient,
+  resolveSceneModel,
+} from '@/lib/llm/client';
 
 // ─── OpenRouter client (OpenAI-compatible) ────────────────────────────────────
 
 function getClient(): OpenAI {
-  const apiKey = process.env.OPENROUTER_API_KEY;
-  if (!apiKey) throw new Error('OPENROUTER_API_KEY is not set');
-  return new OpenAI({
-    baseURL: 'https://openrouter.ai/api/v1',
-    apiKey,
-    defaultHeaders: {
-      'HTTP-Referer': 'http://localhost:3000',
-      'X-Title': 'world-gen',
-    },
-  });
+  return createSceneLlmClient();
 }
 
-const DIRECTOR_MODEL =
-  process.env.OPENROUTER_DIRECTOR_MODEL ??
-  process.env.OPENROUTER_ACTOR_MODEL ??
-  'nousresearch/hermes-3-llama-3.1-405b';
+const DIRECTOR_MODEL = resolveSceneModel(
+  process.env.OPENROUTER_DIRECTOR_MODEL,
+  process.env.OPENROUTER_ACTOR_MODEL,
+  'nousresearch/hermes-3-llama-3.1-405b'
+);
 
 // ─── Loop configuration ───────────────────────────────────────────────────────
 
@@ -49,6 +48,28 @@ const DEFAULT_CONFIG: RefinementLoopConfig = {
   approvalThreshold: 0.65,
 };
 
+function buildDraftRepairReference(draft: SceneSpecDraft): string {
+  return draft.layout.modules
+    .map((moduleRef) => {
+      const module = defaultSceneRegistry.modulesById.get(moduleRef.module_id);
+      if (!module) {
+        return `- ${moduleRef.instance_id} -> ${moduleRef.module_id}: missing from registry`;
+      }
+
+      const connectors = module.connectors.map((connector) => connector.id).join(', ');
+      const anchors = module.anchors
+        .map((anchor) => `${moduleRef.instance_id}.${anchor.id} (${anchor.tags.join(', ')})`)
+        .join(', ');
+
+      return [
+        `- instance ${moduleRef.instance_id} uses module ${module.module_id} [world_family=${module.world_family}]`,
+        `  connectors: ${connectors || 'none'}`,
+        `  anchors: ${anchors || 'none'}`,
+      ].join('\n');
+    })
+    .join('\n');
+}
+
 // ─── Director-driven revision helper ─────────────────────────────────────────
 
 /**
@@ -59,7 +80,8 @@ export async function reviseSceneDraft(
   draft: SceneSpecDraft,
   critique: CritiqueReport,
 ): Promise<SceneSpecDraft> {
-  const client = getClient();
+  getClient();
+  const repairReference = buildDraftRepairReference(draft);
 
   const systemPrompt = `You are a scene director for a 3D world engine. Your job is to revise a Scene Specification Draft (SceneSpecDraft) based on critique feedback.
 
@@ -68,6 +90,9 @@ Rules:
 - Do not change the scene_id.
 - Apply only the changes described in the revision instructions.
 - Keep every field present; do not drop optional fields.
+- Use only real connector ids and anchor ids listed in the module reference below.
+- Do not reuse the same anchor_ref for multiple props.
+- Do not overlap modules in world space.
 
 SceneSpecDraft schema fields:
 scene_id, dsl_version ("0.1"), world_family, layout (modules[], connections[]), atmosphere (skybox, lighting, fog_density, ambient_audio), props[], ui (subtitle_mode, talk_prompt, world_journal, debug_panel), constraints (max_props, max_budget_points, interaction_radius)`;
@@ -81,12 +106,15 @@ ${critique.hard_failures.length > 0 ? critique.hard_failures.map((f) => `- ${f}`
 SOFT SUGGESTIONS TO CONSIDER:
 ${critique.soft_suggestions.length > 0 ? critique.soft_suggestions.map((s) => `- ${s}`).join('\n') : 'None.'}
 
+MODULE REFERENCE FOR CURRENT DRAFT:
+${repairReference}
+
 CURRENT SCENE SPEC (JSON):
 ${JSON.stringify(draft, null, 2)}
 
 Return the revised SceneSpecDraft as JSON.`;
 
-  const completion = await client.chat.completions.create({
+  const completion = await createLoggedChatCompletion('scene', 'scene-director-revision', {
     model: DIRECTOR_MODEL,
     messages: [
       { role: 'system', content: systemPrompt },
@@ -122,7 +150,7 @@ Return the revised SceneSpecDraft as JSON.`;
   }
 
   const parseResult = SceneSpecDraftSchema.safeParse(merged);
-  return parseResult.success ? parseResult.data : draft;
+  return parseResult.success ? normalizeSceneDraft(parseResult.data) : draft;
 }
 
 // ─── Main refinement loop (spec section 18) ──────────────────────────────────

@@ -1,0 +1,14 @@
+{
+  "requestId": "fixture-1",
+  "prompt": "Review this character image for full-body anatomy, framing, and render quality.",
+  "imageUrls": [
+    "https://example.com/character.png"
+  ],
+  "rubric": [
+    "full body",
+    "legs visible",
+    "feet visible"
+  ],
+  "maxFindings": 4,
+  "stream": false
+}
