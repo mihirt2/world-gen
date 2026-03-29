@@ -35,6 +35,18 @@ A Python orchestrator runs a multi-role LLM loop against a typed Scene DSL:
 
 The models never touch runtime geometry directly. They operate on a constrained DSL, and the engine handles everything else.
 
+### Agent Swarm
+
+The planning pipeline is powered by three specialized agents, each with a distinct role:
+
+| Agent | Default Model | Role |
+|---|---|---|
+| **Director** | `MBZUAI-IFM/K2-Think-v2` | Parses user intent, proposes and refines Scene DSL drafts, runs the critic-refine loop |
+| **Builder** | `google/gemini-3.1-flash-lite-preview` | Powers NPC dialogue, outputs structured actor turns (emotion, gesture, movement intent, memory write) |
+| **Seer** | `Qwen/Qwen3-VL-32B-Instruct` (local, ASUS GPU) | Multimodal visual critic — inspects rendered scene previews and scores against the quality rubric before the scene loads |
+
+All three agents route through the same OpenRouter-compatible API abstraction — swap any model via environment variable without touching orchestration logic. The Seer agent runs locally on the ASUS GPU (vLLM), keeping visual critique off the OpenRouter bill and sub-second for iteration loops.
+
 ### 2. Real-Time 3D Browser Runtime
 The compiled manifest loads directly in the browser:
 
@@ -190,6 +202,75 @@ Every NPC dialogue turn returns strict typed JSON:
 ```
 
 Spoken text routes directly to Azure Speech TTS. Viseme events from Azure drive blend-shape animation frame by frame. Emotion and gesture tags drive the animation state machine. Memory writes persist to Convex for future turns.
+
+---
+
+## Getting Started
+
+### Prerequisites
+
+- Node.js 20+, pnpm 9+
+- Python 3.11+
+- A Convex account (`npx convex dev` to initialize)
+
+### Install
+
+```bash
+pnpm install
+```
+
+### Environment Variables
+
+Create a `.env.local` in the repo root (and optionally in `services/orchestrator/`):
+
+```bash
+# ── LLM ──────────────────────────────────────────────────────
+OPENROUTER_API_KEY=           # openrouter.ai — routes Director, Builder, Critic
+K2_THINK_API_KEY=             # k2think.ai — Director agent (MBZUAI/K2-Think-v2)
+K2_THINK_BASE_URL=https://api.k2think.ai/v1   # optional override
+
+# ── Local Seer (ASUS GPU) ────────────────────────────────────
+VLLM_SEER_BASE_URL=           # your local vLLM endpoint (Qwen3-VL-32B)
+VLLM_SEER_API_KEY=            # set to "EMPTY" for local vLLM
+VLLM_SEER_MODEL=Qwen/Qwen3-VL-32B-Instruct
+
+# ── Voice ────────────────────────────────────────────────────
+NEXT_PUBLIC_AZURE_SPEECH_KEY=     # Azure Speech resource key
+NEXT_PUBLIC_AZURE_SPEECH_REGION=  # e.g. eastus
+
+# ── Character pipeline ───────────────────────────────────────
+FAL_KEY=                      # fal.ai — FLUX image generation
+MESHY_API_KEY=                # meshy.ai — image-to-3D
+
+# ── Persistence ──────────────────────────────────────────────
+NEXT_PUBLIC_CONVEX_URL=       # from `npx convex dev`
+```
+
+**Minimum to run locally:** `OPENROUTER_API_KEY` + `NEXT_PUBLIC_CONVEX_URL`. Everything else degrades gracefully (voice falls back to mocked TTS, character pipeline falls back to placeholder avatars, Seer visual critique is skipped).
+
+### Run
+
+```bash
+# Terminal 1 — Next.js web app
+pnpm --filter @world-gen/web dev
+
+# Terminal 2 — Python orchestrator (scene planning)
+cd services/orchestrator
+python -m uvicorn app.main:app --reload --port 8000
+
+# Terminal 3 — Convex dev server
+npx convex dev
+```
+
+App runs at `http://localhost:3000`.
+
+- `/` — character runtime (talk to NPCs, voice I/O, 3D world)
+- `/create` — prompt-to-world builder with live agent planning trace
+- `/preview` — deterministic scene manifest preview shell
+
+### Local Seer (Qwen3-VL-32B on ASUS GPU)
+
+The Seer agent runs locally via vLLM. See `services/vllm-feedback-service/` for the service wrapper. Set `VLLM_SEER_BASE_URL` to your vLLM endpoint and the scene feedback loop will route visual critique there instead of OpenRouter.
 
 ---
 
