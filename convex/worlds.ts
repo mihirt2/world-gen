@@ -63,6 +63,29 @@ export const updateWorldManifest = mutation({
   },
 });
 
+// ─── saveWorldScene ───────────────────────────────────────────────────────────
+// Persists the current prompt/draft payload plus an optional compiled manifest.
+export const saveWorldScene = mutation({
+  args: {
+    worldInstanceId: v.id('worldInstances'),
+    sceneSpecJson: v.string(),
+    manifestJson: v.optional(v.string()),
+  },
+  handler: async (ctx, { worldInstanceId, sceneSpecJson, manifestJson }) => {
+    const now = Date.now();
+    await ctx.db.patch(worldInstanceId, {
+      sceneSpecJson,
+      ...(manifestJson !== undefined
+        ? {
+            manifestJson,
+            status: manifestJson ? 'active' : 'draft',
+          }
+        : {}),
+      updatedAt: now,
+    });
+  },
+});
+
 // ─── archiveWorld ─────────────────────────────────────────────────────────────
 // Marks a world as archived.
 export const archiveWorld = mutation({

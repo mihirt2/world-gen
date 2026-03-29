@@ -1,5 +1,32 @@
 # Todo
 
+## Active Slice: Rebuild `/create` Into A Centralized World Hub
+
+- [x] Reframe the `/create` entry screen around one central world-hub flow with explicit create/resume world actions instead of a bare prompt textarea.
+- [x] Wire saved-world selection into the main page so the active world can be switched from the central interface and resumed in-place.
+- [x] Restore world context when resuming by loading the saved manifest and local draft/prompt snapshot, then keep new builds attached to the selected world.
+- [x] Persist the active world session state and keep character sync connected when a persisted world is open.
+- [x] Re-polish the landing layout, copy, and controls so the interface feels intentional and clean rather than merged together.
+- [x] Re-run focused web verification and add a review note with the final acceptance outcome.
+
+Review 2026-03-29:
+- Rebuilt `apps/web/src/app/create/page.tsx` into a real world-studio hub with a clearer top bar, an active-world card, explicit create/resume actions, and a prompt composer that reflects whether a world is selected and hydrated.
+- Wired the centralized page to the existing saved-world selector so world switching and world creation now happen from the main interface instead of through a disconnected legacy surface.
+- Added persisted world restore flow:
+  - local snapshots now store prompt, draft, manifest, world name, and status per world
+  - resumed worlds can reopen directly into the last compiled scene
+  - remote Convex world data is merged on first load so a newer persisted world wins over an older local snapshot
+- Added `saveWorldScene` in `convex/worlds.ts` so the selected world keeps its prompt/draft payload plus compiled manifest, while `PersistedWorldBridge` debounces remote saves and keeps character sync attached to the active world.
+- Hardened `apps/web/src/components/ui/WorldSelect.tsx` so it supports direct create mode, highlights the selected world, returns world metadata to the page, and safely falls back when Convex persistence is not configured.
+- Updated `apps/web/src/app/layout.tsx` metadata so the app now presents itself as `World Studio` rather than a character test harness.
+- Verification:
+  - `pnpm --filter @world-gen/web typecheck` passed.
+  - `pnpm --filter @world-gen/web build` passed.
+  - `pnpm --filter @world-gen/web test` passed.
+  - `pnpm typecheck` passed.
+  - `pnpm build` passed.
+  - `pnpm test` passed.
+
 ## Active Slice: Merge `characters_3` Into `vrathi101` Without Losing Agent-Driven World Building
 
 - [x] Re-ground the usable character-runtime pieces from `origin/characters_3` and keep the `vrathi101` world-agent pipeline as the primary generation flow.

@@ -10,6 +10,7 @@
 - Keep `tasks/todo.md` current as the execution ledger so chunk boundaries, verification, and remaining work stay explicit.
 - When API keys are configured, verify important pipeline changes with bounded real smoke tests in addition to local unit/type/build checks.
 - Before trusting live evals, restart long-lived local services that are not running in reload mode and clear corrupted Next dev cache state if route behavior diverges from the repo.
+- When the user says the merged UI still is not clean enough, treat it as an information-architecture problem first: rebuild the central entry flow around clear create/resume world actions instead of only polishing the existing screen.
 - Design the render/runtime layer around reusable structural categories (navigable core, boundary/background dressing, mid-size props, micro props, interactives, atmosphere) instead of one-off scene assets so agents can compose scenes in real time without hardcoded frontend branches.
 - Build this repo in small, reviewable slices and create a separate commit for each verified chunk so backtracking stays easy.
 - Pause at clean slice boundaries before starting the next chunk so the user can push and resolve teammate conflicts.

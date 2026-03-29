@@ -4,6 +4,7 @@ import { useState, useCallback, useEffect, useRef } from 'react';
 import { Canvas } from '@react-three/fiber';
 import { useThree } from '@react-three/fiber';
 import { OrbitControls, Environment, Grid } from '@react-three/drei';
+import { useMutation, useQuery } from 'convex/react';
 import * as THREE from 'three';
 import type {
   CompiledSceneManifest,
@@ -18,6 +19,7 @@ import { WorldModuleRenderer } from '@/components/scene/WorldModuleRenderer';
 import { ControlsHUD } from '@/components/ui/ControlsHUD';
 import { DialogueOverlay } from '@/components/ui/DialogueOverlay';
 import { SceneTitle } from '@/components/ui/SceneTitle';
+import { WorldSelect, type WorldSelection } from '@/components/ui/WorldSelect';
 import { buildDialogueContext } from '@/lib/actor/dialogueContext';
 import {
   buildSceneTags,
@@ -29,6 +31,8 @@ import {
 import type { CharacterSpawnConfig } from '@/lib/character/spawnPlan';
 import { useCharacterStore } from '@/lib/character/store';
 import type { ActorTurn, CharacterMemory, DialogueTurn } from '@/lib/character/types';
+import { hasGeneratedConvexApi } from '@/lib/persistence/convexAvailability';
+import { useWorldSync } from '@/lib/persistence/useWorldSync';
 import { cancelSpeech, speakTextMock } from '@/lib/voice/azureSpeech';
 import { getArchetype } from '@/lib/character/archetypes';
 import { buildSceneCaptureViews } from '@/lib/scene/captureViews';
@@ -38,6 +42,8 @@ import {
   type PlannerResponse,
 } from '../../../components/debug-panel';
 import { AgentProgress, type PlannerEvent } from '@/components/ui/AgentProgress';
+import { api } from '../../../../../convex/_generated/api';
+import type { Id } from '../../../../../convex/_generated/dataModel';
 
 // ─── Screenshot capture — must live inside <Canvas> to access useThree ────────
 interface ScreenshotCaptureProps {
@@ -179,6 +185,9 @@ function PlaceholderScene() {
 type PageState = 'idle' | 'loading' | 'result' | 'error';
 
 const VISUAL_REVIEW_LOOP_TIMEOUT_MS = 180_000;
+const SESSION_STORAGE_KEY = 'world-gen.session-id';
+const WORLD_STORAGE_KEY = 'world-gen.active-world-id';
+const WORLD_SNAPSHOT_PREFIX = 'world-gen.world-snapshot.';
 
 function buildReviewSignature(
   manifest: CompiledSceneManifest | null,
@@ -202,7 +211,244 @@ function createEmptyMemory(instanceId: string): CharacterMemory {
   };
 }
 
+type WorldStatus = 'draft' | 'active' | 'archived';
+
+interface PersistedWorldRecord {
+  _id: string;
+  name: string;
+  status: WorldStatus;
+  createdAt: number;
+  updatedAt: number;
+  lastPlayedAt?: number;
+  sceneSpecJson: string;
+  manifestJson: string;
+}
+
+interface WorldSceneSnapshot {
+  prompt: string;
+  draft: SceneSpecDraft | null;
+  manifest: CompiledSceneManifest | null;
+  worldName: string | null;
+  status: WorldStatus | null;
+  updatedAt: number;
+}
+
+interface WorldScenePayload {
+  prompt: string;
+  draft: SceneSpecDraft | null;
+}
+
+function snapshotStorageKey(worldId: string): string {
+  return `${WORLD_SNAPSHOT_PREFIX}${worldId}`;
+}
+
+function parseJsonSafely<T>(value: string): T | null {
+  try {
+    return JSON.parse(value) as T;
+  } catch {
+    return null;
+  }
+}
+
+function parseWorldScenePayload(sceneSpecJson: string): WorldScenePayload {
+  if (!sceneSpecJson.trim()) {
+    return { prompt: '', draft: null };
+  }
+
+  const parsed = parseJsonSafely<unknown>(sceneSpecJson);
+  if (!parsed || typeof parsed !== 'object') {
+    return { prompt: '', draft: null };
+  }
+
+  if ('prompt' in parsed || 'draft' in parsed) {
+    const record = parsed as { prompt?: unknown; draft?: unknown };
+    return {
+      prompt: typeof record.prompt === 'string' ? record.prompt : '',
+      draft: record.draft && typeof record.draft === 'object' ? (record.draft as SceneSpecDraft) : null,
+    };
+  }
+
+  return {
+    prompt: '',
+    draft: parsed as SceneSpecDraft,
+  };
+}
+
+function serializeWorldScenePayload(prompt: string, draft: SceneSpecDraft | null): string | null {
+  if (!prompt.trim() && !draft) {
+    return null;
+  }
+
+  return JSON.stringify({
+    prompt,
+    draft,
+  });
+}
+
+function parseManifestJson(manifestJson: string): CompiledSceneManifest | null {
+  if (!manifestJson.trim()) {
+    return null;
+  }
+
+  const parsed = parseJsonSafely<unknown>(manifestJson);
+  return parsed && typeof parsed === 'object' ? (parsed as CompiledSceneManifest) : null;
+}
+
+function readWorldSnapshot(worldId: string): WorldSceneSnapshot | null {
+  if (typeof window === 'undefined') {
+    return null;
+  }
+
+  const raw = window.localStorage.getItem(snapshotStorageKey(worldId));
+  if (!raw) {
+    return null;
+  }
+
+  const parsed = parseJsonSafely<WorldSceneSnapshot>(raw);
+  if (!parsed || typeof parsed !== 'object') {
+    return null;
+  }
+
+  return {
+    prompt: typeof parsed.prompt === 'string' ? parsed.prompt : '',
+    draft: parsed.draft ?? null,
+    manifest: parsed.manifest ?? null,
+    worldName: typeof parsed.worldName === 'string' ? parsed.worldName : null,
+    status:
+      parsed.status === 'draft' || parsed.status === 'active' || parsed.status === 'archived'
+        ? parsed.status
+        : null,
+    updatedAt: typeof parsed.updatedAt === 'number' ? parsed.updatedAt : Date.now(),
+  };
+}
+
+function writeWorldSnapshot(worldId: string, snapshot: WorldSceneSnapshot): void {
+  if (typeof window === 'undefined') {
+    return;
+  }
+
+  window.localStorage.setItem(snapshotStorageKey(worldId), JSON.stringify(snapshot));
+}
+
+function formatTimestamp(timestamp: number | null): string | null {
+  if (!timestamp) {
+    return null;
+  }
+
+  return new Intl.DateTimeFormat('en-US', {
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  }).format(timestamp);
+}
+
+function toWorldInstanceId(id: string): Id<'worldInstances'> {
+  return id as Id<'worldInstances'>;
+}
+
+function PersistedWorldLoader({
+  enabled,
+  worldInstanceId,
+  onLoaded,
+}: {
+  enabled: boolean;
+  worldInstanceId: string;
+  onLoaded: (world: PersistedWorldRecord | null) => void;
+}) {
+  const world = useQuery(
+    api.worlds.getWorld,
+    enabled ? { worldInstanceId: toWorldInstanceId(worldInstanceId) } : 'skip',
+  ) as PersistedWorldRecord | null | undefined;
+  const emittedKeyRef = useRef('');
+
+  useEffect(() => {
+    if (!enabled || world === undefined) {
+      return;
+    }
+
+    const nextKey = world
+      ? `${world._id}:${world.updatedAt}:${world.status}:${world.sceneSpecJson.length}:${world.manifestJson.length}`
+      : `missing:${worldInstanceId}`;
+
+    if (emittedKeyRef.current === nextKey) {
+      return;
+    }
+
+    emittedKeyRef.current = nextKey;
+    onLoaded(world);
+  }, [enabled, onLoaded, world, worldInstanceId]);
+
+  return null;
+}
+
+function PersistedWorldBridge({
+  enabled,
+  sessionId,
+  worldInstanceId,
+  scenePayloadJson,
+  manifestJson,
+}: {
+  enabled: boolean;
+  sessionId: string;
+  worldInstanceId: string;
+  scenePayloadJson: string | null;
+  manifestJson: string | null;
+}) {
+  useWorldSync({
+    sessionId,
+    worldInstanceId,
+    enabled,
+  });
+
+  const saveWorldScene = useMutation(api.worlds.saveWorldScene);
+  const savedKeyRef = useRef('');
+  const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    if (!enabled || !scenePayloadJson) {
+      return;
+    }
+
+    const nextKey = JSON.stringify({
+      worldInstanceId,
+      scenePayloadJson,
+      manifestJson,
+    });
+
+    if (savedKeyRef.current === nextKey) {
+      return;
+    }
+
+    if (saveTimerRef.current) {
+      clearTimeout(saveTimerRef.current);
+    }
+
+    saveTimerRef.current = setTimeout(() => {
+      savedKeyRef.current = nextKey;
+      void saveWorldScene({
+        worldInstanceId: toWorldInstanceId(worldInstanceId),
+        sceneSpecJson: scenePayloadJson,
+        ...(manifestJson !== null ? { manifestJson } : {}),
+      }).catch((error: unknown) => {
+        console.warn('[create] saveWorldScene failed', error);
+        savedKeyRef.current = '';
+      });
+    }, 500);
+
+    return () => {
+      if (saveTimerRef.current) {
+        clearTimeout(saveTimerRef.current);
+        saveTimerRef.current = null;
+      }
+    };
+  }, [enabled, manifestJson, saveWorldScene, scenePayloadJson, worldInstanceId]);
+
+  return null;
+}
+
 export default function CreatePage() {
+  const persistenceConfigured = Boolean(process.env.NEXT_PUBLIC_CONVEX_URL && hasGeneratedConvexApi);
   const [prompt, setPrompt] = useState('');
   const [pageState, setPageState] = useState<PageState>('idle');
   const [plannerResponse, setPlannerResponse] = useState<PlannerResponse | null>(null);
@@ -221,6 +467,15 @@ export default function CreatePage() {
   const reviewHistoryRef = useRef<VisualReviewHistoryEntry[]>([]);
   const [characterSpawns, setCharacterSpawns] = useState<CharacterSpawnConfig[]>([]);
   const [missingCharacterMentions, setMissingCharacterMentions] = useState<string[]>([]);
+  const [sessionId, setSessionId] = useState<string | null>(null);
+  const [activeWorldId, setActiveWorldId] = useState<string | null>(null);
+  const [activeWorldName, setActiveWorldName] = useState<string | null>(null);
+  const [activeWorldStatus, setActiveWorldStatus] = useState<WorldStatus | null>(null);
+  const [lastWorldSavedAt, setLastWorldSavedAt] = useState<number | null>(null);
+  const [isWorldSelectOpen, setIsWorldSelectOpen] = useState(false);
+  const [worldSelectMode, setWorldSelectMode] = useState<'list' | 'create'>('list');
+  const [worldHydrated, setWorldHydrated] = useState(!persistenceConfigured);
+  const pendingRemoteWorldIdRef = useRef<string | null>(null);
 
   const {
     characters,
@@ -250,17 +505,73 @@ export default function CreatePage() {
     });
   }, []);
 
-  const syncCharacterLayer = useCallback((nextManifest: CompiledSceneManifest | null) => {
+  const syncCharacterLayer = useCallback((
+    nextManifest: CompiledSceneManifest | null,
+    promptValue: string = prompt,
+  ) => {
     if (!nextManifest) {
       setCharacterSpawns([]);
       setMissingCharacterMentions([]);
       return;
     }
 
-    const resolution = resolvePromptCharacters(prompt.trim());
+    const resolution = resolvePromptCharacters(promptValue.trim());
     setCharacterSpawns(planCharacterSpawns(nextManifest, resolution.knownCharacters));
     setMissingCharacterMentions(resolution.missingCharacterMentions);
   }, [prompt]);
+
+  const syncGeneratedScene = useCallback((
+    nextManifest: CompiledSceneManifest | null,
+    nextDraft: SceneSpecDraft | null,
+    promptValue: string = prompt,
+  ) => {
+    setManifest(nextManifest);
+    setDraft(nextDraft);
+    syncCharacterLayer(nextManifest, promptValue);
+    setReviewLoopEnabled(Boolean(nextManifest));
+  }, [prompt, syncCharacterLayer]);
+
+  const applyWorldState = useCallback((next: {
+    prompt: string;
+    draft: SceneSpecDraft | null;
+    manifest: CompiledSceneManifest | null;
+    worldName?: string | null;
+    status?: WorldStatus | null;
+    updatedAt?: number | null;
+  }) => {
+    resetSpeechState();
+    resetWorldState();
+    setActiveInteraction(null);
+    setPrompt(next.prompt);
+    setPageState(next.manifest ? 'result' : 'idle');
+    setPlannerResponse(null);
+    setErrorMsg('');
+    setFeedback(null);
+    setSeerStatus(null);
+    setStreamEvents([]);
+    setCaptureCycle(0);
+    setBuildStartTime(0);
+    setElapsed(0);
+    captureStartedRef.current = false;
+    reviewHistoryRef.current = [];
+    reviewLoopStartedAtRef.current = 0;
+    syncGeneratedScene(next.manifest, next.draft, next.prompt);
+
+    if (typeof next.worldName !== 'undefined') {
+      setActiveWorldName(next.worldName);
+    }
+    if (typeof next.status !== 'undefined') {
+      setActiveWorldStatus(next.status);
+    }
+    if (typeof next.updatedAt !== 'undefined') {
+      setLastWorldSavedAt(next.updatedAt);
+    }
+  }, [resetSpeechState, resetWorldState, setActiveInteraction, syncGeneratedScene]);
+
+  const openWorldSelect = useCallback((mode: 'list' | 'create') => {
+    setWorldSelectMode(mode);
+    setIsWorldSelectOpen(true);
+  }, []);
 
   useEffect(() => {
     const handler = (event: KeyboardEvent) => {
@@ -275,15 +586,149 @@ export default function CreatePage() {
 
   useEffect(() => () => resetSpeechState(), [resetSpeechState]);
 
-  const syncGeneratedScene = useCallback((
-    nextManifest: CompiledSceneManifest | null,
-    nextDraft: SceneSpecDraft | null,
-  ) => {
-    setManifest(nextManifest);
-    setDraft(nextDraft);
-    syncCharacterLayer(nextManifest);
-    setReviewLoopEnabled(Boolean(nextManifest));
-  }, [syncCharacterLayer]);
+  useEffect(() => {
+    if (typeof window === 'undefined') {
+      return;
+    }
+
+    const storedSessionId = window.localStorage.getItem(SESSION_STORAGE_KEY);
+    const nextSessionId = storedSessionId ?? crypto.randomUUID();
+    if (!storedSessionId) {
+      window.localStorage.setItem(SESSION_STORAGE_KEY, nextSessionId);
+    }
+    setSessionId(nextSessionId);
+
+    if (persistenceConfigured) {
+      const storedWorldId = window.localStorage.getItem(WORLD_STORAGE_KEY);
+      if (storedWorldId) {
+        setActiveWorldId(storedWorldId);
+      }
+    }
+  }, [persistenceConfigured]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !persistenceConfigured) {
+      return;
+    }
+
+    if (activeWorldId) {
+      window.localStorage.setItem(WORLD_STORAGE_KEY, activeWorldId);
+    } else {
+      window.localStorage.removeItem(WORLD_STORAGE_KEY);
+    }
+  }, [activeWorldId, persistenceConfigured]);
+
+  useEffect(() => {
+    if (!persistenceConfigured) {
+      setWorldHydrated(true);
+      return;
+    }
+
+    if (!activeWorldId) {
+      pendingRemoteWorldIdRef.current = null;
+      setWorldHydrated(true);
+      applyWorldState({
+        prompt: '',
+        draft: null,
+        manifest: null,
+        worldName: null,
+        status: null,
+        updatedAt: null,
+      });
+      return;
+    }
+
+    pendingRemoteWorldIdRef.current = activeWorldId;
+    setWorldHydrated(false);
+
+    const localSnapshot = readWorldSnapshot(activeWorldId);
+    if (localSnapshot) {
+      applyWorldState({
+        prompt: localSnapshot.prompt,
+        draft: localSnapshot.draft,
+        manifest: localSnapshot.manifest,
+        worldName: localSnapshot.worldName,
+        status: localSnapshot.status,
+        updatedAt: localSnapshot.updatedAt,
+      });
+      return;
+    }
+
+    applyWorldState({
+      prompt: '',
+      draft: null,
+      manifest: null,
+    });
+  }, [activeWorldId, applyWorldState, persistenceConfigured]);
+
+  const handleRemoteWorldLoaded = useCallback((world: PersistedWorldRecord | null) => {
+    if (!activeWorldId || pendingRemoteWorldIdRef.current !== activeWorldId) {
+      return;
+    }
+
+    pendingRemoteWorldIdRef.current = null;
+
+    if (!world) {
+      setWorldHydrated(true);
+      return;
+    }
+
+    const localSnapshot = readWorldSnapshot(world._id);
+    const remotePayload = parseWorldScenePayload(world.sceneSpecJson);
+    const remoteManifest = parseManifestJson(world.manifestJson);
+    const preferRemote = !localSnapshot || world.updatedAt > localSnapshot.updatedAt;
+    const mergedSnapshot: WorldSceneSnapshot = {
+      prompt: preferRemote ? remotePayload.prompt || localSnapshot?.prompt || '' : localSnapshot?.prompt || '',
+      draft: preferRemote ? remotePayload.draft ?? localSnapshot?.draft ?? null : localSnapshot?.draft ?? null,
+      manifest: preferRemote ? remoteManifest ?? localSnapshot?.manifest ?? null : localSnapshot?.manifest ?? null,
+      worldName: world.name,
+      status: world.status,
+      updatedAt: Math.max(localSnapshot?.updatedAt ?? 0, world.updatedAt),
+    };
+
+    const shouldApplyRemote =
+      !localSnapshot ||
+      preferRemote ||
+      localSnapshot.worldName !== world.name ||
+      localSnapshot.status !== world.status ||
+      (!localSnapshot.prompt && Boolean(remotePayload.prompt)) ||
+      (!localSnapshot.draft && Boolean(remotePayload.draft)) ||
+      (!localSnapshot.manifest && Boolean(remoteManifest));
+
+    if (shouldApplyRemote) {
+      applyWorldState({
+        prompt: mergedSnapshot.prompt,
+        draft: mergedSnapshot.draft,
+        manifest: mergedSnapshot.manifest,
+        worldName: mergedSnapshot.worldName,
+        status: mergedSnapshot.status,
+        updatedAt: mergedSnapshot.updatedAt,
+      });
+    } else {
+      setActiveWorldName(world.name);
+      setActiveWorldStatus(world.status);
+      setLastWorldSavedAt(mergedSnapshot.updatedAt);
+    }
+
+    setWorldHydrated(true);
+  }, [activeWorldId, applyWorldState]);
+
+  useEffect(() => {
+    if (!activeWorldId || !worldHydrated) {
+      return;
+    }
+
+    const savedAt = Date.now();
+    writeWorldSnapshot(activeWorldId, {
+      prompt,
+      draft,
+      manifest,
+      worldName: activeWorldName,
+      status: activeWorldStatus ?? (manifest ? 'active' : 'draft'),
+      updatedAt: savedAt,
+    });
+    setLastWorldSavedAt(savedAt);
+  }, [activeWorldId, activeWorldName, activeWorldStatus, draft, manifest, prompt, worldHydrated]);
 
   const handleCapture = useCallback(async (captures: VisualViewCapture[]) => {
     if (!manifest || !draft || captureStartedRef.current || !reviewLoopEnabled) return;
@@ -382,7 +827,8 @@ export default function CreatePage() {
       const seerSatisfied = !data.seer_report.should_revise;
       const reasonerSatisfied = reasonerReview?.satisfied ?? seerSatisfied;
 
-      syncGeneratedScene(revisedManifest, revisedDraft);
+      syncGeneratedScene(revisedManifest, revisedDraft, prompt);
+      setActiveWorldStatus(revisedManifest ? 'active' : 'draft');
 
       if (Date.now() - reviewLoopStartedAtRef.current > VISUAL_REVIEW_LOOP_TIMEOUT_MS) {
         setReviewLoopEnabled(false);
@@ -566,6 +1012,19 @@ export default function CreatePage() {
   const handleBuild = useCallback(async () => {
     if (!prompt.trim() || pageState === 'loading') return;
 
+    if (persistenceConfigured && !activeWorldId) {
+      setErrorMsg('Select or create a world before starting a build.');
+      setPageState('error');
+      openWorldSelect('list');
+      return;
+    }
+
+    if (persistenceConfigured && activeWorldId && !worldHydrated) {
+      setErrorMsg('Loading the selected world. Try again in a moment.');
+      setPageState('error');
+      return;
+    }
+
     resetSpeechState();
     resetWorldState();
     setActiveInteraction(null);
@@ -583,6 +1042,7 @@ export default function CreatePage() {
     setMissingCharacterMentions([]);
     setBuildStartTime(Date.now());
     setElapsed(0);
+    setActiveWorldStatus('draft');
     captureStartedRef.current = false;
     reviewLoopStartedAtRef.current = Date.now();
     reviewHistoryRef.current = [];
@@ -610,7 +1070,8 @@ export default function CreatePage() {
           return;
         }
         const m = data.compiled_manifest ?? null;
-        syncGeneratedScene(m, data.director_turn?.draft ?? null);
+        syncGeneratedScene(m, data.director_turn?.draft ?? null, prompt.trim());
+        setActiveWorldStatus(m ? 'active' : 'draft');
         setPageState('result');
         return;
       }
@@ -656,7 +1117,8 @@ export default function CreatePage() {
       if (finalResponse) {
         setPlannerResponse(finalResponse);
         const m = finalResponse.compiled_manifest ?? null;
-        syncGeneratedScene(m, finalResponse.director_turn?.draft ?? null);
+        syncGeneratedScene(m, finalResponse.director_turn?.draft ?? null, prompt.trim());
+        setActiveWorldStatus(m ? 'active' : 'draft');
 
         if (finalResponse.feedback_critique) {
           setFeedback({
@@ -677,14 +1139,54 @@ export default function CreatePage() {
       setPageState('error');
     }
   }, [
+    activeWorldId,
     pageState,
+    persistenceConfigured,
     prompt,
+    openWorldSelect,
     resetSpeechState,
     resetWorldState,
     setActiveInteraction,
     syncGeneratedScene,
+    worldHydrated,
   ]);
 
+  const handleSelectWorld = useCallback((selection: WorldSelection) => {
+    setActiveWorldName(selection.name);
+    setActiveWorldStatus(selection.status);
+    setLastWorldSavedAt(null);
+    setActiveWorldId(selection.id);
+    setIsWorldSelectOpen(false);
+  }, []);
+
+  const handleReturnToStudio = useCallback(() => {
+    resetSpeechState();
+    setActiveInteraction(null);
+    setPageState('idle');
+    setPlannerResponse(null);
+    setFeedback(null);
+    setSeerStatus(null);
+    setReviewLoopEnabled(false);
+    captureStartedRef.current = false;
+  }, [resetSpeechState, setActiveInteraction]);
+
+  const activeWorldLabel = activeWorldName ?? (activeWorldId ? 'Selected world' : 'No world selected');
+  const activeWorldSavedLabel = formatTimestamp(lastWorldSavedAt);
+  const scenePayloadJson =
+    activeWorldId && worldHydrated ? serializeWorldScenePayload(prompt, draft) : null;
+  const manifestJson = activeWorldId && manifest ? JSON.stringify(manifest) : null;
+  const activeWorldBusy = persistenceConfigured && Boolean(activeWorldId && !worldHydrated);
+  const promptLocked = pageState === 'loading' || activeWorldBusy || (persistenceConfigured && !activeWorldId);
+  const worldSummaryLabel =
+    activeWorldStatus === 'active'
+      ? 'Live world'
+      : activeWorldStatus === 'draft'
+        ? 'Draft world'
+        : activeWorldStatus === 'archived'
+          ? 'Archived world'
+          : persistenceConfigured
+            ? 'Choose a world'
+            : 'Local session';
   const sceneTitle = formatSceneTitle(prompt, manifest);
   const sceneSubtitle =
     characterSpawns.length > 0
@@ -695,81 +1197,236 @@ export default function CreatePage() {
     .join(', ');
 
   return (
-    <main
-      className="w-screen h-screen relative overflow-hidden"
-      style={{ background: '#050510' }}
-    >
-      <div className="absolute top-4 left-4 z-20 flex items-center gap-3">
-        <div className="rounded-full border border-white/10 bg-black/45 px-3 py-1.5 text-xs uppercase tracking-[0.28em] text-white/60 backdrop-blur-sm">
-          World Studio
+    <main className="relative h-screen w-screen overflow-hidden bg-[#050510] text-white">
+      <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_left,rgba(85,129,255,0.18),transparent_32%),radial-gradient(circle_at_bottom_right,rgba(67,187,138,0.14),transparent_28%)]" />
+      <div className="absolute inset-x-0 top-0 h-64 bg-[linear-gradient(180deg,rgba(255,255,255,0.06),transparent)]" />
+
+      {persistenceConfigured && activeWorldId && (
+        <>
+          <PersistedWorldLoader
+            enabled
+            worldInstanceId={activeWorldId}
+            onLoaded={handleRemoteWorldLoaded}
+          />
+          {sessionId && (
+            <PersistedWorldBridge
+              enabled={worldHydrated}
+              sessionId={sessionId}
+              worldInstanceId={activeWorldId}
+              scenePayloadJson={scenePayloadJson}
+              manifestJson={manifestJson}
+            />
+          )}
+        </>
+      )}
+
+      <div className="absolute inset-x-0 top-0 z-20 flex items-center justify-between gap-3 px-4 py-4 md:px-6">
+        <div className="flex min-w-0 items-center gap-3">
+          <div className="rounded-full border border-white/10 bg-black/45 px-3 py-1.5 text-xs uppercase tracking-[0.28em] text-white/60 backdrop-blur-sm">
+            World Studio
+          </div>
+          <div className="hidden max-w-[22rem] truncate rounded-full border border-white/10 bg-black/35 px-3 py-1.5 text-xs text-white/70 backdrop-blur-sm sm:block">
+            {activeWorldLabel}
+          </div>
         </div>
-        {pageState !== 'loading' && (
-          <button
-            type="button"
-            onClick={() => {
-              resetSpeechState();
-              resetWorldState();
-              setActiveInteraction(null);
-              setPageState('idle');
-              setManifest(null);
-              setDraft(null);
-              setPlannerResponse(null);
-              setCharacterSpawns([]);
-              setMissingCharacterMentions([]);
-              setSeerStatus(null);
-            }}
-            className="rounded-full border border-white/10 bg-black/45 px-3 py-1.5 text-xs text-white/70 transition hover:bg-black/65"
-          >
-            New Prompt
-          </button>
-        )}
+
+        <div className="flex items-center gap-2">
+          {persistenceConfigured && (
+            <>
+              <button
+                type="button"
+                onClick={() => openWorldSelect('list')}
+                className="rounded-full border border-white/10 bg-black/45 px-3 py-1.5 text-xs text-white/70 transition hover:bg-black/65"
+              >
+                Worlds
+              </button>
+              <button
+                type="button"
+                onClick={() => openWorldSelect('create')}
+                className="rounded-full border border-emerald-400/20 bg-emerald-400/12 px-3 py-1.5 text-xs text-emerald-100 transition hover:bg-emerald-400/18"
+              >
+                New World
+              </button>
+            </>
+          )}
+          {pageState === 'result' && (
+            <button
+              type="button"
+              onClick={handleReturnToStudio}
+              className="rounded-full border border-white/10 bg-black/45 px-3 py-1.5 text-xs text-white/70 transition hover:bg-black/65"
+            >
+              Studio
+            </button>
+          )}
+        </div>
       </div>
 
-      {/* ── IDLE / ERROR: prompt input ── */}
       {(pageState === 'idle' || pageState === 'error') && (
-        <div className="absolute inset-0 flex flex-col items-center justify-center z-10 px-6">
-          <h1 className="text-4xl font-bold text-white mb-2 tracking-tight md:text-5xl">
-            Generate A World You Can Talk To
-          </h1>
-          <p className="max-w-2xl text-center text-white/45 text-sm mb-10">
-            Describe the environment and optionally mention inventory characters like Harry Potter,
-            Hermione, Ron, or Dumbledore. The agent loop builds the world, then the runtime drops
-            known characters into the same scene.
-          </p>
+        <div className="absolute inset-0 z-10 overflow-y-auto">
+          <div className="mx-auto flex min-h-full max-w-6xl items-center px-6 py-24">
+            <div className="grid w-full gap-6 lg:grid-cols-[1.05fr_0.95fr]">
+              <section className="rounded-[32px] border border-white/10 bg-black/35 p-8 shadow-2xl shadow-black/30 backdrop-blur-xl">
+                <p className="text-xs uppercase tracking-[0.32em] text-white/35">Central Interface</p>
+                <h1 className="mt-4 max-w-xl text-4xl font-semibold tracking-tight text-white md:text-5xl">
+                  Build, revisit, and extend the same living world from one clean hub.
+                </h1>
+                <p className="mt-5 max-w-2xl text-sm leading-6 text-white/55">
+                  Pick a saved world, continue where you left off, or start a new one. The same
+                  pipeline handles environment generation, visual review, and inventory-based
+                  character placement in one surface.
+                </p>
 
-          <div className="w-full max-w-2xl">
-            <textarea
-              value={prompt}
-              onChange={(e) => setPrompt(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) handleBuild();
-              }}
-              placeholder="bright forest with tables, Harry Potter is standing by me"
-              className="w-full h-28 bg-white/5 border border-white/10 rounded-xl px-4 py-3
-                         text-white placeholder-white/25 text-sm resize-none
-                         focus:outline-none focus:border-white/30 focus:bg-white/8"
-            />
+                <div className="mt-8 grid gap-3 sm:grid-cols-3">
+                  <div className="rounded-2xl border border-white/10 bg-white/5 p-4">
+                    <p className="text-[11px] uppercase tracking-[0.24em] text-white/35">World State</p>
+                    <p className="mt-2 text-sm text-white/75">
+                      {persistenceConfigured
+                        ? activeWorldLabel
+                        : 'Local session mode is active until persistence is configured.'}
+                    </p>
+                  </div>
+                  <div className="rounded-2xl border border-white/10 bg-white/5 p-4">
+                    <p className="text-[11px] uppercase tracking-[0.24em] text-white/35">Pipeline</p>
+                    <p className="mt-2 text-sm text-white/75">
+                      Agents draft, refine, compile, then run post-render visual review before you
+                      step into the world.
+                    </p>
+                  </div>
+                  <div className="rounded-2xl border border-white/10 bg-white/5 p-4">
+                    <p className="text-[11px] uppercase tracking-[0.24em] text-white/35">Characters</p>
+                    <p className="mt-2 text-sm text-white/75">
+                      Known inventory characters spawn directly into the generated scene and use the
+                      merged dialogue runtime.
+                    </p>
+                  </div>
+                </div>
 
-            {pageState === 'error' && (
-              <p className="text-red-400/80 text-xs mt-2 px-1">{errorMsg}</p>
-            )}
+                <div className="mt-8 rounded-[28px] border border-white/10 bg-white/[0.04] p-5">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <p className="text-[11px] uppercase tracking-[0.24em] text-white/35">Active World</p>
+                      <h2 className="mt-2 text-2xl font-semibold text-white">{activeWorldLabel}</h2>
+                      <p className="mt-2 text-sm text-white/50">
+                        {activeWorldSavedLabel
+                          ? `Last saved ${activeWorldSavedLabel}`
+                          : persistenceConfigured
+                            ? 'Choose or create a world, then write the next prompt.'
+                            : 'Build locally now. Save/resume becomes available automatically once Convex is configured.'}
+                      </p>
+                    </div>
+                    <div className="rounded-full border border-white/10 bg-black/35 px-3 py-1.5 text-xs text-white/65">
+                      {worldSummaryLabel}
+                    </div>
+                  </div>
 
-            <button
-              onClick={handleBuild}
-              disabled={!prompt.trim()}
-              className="mt-4 w-full py-3 rounded-xl font-semibold text-sm
-                         bg-indigo-600 hover:bg-indigo-500 disabled:bg-white/5
-                         disabled:text-white/20 text-white transition-colors
-                         shadow-lg shadow-indigo-900/40"
-            >
-              Build World
-            </button>
-            <p className="text-white/20 text-xs text-center mt-2">⌘+Enter to build</p>
+                  <div className="mt-5 flex flex-wrap gap-3">
+                    {persistenceConfigured ? (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => openWorldSelect('list')}
+                          className="rounded-full border border-white/10 bg-white/8 px-4 py-2 text-sm text-white/80 transition hover:bg-white/12"
+                        >
+                          Continue Or Switch World
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => openWorldSelect('create')}
+                          className="rounded-full border border-emerald-400/20 bg-emerald-400/12 px-4 py-2 text-sm text-emerald-100 transition hover:bg-emerald-400/18"
+                        >
+                          Create New World
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setPrompt((current) => current)}
+                        className="rounded-full border border-white/10 bg-white/8 px-4 py-2 text-sm text-white/80"
+                      >
+                        Local Session Ready
+                      </button>
+                    )}
+                    {manifest && (
+                      <button
+                        type="button"
+                        onClick={() => setPageState('result')}
+                        className="rounded-full border border-indigo-400/30 bg-indigo-500/18 px-4 py-2 text-sm text-indigo-100 transition hover:bg-indigo-500/24"
+                      >
+                        Continue Current Scene
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </section>
+
+              <section className="rounded-[32px] border border-white/10 bg-black/50 p-6 shadow-2xl shadow-black/30 backdrop-blur-xl">
+                <div className="flex items-start justify-between gap-4">
+                  <div>
+                    <p className="text-xs uppercase tracking-[0.28em] text-white/35">Prompt Composer</p>
+                    <h2 className="mt-3 text-2xl font-semibold text-white">Describe the next world turn</h2>
+                    <p className="mt-2 text-sm leading-6 text-white/50">
+                      Use natural language like “bright forest with tables, Harry Potter is standing
+                      by me.” Known inventory characters are resolved automatically.
+                    </p>
+                  </div>
+                  <div className="rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-xs text-white/55">
+                    {persistenceConfigured && !activeWorldId ? 'Waiting for world' : 'Ready to build'}
+                  </div>
+                </div>
+
+                <div className="mt-6 rounded-3xl border border-white/10 bg-white/[0.04] p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <p className="text-[11px] uppercase tracking-[0.24em] text-white/35">World Context</p>
+                      <p className="mt-1 text-sm text-white/75">{activeWorldLabel}</p>
+                    </div>
+                    {activeWorldBusy && (
+                      <span className="text-xs text-sky-200/70">Loading saved state…</span>
+                    )}
+                  </div>
+
+                  <textarea
+                    value={prompt}
+                    onChange={(e) => setPrompt(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !promptLocked) {
+                        handleBuild();
+                      }
+                    }}
+                    disabled={promptLocked}
+                    placeholder={
+                      persistenceConfigured && !activeWorldId
+                        ? 'Create or resume a world first, then describe what should happen next.'
+                        : 'bright forest with tables, Harry Potter is standing by me'
+                    }
+                    className="mt-4 h-36 w-full resize-none rounded-[24px] border border-white/10 bg-black/35 px-4 py-4 text-sm text-white placeholder:text-white/25 focus:outline-none focus:border-white/25 focus:bg-black/45 disabled:cursor-not-allowed disabled:opacity-60"
+                  />
+
+                  <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+                    <div className="text-xs text-white/35">
+                      Inventory characters: Harry Potter, Hermione, Ron, Dumbledore
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleBuild}
+                      disabled={!prompt.trim() || promptLocked}
+                      className="rounded-full bg-indigo-600 px-5 py-2.5 text-sm font-medium text-white shadow-lg shadow-indigo-900/40 transition hover:bg-indigo-500 disabled:cursor-not-allowed disabled:bg-white/10 disabled:text-white/30 disabled:shadow-none"
+                    >
+                      {persistenceConfigured && !activeWorldId ? 'Select A World First' : 'Build World'}
+                    </button>
+                  </div>
+
+                  {pageState === 'error' && errorMsg && (
+                    <p className="mt-3 text-sm text-red-300/80">{errorMsg}</p>
+                  )}
+                  <p className="mt-4 text-xs text-white/25">⌘+Enter builds immediately.</p>
+                </div>
+              </section>
+            </div>
           </div>
         </div>
       )}
 
-      {/* ── LOADING: Live agent progress ── */}
       {pageState === 'loading' && (
         <AgentProgress events={streamEvents} prompt={prompt} elapsed={elapsed} />
       )}
@@ -782,17 +1439,15 @@ export default function CreatePage() {
           prompt={prompt}
           feedback={feedback}
           errorMessage={errorMsg}
-          onReset={() => setPageState('idle')}
+          onReset={handleReturnToStudio}
         />
       )}
 
-      {/* ── RESULT: 3D canvas + metadata ── */}
       {pageState === 'result' && (
         <>
           <SceneTitle visible title={sceneTitle} subtitle={sceneSubtitle} />
           <ControlsHUD mode="orbit" hideWhenTalking activeConversation={Boolean(activeId)} />
 
-          {/* 3D Canvas */}
           <Canvas
             camera={{ position: [0, 8, 18], fov: 50 }}
             gl={{ preserveDrawingBuffer: true }}
@@ -820,19 +1475,19 @@ export default function CreatePage() {
             )}
           </Canvas>
 
-          {/* Seer status banner */}
           {seerStatus && (
-            <div
-              className="absolute top-4 left-1/2 -translate-x-1/2 z-20
-                          bg-black/60 backdrop-blur-sm border border-white/10
-                          rounded-lg px-4 py-2 text-xs text-white/70
-                          animate-pulse pointer-events-none"
-            >
+            <div className="absolute top-20 left-1/2 z-20 -translate-x-1/2 rounded-lg border border-white/10 bg-black/60 px-4 py-2 text-xs text-white/70 backdrop-blur-sm animate-pulse pointer-events-none">
               {seerStatus}
             </div>
           )}
 
-          <div className="absolute top-4 right-4 z-20 flex max-w-sm flex-col items-end gap-2">
+          <div className="absolute top-20 right-4 z-20 flex max-w-sm flex-col items-end gap-2">
+            <div className="rounded-2xl border border-white/10 bg-black/55 px-4 py-2 text-right text-xs text-white/80 backdrop-blur-sm">
+              <span className="block text-[10px] uppercase tracking-[0.24em] text-white/40">
+                Current World
+              </span>
+              <span>{activeWorldLabel}</span>
+            </div>
             {knownCharacterSummary && (
               <div className="rounded-2xl border border-emerald-400/20 bg-black/55 px-4 py-2 text-right text-xs text-emerald-100/85 backdrop-blur-sm">
                 <span className="block text-[10px] uppercase tracking-[0.24em] text-emerald-200/55">
@@ -853,6 +1508,17 @@ export default function CreatePage() {
 
           <DialogueOverlay onPlayerInput={handlePlayerInput} />
         </>
+      )}
+
+      {sessionId && (
+        <WorldSelect
+          open={isWorldSelectOpen}
+          onClose={() => setIsWorldSelectOpen(false)}
+          onSelectWorld={handleSelectWorld}
+          sessionId={sessionId}
+          initialMode={worldSelectMode}
+          selectedWorldId={activeWorldId}
+        />
       )}
     </main>
   );
