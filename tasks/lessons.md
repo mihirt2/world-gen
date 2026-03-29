@@ -1,6 +1,7 @@
 # Lessons
 
 - After any user correction, update this file immediately and reflect the change in the active plan before continuing.
+- When the user narrows a bug report to one pipeline segment, stop broad root-cause hunting and debug only that exact segment before expanding scope.
 - Leave helper dump files like `dump_code.py` and similar scratch artifacts untouched unless the user explicitly asks to remove or commit them.
 - While the user is editing in parallel, treat newly changed files as live collaborator work: inspect before touching, avoid reverting, and keep the current slice focused on the runtime path the user asked to verify.
 - When the user prioritizes practical product behavior over broad test debt, make the real `/create` prompt-to-UI smoke the primary acceptance check and treat unrelated type/test failures as secondary noise unless they block the live path.

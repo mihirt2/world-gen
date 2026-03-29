@@ -353,7 +353,7 @@ export default function CreatePage() {
     setStreamEvents([]);
     setSeerStatus(null);
     setCaptureCycle(0);
-    setReviewLoopEnabled(true);
+    setReviewLoopEnabled(false);
     setBuildStartTime(Date.now());
     setElapsed(0);
     captureStartedRef.current = false;

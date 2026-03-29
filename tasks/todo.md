@@ -1,5 +1,28 @@
 # Todo
 
+## Active Slice: Trace Seer Screenshot Handoff
+
+- [x] Re-ground the exact browser path that captures rendered UI frames and converts them to base64.
+- [x] Re-ground the web API path that normalizes screenshot payloads and forwards them to the seer model on OpenRouter.
+- [x] Identify the runtime gates and likely failure points that would prevent the seer from actually receiving screenshots.
+- [x] Add a short review note with the concrete handoff path and the highest-signal breakpoints to inspect.
+
+Review 2026-03-29:
+- Browser capture is already wired end to end in the live `/create` page:
+  - `ScreenshotCapture` in `apps/web/src/app/create/page.tsx` runs inside `<Canvas>`, renders each planned camera view, and converts the result to PNG base64 with `capturePngBase64()`.
+  - Capture prefers WebGL render-target pixel readback via `gl.readRenderTargetPixels(...)`, then falls back to `canvas.toDataURL('image/png')` / `gl.domElement.toDataURL('image/png')`.
+  - The browser sends `screenshots: VisualViewCapture[]` to `/api/scene-feedback`, where each entry already contains `image_base64`.
+- The seer route is already converting that capture into the OpenRouter multimodal format:
+  - `apps/web/src/app/api/scene-feedback/route.ts` normalizes the request with `parseVisualFeedbackRequest(...)`.
+  - `callSeer()` maps each screenshot to `{ type: 'image_url', image_url: { url: 'data:image/png;base64,...' } }`.
+  - The route posts that array plus the seer prompt text to `https://openrouter.ai/api/v1/chat/completions`.
+- Highest-signal gates for "seer is not getting screenshots":
+  - `reviewLoopEnabled` must still be `true` when the result canvas mounts, or `ScreenshotCapture` is disabled before capture starts.
+  - `handleCapture()` returns early unless `manifest`, `draft`, and `reviewLoopEnabled` are all present.
+  - If screenshot capture throws, `/api/scene-feedback` is never called.
+  - If `/api/scene-feedback` returns non-200 or returns no `seer_report`, the UI stops the review loop immediately even though screenshots may already have been sent.
+  - If OpenRouter rejects the multimodal request, the route logs `[scene-feedback] seer call failed: ...` and returns `Visual critique unavailable`.
+
 ## Active Slice: Verify Bright Forest Prompt + Builder Re-entry + Screenshot Reliability
 
 - [x] Run a full live prompt trace for "bright forest with tables" through the real web and orchestrator endpoints, and record whether multi-pass visual review + compile path fully succeeds.
