@@ -22,3 +22,5 @@
 - When the user reports a visual mismatch like "bright prompt rendered pitch black", verify the renderer's actual atmosphere/background implementation before assuming the screenshot-based seer loop can rescue it; a broken render preset can make the critique loop ineffective.
 - When the user asks for agents to keep iterating until reasoner and visual review agree, do not stop at prompt tweaks; verify whether the runtime actually performs repeated post-render recapture/review passes and fix the orchestration path if it is still one-shot.
 - Keep model-slot variable names role-based (for example, `BUILDER` not legacy model-family names) and add explicit backward-compat aliases when renaming config keys to prevent silent env breakage.
+- When the user asks for a minimal UX fix, do not broaden the slice into speculative persistence architecture; prove the narrow real flow works in the running app before adding more.
+- When a stale local server blocks real app verification, kill the conflicting process and rerun on the intended port instead of changing the test target midstream.

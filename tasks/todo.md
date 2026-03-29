@@ -1,5 +1,22 @@
 # Todo
 
+## Active Slice: Main Menu + Resume World UX
+
+- [x] Re-ground the current `/` page state, local storage keys, and persistence gaps around leaving and resuming a world.
+- [x] Add a simple local world snapshot flow so reload can restore the current world without requiring the user to rebuild it.
+- [x] Add main-menu navigation so the user can leave the current world and get back to the setup screen while keeping a resumable snapshot.
+- [x] Add focused tests for snapshot parsing/rehydration helpers and run targeted verification.
+
+Review 2026-03-29:
+- Added `apps/web/src/lib/persistence/worldSnapshot.ts` so the home page can persist a resumable local snapshot of the active world, including the compiled manifest, world prompt/title metadata, and configured character spawns.
+- The `/` page now restores that snapshot on reload when the user last left the app inside a world, and shows a `Resume world` card on the main setup overlay when a saved snapshot exists but the user is back at the main menu.
+- Added a `Main Menu` action in the top-right control cluster so the user can leave the current world without discarding the saved resume snapshot.
+- Verification:
+  - `pnpm --filter @world-gen/web exec vitest run src/lib/persistence/worldSnapshot.test.ts`
+  - `pnpm --filter @world-gen/web typecheck`
+  - `pnpm --filter @world-gen/web build`
+  - `pnpm dlx @playwright/test@1.51.1 test --config=/tmp/playwright.resume.config.ts`
+
 ## Active Slice: Delay First-Person Hint Until Scene Ready
 
 - [x] Re-ground the `/` page state that decides when first-person affordances are visible during world setup and character bootstrap.

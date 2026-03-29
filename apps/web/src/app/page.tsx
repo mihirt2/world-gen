@@ -29,6 +29,14 @@ import { getArchetype } from '@/lib/character/archetypes';
 import { WorldSelect } from '@/components/ui/WorldSelect';
 import { useWorldSync } from '@/lib/persistence/useWorldSync';
 import { hasGeneratedConvexApi } from '@/lib/persistence/convexAvailability';
+import {
+  buildPersistedWorldSnapshot,
+  buildRestoredCharacterRenderStates,
+  parsePersistedWorldSnapshot,
+  toPersistedWorldSnapshotMeta,
+  type PersistedWorldSnapshot,
+  type PersistedWorldSnapshotMeta,
+} from '@/lib/persistence/worldSnapshot';
 import type { CharacterSpawnConfig } from '@/lib/character/spawnPlan';
 import type { CharacterPipelineResult } from '@/lib/character-pipeline/types';
 import type { CompiledSceneManifest } from '@world-gen/scene-schema';
@@ -43,8 +51,10 @@ const DEFAULT_WORLD_FACTS = [
 const DEFAULT_SCENE_TAGS = ['forest', 'night', 'tense', 'magical'];
 const FPS_MODE_ENABLED = true;
 const DEFAULT_PLAYER_POSITION: [number, number, number] = [0, 0.3, 4];
+const APP_VIEW_STORAGE_KEY = 'world-gen.app-view';
 const SESSION_STORAGE_KEY = 'world-gen.session-id';
 const WORLD_STORAGE_KEY = 'world-gen.active-world-id';
+const WORLD_SNAPSHOT_STORAGE_KEY = 'world-gen.last-world-snapshot';
 const DEFAULT_CHARACTER_IDEAS = [
   'Harry Potter',
   'Ron Weasley',
@@ -363,6 +373,7 @@ export default function HomePage() {
 
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [activeWorldId, setActiveWorldId] = useState<string | null>(null);
+  const [hasHydratedLocalState, setHasHydratedLocalState] = useState(false);
   const [isWorldSelectOpen, setIsWorldSelectOpen] = useState(false);
   const [worldPrompt, setWorldPrompt] = useState(DEFAULT_WORLD_PROMPT);
   const [worldManifest, setWorldManifest] = useState<CompiledSceneManifest | null>(null);
@@ -381,6 +392,9 @@ export default function HomePage() {
   const [isGeneratingAssets, setIsGeneratingAssets] = useState(false);
   const [assetPipelineError, setAssetPipelineError] = useState<string | null>(null);
   const [assetPipelineResults, setAssetPipelineResults] = useState<CharacterPipelineResult[]>([]);
+  const [resumeSnapshotMeta, setResumeSnapshotMeta] = useState<PersistedWorldSnapshotMeta | null>(
+    null
+  );
   const [characterRenderStates, setCharacterRenderStates] = useState<
     Record<string, CharacterRenderStatus>
   >({});
@@ -409,6 +423,34 @@ export default function HomePage() {
   const showWorldSetup = !worldManifest;
   const showSetupPanel = !showWorldSetup && (configuredSpawns.length === 0 || isBootstrappingScene);
   const firstPersonReady = FPS_MODE_ENABLED && allCharactersRendered;
+  const applyWorldSnapshot = useCallback((snapshot: PersistedWorldSnapshot) => {
+    setActiveWorldId(snapshot.activeWorldId ?? null);
+    setWorldPrompt(snapshot.worldPrompt);
+    setWorldManifest(snapshot.worldManifest);
+    setWorldTitle(snapshot.worldTitle);
+    setWorldFacts([...snapshot.worldFacts]);
+    setSceneTags([...snapshot.sceneTags]);
+    setCharacterCount(snapshot.characterCount);
+    setCharacterIdeas([...snapshot.characterIdeas]);
+    setConfiguredSpawns(
+      snapshot.configuredSpawns.map((spawn) => ({
+        ...spawn,
+        position: [...spawn.position] as [number, number, number],
+      }))
+    );
+    setCharacterRenderStates(buildRestoredCharacterRenderStates(snapshot.configuredSpawns));
+    setPendingPipelineIds({});
+    setPendingGeneratedRenderIds({});
+    setWorldError(null);
+    setSetupError(null);
+    setIsGeneratingWorld(false);
+    setIsApplyingSetup(false);
+    setIsGeneratingAssets(false);
+    setAssetPipelineError(null);
+    setAssetPipelineResults([]);
+    setResumeSnapshotMeta(toPersistedWorldSnapshotMeta(snapshot));
+  }, []);
+
   useEffect(() => {
     if (typeof window === 'undefined') return;
 
@@ -423,7 +465,22 @@ export default function HomePage() {
     if (storedWorldId) {
       setActiveWorldId(storedWorldId);
     }
-  }, []);
+
+    const storedSnapshot = parsePersistedWorldSnapshot(
+      window.localStorage.getItem(WORLD_SNAPSHOT_STORAGE_KEY)
+    );
+    if (storedSnapshot) {
+      setResumeSnapshotMeta(toPersistedWorldSnapshotMeta(storedSnapshot));
+      if (!storedWorldId && storedSnapshot.activeWorldId) {
+        setActiveWorldId(storedSnapshot.activeWorldId);
+      }
+      if (window.localStorage.getItem(APP_VIEW_STORAGE_KEY) === 'world') {
+        applyWorldSnapshot(storedSnapshot);
+      }
+    }
+
+    setHasHydratedLocalState(true);
+  }, [applyWorldSnapshot]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -434,6 +491,41 @@ export default function HomePage() {
       window.localStorage.removeItem(WORLD_STORAGE_KEY);
     }
   }, [activeWorldId]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !hasHydratedLocalState) return;
+
+    window.localStorage.setItem(APP_VIEW_STORAGE_KEY, worldManifest ? 'world' : 'main');
+    if (!worldManifest) {
+      return;
+    }
+
+    const snapshot = buildPersistedWorldSnapshot({
+      activeWorldId,
+      worldPrompt,
+      worldTitle,
+      worldFacts,
+      sceneTags,
+      worldManifest,
+      characterCount,
+      characterIdeas,
+      configuredSpawns,
+    });
+
+    window.localStorage.setItem(WORLD_SNAPSHOT_STORAGE_KEY, JSON.stringify(snapshot));
+    setResumeSnapshotMeta(toPersistedWorldSnapshotMeta(snapshot));
+  }, [
+    activeWorldId,
+    characterCount,
+    characterIdeas,
+    configuredSpawns,
+    hasHydratedLocalState,
+    sceneTags,
+    worldFacts,
+    worldManifest,
+    worldPrompt,
+    worldTitle,
+  ]);
 
   useEffect(() => {
     if (!process.env.NEXT_PUBLIC_AZURE_SPEECH_KEY) return;
@@ -511,6 +603,52 @@ export default function HomePage() {
       state.clearBlendshapes(instanceId);
     });
   }, []);
+
+  const handleResumeStoredWorld = useCallback(() => {
+    if (typeof window === 'undefined') return;
+
+    const storedSnapshot = parsePersistedWorldSnapshot(
+      window.localStorage.getItem(WORLD_SNAPSHOT_STORAGE_KEY)
+    );
+
+    if (!storedSnapshot) {
+      setResumeSnapshotMeta(null);
+      setWorldError('No saved world snapshot was found on this device.');
+      return;
+    }
+
+    assetPipelineVersionRef.current += 1;
+    resetSpeechState();
+    resetWorldState();
+    setActiveInteraction(null);
+    applyWorldSnapshot(storedSnapshot);
+  }, [applyWorldSnapshot, resetSpeechState, resetWorldState, setActiveInteraction]);
+
+  const handleReturnToMainMenu = useCallback(() => {
+    assetPipelineVersionRef.current += 1;
+    resetSpeechState();
+    resetWorldState();
+    setActiveInteraction(null);
+    setActiveWorldId(null);
+    setWorldPrompt(DEFAULT_WORLD_PROMPT);
+    setWorldManifest(null);
+    setWorldTitle('Moonlit Forest');
+    setWorldFacts([...DEFAULT_WORLD_FACTS]);
+    setSceneTags([...DEFAULT_SCENE_TAGS]);
+    setCharacterCount(DEFAULT_CHARACTER_COUNT);
+    setCharacterIdeas([...DEFAULT_CHARACTER_IDEAS]);
+    setConfiguredSpawns([]);
+    setCharacterRenderStates({});
+    setPendingPipelineIds({});
+    setPendingGeneratedRenderIds({});
+    setWorldError(null);
+    setSetupError(null);
+    setIsGeneratingWorld(false);
+    setIsApplyingSetup(false);
+    setIsGeneratingAssets(false);
+    setAssetPipelineError(null);
+    setAssetPipelineResults([]);
+  }, [resetSpeechState, resetWorldState, setActiveInteraction]);
 
   const handleCharacterSetupSubmit = useCallback(async () => {
     const ideas = characterIdeas
@@ -1054,22 +1192,30 @@ export default function HomePage() {
         {Object.keys(characters).length} NPC{Object.keys(characters).length !== 1 ? 's' : ''} in scene
       </div>
 
-      {/* World builder link */}
-      <Link
-        href="/create"
-        className="absolute top-4 right-4 z-10 bg-indigo-600/80 hover:bg-indigo-500
-          text-white text-xs px-3 py-1.5 rounded-lg transition-colors"
-      >
-        Advanced World Builder
-      </Link>
+      <div className="absolute top-4 right-4 z-10 flex flex-wrap items-center justify-end gap-2">
+        {worldManifest && (
+          <button
+            onClick={handleReturnToMainMenu}
+            className="bg-black/60 hover:bg-black/75 text-white text-xs px-3 py-1.5 rounded-lg transition-colors border border-white/10"
+          >
+            Main Menu
+          </button>
+        )}
 
-      <button
-        onClick={() => setIsWorldSelectOpen(true)}
-        className="absolute top-4 right-32 z-10 bg-black/60 hover:bg-black/75
-          text-white text-xs px-3 py-1.5 rounded-lg transition-colors border border-white/10"
-      >
-        Worlds
-      </button>
+        <button
+          onClick={() => setIsWorldSelectOpen(true)}
+          className="bg-black/60 hover:bg-black/75 text-white text-xs px-3 py-1.5 rounded-lg transition-colors border border-white/10"
+        >
+          Worlds
+        </button>
+
+        <Link
+          href="/create"
+          className="bg-indigo-600/80 hover:bg-indigo-500 text-white text-xs px-3 py-1.5 rounded-lg transition-colors"
+        >
+          Advanced World Builder
+        </Link>
+      </div>
 
       {false && (
         <div className="absolute left-4 bottom-16 z-50 w-80 rounded-2xl border border-white/10 bg-black/75 px-4 py-3 text-white">
@@ -1173,6 +1319,34 @@ export default function HomePage() {
                 className="mt-3 w-full rounded-xl border border-white/10 bg-black/30 px-3 py-3 text-sm text-white placeholder:text-white/25 outline-none focus:border-indigo-400"
               />
             </div>
+
+            {resumeSnapshotMeta && (
+              <div className="mt-4 rounded-2xl border border-emerald-500/20 bg-emerald-500/10 p-4">
+                <p className="text-xs uppercase tracking-[0.24em] text-emerald-100/75">
+                  Resume Last World
+                </p>
+                <div className="mt-3 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+                  <div>
+                    <p className="text-sm font-medium text-white">
+                      {resumeSnapshotMeta.worldTitle}
+                    </p>
+                    <p className="mt-1 text-xs text-emerald-50/75">
+                      {resumeSnapshotMeta.configuredSpawnCount > 0
+                        ? `${resumeSnapshotMeta.configuredSpawnCount} character${resumeSnapshotMeta.configuredSpawnCount === 1 ? '' : 's'} already staged.`
+                        : 'World generated and ready to continue.'}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleResumeStoredWorld}
+                    disabled={isGeneratingWorld}
+                    className="rounded-xl border border-emerald-300/30 bg-emerald-400/15 px-4 py-2 text-sm font-medium text-emerald-50 transition-colors hover:bg-emerald-400/25 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    Resume world
+                  </button>
+                </div>
+              </div>
+            )}
 
             {worldError && (
               <div className="mt-4 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-200">
