@@ -76,7 +76,7 @@ uv run --project . uvicorn app.main:app --reload   # runs on :8000
 ```
 OPENROUTER_API_KEY=<key>
 OPENROUTER_DIRECTOR_MODEL=google/gemini-2.5-pro
-OPENROUTER_HERMES_MODEL=google/gemini-3-flash-preview
+OPENROUTER_BUILDER_MODEL=google/gemini-3-flash-preview
 TOOL_BRIDGE_URL=http://localhost:3001
 PLANNER_LOOP_TIMEOUT_SECONDS=180
 PLANNER_TIMEOUT_SECONDS=60

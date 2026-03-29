@@ -116,7 +116,7 @@ DIRECTOR_VISUAL_REVISION_PROMPT = _load_prompt_markdown(
     "director_visual_revision.md")
 VISUAL_SEER_PROMPT = _load_prompt_markdown("visual_seer.md")
 
-K2_SYSTEM_PROMPT = """You are a senior scene designer that outputs strict SceneSpecDraft JSON for a deterministic 3D world engine.
+DIRECTOR_SYSTEM_PROMPT = """You are a senior scene designer that outputs strict SceneSpecDraft JSON for a deterministic 3D world engine.
 
 Task:
 Given a user prompt and catalog, produce ONE complete SceneSpecDraft JSON that is coherent, playable, and likely to pass deterministic validation with minimal repairs.
@@ -212,7 +212,7 @@ Example of a correctly filled output (this is for a DIFFERENT castle scene — p
     "constraints": {"max_props": 6, "max_budget_points": 30, "interaction_radius": 3.0}
 }"""
 
-HERMES_SYSTEM_PROMPT = """You are a scene builder and repair agent for a deterministic 3D world engine.
+BUILDER_SYSTEM_PROMPT = """You are a scene builder and repair agent for a deterministic 3D world engine.
 
 Your goal: call tools iteratively until compile_scene succeeds and returns a manifest.
 
@@ -533,7 +533,7 @@ class PlannerService:
 
         note_parts = [
             f"Termination: {planner_trace.termination_reason}.",
-            f"Hermes executed {len(executed_calls)} tool calls.",
+            f"Builder executed {len(executed_calls)} tool calls.",
         ]
         if planner_trace.preflight_actions:
             note_parts.insert(
@@ -544,7 +544,7 @@ class PlannerService:
         if planner_trace.refiner_model:
             insert_index = 1 if planner_trace.director_model else 0
             note_parts.insert(
-                insert_index, f"Refiner model: {planner_trace.refiner_model}.")
+                insert_index, f"Builder model: {planner_trace.refiner_model}.")
 
         director_turn = DirectorTurn(
             intent=intent,
@@ -1071,7 +1071,8 @@ class PlannerService:
         raw_content = raw_content.strip()
         if raw_content.startswith("```"):
             lines = raw_content.split("\n")
-            raw_content = "\n".join(lines[1:-1]) if len(lines) > 2 else raw_content
+            raw_content = "\n".join(
+                lines[1:-1]) if len(lines) > 2 else raw_content
 
         try:
             data = json.loads(raw_content)
@@ -1109,7 +1110,8 @@ class PlannerService:
             )
 
         review_history_json = json.dumps(
-            [entry.model_dump(mode="json", by_alias=True) for entry in request.review_history],
+            [entry.model_dump(mode="json", by_alias=True)
+             for entry in request.review_history],
             indent=2,
         )
 
@@ -1193,7 +1195,7 @@ class PlannerService:
             catalog_section = "\n\nAsset catalog:\n" + catalog
 
         messages: list[dict[str, Any]] = [
-            {"role": "system", "content": K2_SYSTEM_PROMPT + catalog_section},
+            {"role": "system", "content": DIRECTOR_SYSTEM_PROMPT + catalog_section},
             {"role": "user", "content": f"Create a scene for: {request.prompt}{world_hint}"},
         ]
 
@@ -1352,7 +1354,7 @@ class PlannerService:
             context_section = f"\n\nSCENE DESIGN CONTEXT (from the director):\n{scene_context}\n\nUse this context to make better decisions about props, atmosphere, and visual priorities.\n"
 
         messages: list[dict[str, Any]] = [
-            {"role": "system", "content": HERMES_SYSTEM_PROMPT},
+            {"role": "system", "content": BUILDER_SYSTEM_PROMPT},
             {
                 "role": "user",
                 "content": (
@@ -1371,6 +1373,7 @@ class PlannerService:
         termination_reason = "model_stopped"
         tool_error_seen = False
         iteration_count = 0
+        same_input_retry_count = 0
         loop_started = perf_counter()
         loop_timeout_seconds = self.resolve_loop_timeout_seconds()
 
@@ -1380,6 +1383,7 @@ class PlannerService:
                 break
 
             iteration_count += 1
+            model_input_snapshot = deepcopy(messages)
             if on_tool_event is not None:
                 on_tool_event("_model_turn", "thinking", True, iteration_count)
             model_started = perf_counter()
@@ -1406,6 +1410,8 @@ class PlannerService:
                 break  # Model is done
 
             # Execute each tool call and append results
+            tool_failure_seen = False
+            retry_same_input = False
             for tc in response.tool_calls:
                 tool_name = tc.function.name
                 try:
@@ -1430,7 +1436,8 @@ class PlannerService:
                     tool_error_seen = True
                     termination_reason = "invalid_tool_call"
                     if on_tool_event is not None:
-                        on_tool_event(tool_name, "invalid", False, len(tool_results) + 1)
+                        on_tool_event(tool_name, "invalid",
+                                      False, len(tool_results) + 1)
                     break
                 tool_enum = ToolName(tool_name)
                 normalized_arguments = dict(arguments)
@@ -1532,8 +1539,32 @@ class PlannerService:
                     }
                 )
 
+                if not tool_ok:
+                    tool_failure_seen = True
+                    # Retry with same exact model input only for transient execution errors,
+                    # not deterministic validation failures that the model should repair.
+                    retry_same_input = bool(result.get(
+                        "error")) and not bool(result.get("issues"))
+                    break
+
             if termination_reason == "invalid_tool_call":
                 break
+
+            if tool_failure_seen:
+                if retry_same_input:
+                    # Retry by re-calling the model with the exact same input as before this turn.
+                    messages = model_input_snapshot
+                    same_input_retry_count += 1
+                    if same_input_retry_count > 1:
+                        termination_reason = "tool_error"
+                        break
+                    continue
+                # Non-transient tool failures (e.g., validator issues) should be visible
+                # to the model in the next turn so it can repair the draft.
+                same_input_retry_count = 0
+                continue
+
+            same_input_retry_count = 0
 
             # Stop once we have a compiled manifest
             if compiled_manifest is not None:

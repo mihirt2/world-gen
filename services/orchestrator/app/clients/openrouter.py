@@ -17,7 +17,7 @@ class OpenRouterClient(BaseChatClient):
 
         self.api_key = settings.openrouter_api_key
         self.base_url = settings.openrouter_base_url.rstrip("/")
-        self.model = settings.openrouter_hermes_model
+        self.model = settings.openrouter_builder_model
         self.timeout_seconds = settings.planner_timeout_seconds
 
     def build_headers(self) -> dict[str, str]:

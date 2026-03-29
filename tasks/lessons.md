@@ -20,3 +20,4 @@
 - When the user explicitly rejects iteration caps for the agent loop, remove the user-facing cap instead of just tuning the number upward; keep safety via timeouts or stall detection, not tiny fixed turn counts.
 - When the user reports a visual mismatch like "bright prompt rendered pitch black", verify the renderer's actual atmosphere/background implementation before assuming the screenshot-based seer loop can rescue it; a broken render preset can make the critique loop ineffective.
 - When the user asks for agents to keep iterating until reasoner and visual review agree, do not stop at prompt tweaks; verify whether the runtime actually performs repeated post-render recapture/review passes and fix the orchestration path if it is still one-shot.
+- Keep model-slot variable names role-based (for example, `BUILDER` not legacy model-family names) and add explicit backward-compat aliases when renaming config keys to prevent silent env breakage.

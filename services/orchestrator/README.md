@@ -10,7 +10,7 @@ Python FastAPI service that powers the prompt-to-scene pipeline for `/create`.
 2. **Catalog fetch** — parallel `list_modules` + `list_props` from the web tool bridge
 3. **Director draft** — Gemini 2.5 Pro generates a `SceneSpecDraft` JSON using the live catalog
 4. **Preflight repairs** — deterministic auto-layout and prop anchor fixes
-5. **Hermes refinement** — Gemini 3 Flash calls tools iteratively (validate → fix → compile)
+5. **Builder refinement** — Gemini 3 Flash calls tools iteratively (validate → fix → compile)
 6. **Visual critique** — handled client-side via `/api/scene-feedback` + `/api/visual-revise` (browser captures screenshots and sends to seer model)
 
 Returns `PlannerResponse` with `compiled_manifest`, `director_turn`, `tool_results`, `planner_trace`.
@@ -20,7 +20,7 @@ Returns `PlannerResponse` with `compiled_manifest`, `director_turn`, `tool_resul
 | Role | Model | Env Var |
 |---|---|---|
 | Director (draft generation) | `google/gemini-2.5-pro` | `OPENROUTER_DIRECTOR_MODEL` |
-| Hermes (tool-calling refinement) | `google/gemini-3-flash-preview` | `OPENROUTER_HERMES_MODEL` |
+| Builder (tool-calling refinement) | `google/gemini-3.1-flash-lite-preview` | `OPENROUTER_BUILDER_MODEL` |
 | Critic (unused by default) | `mistralai/mistral-small-2603` | `OPENROUTER_CRITIC_MODEL` |
 | K2-Think (fallback only) | `MBZUAI-IFM/K2-Think-v2` | `K2_THINK_MODEL` |
 
@@ -60,9 +60,9 @@ Copy `.env.example` to `.env` and fill in API keys.
 |---|---|---|
 | `OPENROUTER_API_KEY` | — | Required |
 | `OPENROUTER_DIRECTOR_MODEL` | `openrouter/auto` | Gemini 2.5 Pro recommended |
-| `OPENROUTER_HERMES_MODEL` | `openrouter/auto` | Gemini 3 Flash recommended |
+| `OPENROUTER_BUILDER_MODEL` | `google/gemini-3.1-flash-lite-preview` | Gemini 3.1 Flash Lite recommended |
 | `TOOL_BRIDGE_URL` | `http://localhost:3000` | Set to wherever Next.js runs (currently :3001) |
-| `PLANNER_LOOP_TIMEOUT_SECONDS` | `180` | Overall Hermes loop time budget before timeout |
+| `PLANNER_LOOP_TIMEOUT_SECONDS` | `180` | Overall builder loop time budget before timeout |
 | `PLANNER_TIMEOUT_SECONDS` | `30` | Per-call timeout for httpx |
 | `SCENE_FEEDBACK_ENABLED` | `false` | Enable vision critique after compile |
 | `K2_THINK_API_KEY_2` | — | Optional fallback |

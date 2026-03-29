@@ -28,8 +28,16 @@ def test_default_env_files_are_absolute() -> None:
     assert all(path.is_absolute() for path in DEFAULT_ENV_FILES)
 
 
-def test_service_env_overrides_repo_env_independent_of_cwd(tmp_path, monkeypatch) -> None:
-    for key in ("OPENROUTER_API_KEY", "OPENROUTER_HERMES_MODEL", "TOOL_BRIDGE_URL"):
+def test_service_env_overrides_repo_env_independent_of_cwd(
+    tmp_path,
+    monkeypatch,
+) -> None:
+    for key in (
+        "OPENROUTER_API_KEY",
+        "OPENROUTER_BUILDER_MODEL",
+        "OPENROUTER_HERMES_MODEL",
+        "TOOL_BRIDGE_URL",
+    ):
         monkeypatch.delenv(key, raising=False)
 
     repo_env = tmp_path / "repo.env"
@@ -38,7 +46,7 @@ def test_service_env_overrides_repo_env_independent_of_cwd(tmp_path, monkeypatch
         "\n".join(
             [
                 "OPENROUTER_API_KEY=root-key",
-                "OPENROUTER_HERMES_MODEL=openrouter/auto",
+                "OPENROUTER_BUILDER_MODEL=openrouter/auto",
                 "TOOL_BRIDGE_URL=http://localhost:3000",
             ]
         ),
@@ -48,7 +56,8 @@ def test_service_env_overrides_repo_env_independent_of_cwd(tmp_path, monkeypatch
         "\n".join(
             [
                 "OPENROUTER_API_KEY=service-key",
-                "OPENROUTER_HERMES_MODEL=google/gemini-3-flash-preview",
+                "OPENROUTER_BUILDER_MODEL="
+                "google/gemini-3.1-flash-lite-preview",
                 "TOOL_BRIDGE_URL=http://localhost:3001",
             ]
         ),
@@ -70,5 +79,15 @@ def test_service_env_overrides_repo_env_independent_of_cwd(tmp_path, monkeypatch
     settings = FixtureSettings()
 
     assert settings.openrouter_api_key == "service-key"
-    assert settings.openrouter_hermes_model == "google/gemini-3-flash-preview"
+    expected_builder_model = "google/gemini-3.1-flash-lite-preview"
+    assert settings.openrouter_builder_model == expected_builder_model
     assert settings.tool_bridge_url == "http://localhost:3001"
+
+
+def test_legacy_hermes_env_var_alias_still_supported(monkeypatch) -> None:
+    monkeypatch.delenv("OPENROUTER_BUILDER_MODEL", raising=False)
+    monkeypatch.setenv("OPENROUTER_HERMES_MODEL", "openrouter/legacy")
+
+    settings = Settings(_env_file=None)
+
+    assert settings.openrouter_builder_model == "openrouter/legacy"
