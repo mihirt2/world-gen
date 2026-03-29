@@ -402,12 +402,6 @@ export function NPCCharacter({
       ? character.generatedRiggedAvatarUrl
       : null;
 
-  // Role label: derive a human-readable role from the archetype's conversationProfileId
-  const roleLabel =
-    character.roleLabel ??
-    archetype.roleLabel ??
-    archetype.conversationProfileId;
-
   return (
     <group
       ref={groupRef}
@@ -481,8 +475,7 @@ export function NPCCharacter({
       {/* ── Name plate — always visible ── */}
       {overlaysVisible && (
         <Html position={[0, 2.6, 0]} center distanceFactor={5}>
-          <div className="pointer-events-none select-none flex flex-col items-center gap-0.5">
-            {/* Name pill */}
+          <div className="pointer-events-none select-none flex flex-col items-center">
             <div
               style={{ backgroundColor: accentColor }}
               className="px-3 py-1 rounded-full shadow-lg"
@@ -490,10 +483,6 @@ export function NPCCharacter({
               <span className="text-white text-sm font-extrabold tracking-wide uppercase drop-shadow">
                 {character.displayName ?? archetype.displayName}
               </span>
-            </div>
-            {/* Role label */}
-            <div className="text-white/80 text-xs font-medium bg-black/50 px-2 py-0.5 rounded">
-              {roleLabel}
             </div>
           </div>
         </Html>
