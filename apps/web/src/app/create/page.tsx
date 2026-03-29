@@ -119,12 +119,14 @@ export default function CreatePage() {
   const [buildStartTime, setBuildStartTime] = useState(0);
   const [elapsed, setElapsed] = useState(0);
   const [feedback, setFeedback] = useState<PlannerFeedback | null>(null);
+  const [seerStatus, setSeerStatus] = useState<string | null>(null);
   const captureStartedRef = useRef(false);
   const revisionTriggeredRef = useRef(false);
 
   const handleCapture = useCallback(async (captures: VisualViewCapture[]) => {
     if (!manifest || !draft || captureStartedRef.current) return;
     captureStartedRef.current = true;
+    setSeerStatus(`Seer analyzing ${captures.length} views...`);
     try {
       const res = await fetch('/api/scene-feedback', {
         method: 'POST',
@@ -155,10 +157,13 @@ export default function CreatePage() {
       }
 
       if (!data.ok || !data.seer_report?.should_revise || revisionTriggeredRef.current) {
+        setSeerStatus(data.ok ? `Seer: score ${((data.seer_report?.overall_score ?? 0) * 100).toFixed(0)}% — no revision needed` : null);
+        setTimeout(() => setSeerStatus(null), 4000);
         return;
       }
 
       revisionTriggeredRef.current = true;
+      setSeerStatus(`Seer suggests revisions (score: ${((data.seer_report?.overall_score ?? 0) * 100).toFixed(0)}%) — Director revising...`);
       const reviseRes = await fetch('/api/visual-revise', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -187,8 +192,10 @@ export default function CreatePage() {
 
       setManifest(revisedManifest);
       setDraft(revised.director_turn?.draft ?? draft);
+      setSeerStatus('Visual revision applied — scene updated');
+      setTimeout(() => setSeerStatus(null), 4000);
     } catch {
-      // Silently swallow — feedback is non-critical
+      setSeerStatus(null);
     }
   }, [draft, manifest, prompt]);
 
@@ -211,6 +218,7 @@ export default function CreatePage() {
     setFeedback(null);
     setPlannerResponse(null);
     setStreamEvents([]);
+    setSeerStatus(null);
     setBuildStartTime(Date.now());
     setElapsed(0);
     captureStartedRef.current = false;
@@ -406,6 +414,18 @@ export default function CreatePage() {
               />
             )}
           </Canvas>
+
+          {/* Seer status banner */}
+          {seerStatus && (
+            <div
+              className="absolute top-4 left-1/2 -translate-x-1/2 z-20
+                          bg-black/60 backdrop-blur-sm border border-white/10
+                          rounded-lg px-4 py-2 text-xs text-white/70
+                          animate-pulse pointer-events-none"
+            >
+              {seerStatus}
+            </div>
+          )}
 
           {/* Controls hint */}
           <div
