@@ -57,6 +57,11 @@ const validDraft = {
     max_budget_points: 20,
     interaction_radius: 3,
   },
+  visual_overrides: {
+    module_overrides: [],
+    prop_overrides: [],
+    light_overrides: [],
+  },
 } as const;
 
 describe("scene pipeline", () => {
@@ -158,5 +163,96 @@ describe("scene pipeline", () => {
     expect(moduleNodes[0]?.template_id).toBe("path_segment");
     expect(moduleNodes[0]?.scatter_layers[0]?.kind).toBe("trees");
     expect(propNodes[0]?.template_id).toBe("lantern");
+  });
+
+  it("applies visual overrides to render nodes and atmosphere", () => {
+    const result = compileScene({
+      ...validDraft,
+      visual_overrides: {
+        module_overrides: [
+          {
+            node_id: "module:m1",
+            size: [14, 4, 14],
+            surface_id: "forest_ground",
+            style: {
+              base_color: "#335544",
+            },
+            params: {
+              width: 14,
+            },
+          },
+        ],
+        prop_overrides: [
+          {
+            node_id: "prop:m1.anchor_lantern_02",
+            rotation: [0, 1.57, 0],
+            scale: [1.2, 1.2, 1.2],
+            style: {
+              emissive_color: "#ffd86b",
+              emissive_intensity: 1.4,
+            },
+          },
+        ],
+        light_overrides: [],
+        atmosphere_override: {
+          lighting: "cool_moonlight",
+          fog_density: 0.4,
+        },
+      },
+    });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) {
+      throw new Error("Expected successful compilation with visual overrides.");
+    }
+
+    const moduleNode = result.manifest.render_plan.nodes.find(
+      (node) => node.kind === "module_recipe" && node.node_id === "module:m1",
+    );
+    const propNode = result.manifest.render_plan.nodes.find(
+      (node) => node.kind === "prop_recipe" && node.node_id === "prop:m1.anchor_lantern_02",
+    );
+
+    expect(result.manifest.atmosphere.lighting).toBe("cool_moonlight");
+    expect(result.manifest.atmosphere.fog_density).toBe(0.4);
+    expect(moduleNode).toMatchObject({
+      surface_id: "forest_ground",
+      size: [14, 4, 14],
+      style: {
+        base_color: "#335544",
+      },
+      params: expect.objectContaining({
+        width: 14,
+      }),
+    });
+    expect(propNode).toMatchObject({
+      rotation: [0, 1.57, 0],
+      scale: [1.2, 1.2, 1.2],
+      style: {
+        emissive_color: "#ffd86b",
+        emissive_intensity: 1.4,
+      },
+    });
+  });
+
+  it("rejects visual overrides that target missing nodes", () => {
+    const result = validateSceneSpec({
+      ...validDraft,
+      visual_overrides: {
+        module_overrides: [
+          {
+            node_id: "module:missing",
+            params: {
+              width: 18,
+            },
+          },
+        ],
+        prop_overrides: [],
+        light_overrides: [],
+      },
+    });
+
+    expect(result.ok).toBe(false);
+    expect(result.issues.some((entry) => entry.code === "VISUAL_OVERRIDE_TARGET_NOT_FOUND")).toBe(true);
   });
 });

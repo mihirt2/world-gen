@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import {
   CompiledSceneManifestSchema,
   parsePlanningRequest,
+  parseVisualFeedbackRequest,
+  parseVisualRevisionRequest,
   PlanningResponseSchema,
   ResolvedAnchorSchema,
   RuntimeSocketSchema,
@@ -44,6 +46,12 @@ const validDraft = {
     max_props: 4,
     max_budget_points: 20,
     interaction_radius: 3,
+  },
+  visual_overrides: {
+    module_overrides: [],
+    prop_overrides: [],
+    light_overrides: [],
+    atmosphere_override: null,
   },
 } as const;
 
@@ -102,6 +110,17 @@ describe("orchestrator schema", () => {
         },
       ],
       validation_issues: [],
+    });
+
+    expect(result.success).toBe(true);
+  });
+
+  it("accepts drafts with a null atmosphere visual override", () => {
+    const result = ScenePlanningToolCallSchema.safeParse({
+      tool_name: "validate_scene",
+      arguments: {
+        draft: validDraft,
+      },
     });
 
     expect(result.success).toBe(true);
@@ -383,5 +402,145 @@ describe("orchestrator schema", () => {
     });
 
     expect(result.success).toBe(false);
+  });
+
+  it("parses visual feedback requests with multi-view screenshots", () => {
+    const request = parseVisualFeedbackRequest({
+      original_prompt: "Moonlit magical forest with one lantern.",
+      draft: validDraft,
+      manifest: {
+        scene_id: "moonlit-forest-v0",
+        dsl_version: "0.1",
+        world_family: "magical_forest",
+        modules: [],
+        connections: [],
+        props: [],
+        atmosphere: validDraft.atmosphere,
+        ui: validDraft.ui,
+        constraints: validDraft.constraints,
+        budget: {
+          module_points: 5,
+          prop_points: 0,
+          total_points: 5,
+          max_budget_points: 20,
+        },
+        render_plan: {
+          version: "0.1",
+          theme: {
+            world_family: "magical_forest",
+            palette_id: "forest",
+            lighting_preset_id: "forest_moonlit",
+            environment_preset_id: "forest_moonlit",
+            ground_preset_id: "dirt_path",
+          },
+          nodes: [],
+        },
+        runtime_surfaces: {
+          walkable_footprints: [],
+          sockets: [],
+        },
+        trace: {
+          request_id: "local-compile",
+          snapshot_id: "registry-live",
+          iteration_count: 0,
+          termination_reason: "compiled",
+          stage_latencies_ms: {},
+        },
+      },
+      screenshots: [
+        {
+          view_id: "orbit_ne",
+          yaw_deg: 45,
+          pitch_deg: 22,
+          distance: 14,
+          image_base64: "ZmFrZQ==",
+        },
+      ],
+    });
+
+    expect(request.screenshots).toHaveLength(1);
+    expect(request.render_node_summaries).toEqual([]);
+  });
+
+  it("parses visual revision requests with seer patches", () => {
+    const request = parseVisualRevisionRequest({
+      prompt: "Moonlit magical forest with one lantern.",
+      draft: validDraft,
+      manifest: {
+        scene_id: "moonlit-forest-v0",
+        dsl_version: "0.1",
+        world_family: "magical_forest",
+        modules: [],
+        connections: [],
+        props: [],
+        atmosphere: validDraft.atmosphere,
+        ui: validDraft.ui,
+        constraints: validDraft.constraints,
+        budget: {
+          module_points: 5,
+          prop_points: 0,
+          total_points: 5,
+          max_budget_points: 20,
+        },
+        render_plan: {
+          version: "0.1",
+          theme: {
+            world_family: "magical_forest",
+            palette_id: "forest",
+            lighting_preset_id: "forest_moonlit",
+            environment_preset_id: "forest_moonlit",
+            ground_preset_id: "dirt_path",
+          },
+          nodes: [],
+        },
+        runtime_surfaces: {
+          walkable_footprints: [],
+          sockets: [],
+        },
+        trace: {
+          request_id: "local-compile",
+          snapshot_id: "registry-live",
+          iteration_count: 0,
+          termination_reason: "compiled",
+          stage_latencies_ms: {},
+        },
+      },
+      seer_report: {
+        summary: "The scene is close but needs a stronger lantern focal point.",
+        overall_score: 0.72,
+        should_revise: true,
+        confidence: 0.81,
+        blocking_visual_issues: [],
+        recommended_revisions: ["Boost the lantern glow and deepen the fog."],
+        view_findings: [
+          {
+            view_id: "orbit_ne",
+            summary: "The lantern reads clearly from this angle.",
+            issues: [],
+          },
+        ],
+        visual_override_patch: {
+          module_overrides: [],
+          prop_overrides: [
+            {
+              node_id: "prop:m1.anchor_lantern_02",
+              style: {
+                emissive_color: "#ffd86b",
+                emissive_intensity: 1.4,
+              },
+            },
+          ],
+          light_overrides: [],
+          atmosphere_override: {
+            fog_density: 0.35,
+          },
+        },
+      },
+    });
+
+    expect(request.seer_report.should_revise).toBe(true);
+    expect(request.seer_report.visual_override_patch.prop_overrides[0]?.node_id).toBe(
+      "prop:m1.anchor_lantern_02",
+    );
   });
 });

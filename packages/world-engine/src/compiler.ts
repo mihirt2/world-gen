@@ -4,9 +4,12 @@ import { defaultSceneRegistry, type SceneRegistry } from "@world-gen/asset-regis
 import {
   CompiledSceneManifestSchema,
   type CompiledSceneManifest,
+  type LightVisualOverride,
+  type ModuleVisualOverride,
   type RenderLightNode,
   type RenderModuleNode,
   type RenderPropNode,
+  type PropVisualOverride,
   type SceneSpecDraft,
   type ValidationIssue,
   type Vector3,
@@ -97,6 +100,43 @@ function lightColor(kind: "torch" | "lantern" | "neon" | "magic"): string {
   }
 }
 
+function mergeNodeParams<T extends Record<string, string | number | boolean>>(
+  current: T,
+  overrides: Record<string, string | number | boolean>,
+): T {
+  return {
+    ...current,
+    ...overrides,
+  };
+}
+
+function styleFromOverride(
+  override: { style?: RenderModuleNode["style"] | RenderPropNode["style"] } | undefined,
+) {
+  return override?.style;
+}
+
+function findModuleOverride(
+  draft: SceneSpecDraft,
+  nodeId: string,
+): ModuleVisualOverride | undefined {
+  return draft.visual_overrides?.module_overrides.find((entry) => entry.node_id === nodeId);
+}
+
+function findPropOverride(
+  draft: SceneSpecDraft,
+  nodeId: string,
+): PropVisualOverride | undefined {
+  return draft.visual_overrides?.prop_overrides.find((entry) => entry.node_id === nodeId);
+}
+
+function findLightOverride(
+  draft: SceneSpecDraft,
+  nodeId: string,
+): LightVisualOverride | undefined {
+  return draft.visual_overrides?.light_overrides.find((entry) => entry.node_id === nodeId);
+}
+
 function paletteIdForWorld(worldFamily: string): string {
   switch (worldFamily) {
     case "magical_forest":
@@ -126,6 +166,10 @@ export function compileScene(
   }
 
   const draft = validation.draft;
+  const effectiveAtmosphere = {
+    ...draft.atmosphere,
+    ...(draft.visual_overrides?.atmosphere_override ?? {}),
+  };
   const modules = draft.layout.modules.map((moduleRef) => {
     const module = registry.modulesById.get(moduleRef.module_id);
 
@@ -213,11 +257,14 @@ export function compileScene(
       );
     }
 
+    const nodeId = `prop:${propRef.anchor_ref}`;
+    const propOverride = findPropOverride(draft, nodeId);
+
     return {
       prop_id: propRef.prop_id,
       anchor_ref: propRef.anchor_ref,
       attached_module_instance_id: resolvedAnchor.module.instance_id,
-      world_position: resolvedAnchor.anchor.world_position,
+      world_position: propOverride?.world_position ?? resolvedAnchor.anchor.world_position,
       size: prop.size,
       color: prop.color,
     };
@@ -231,22 +278,33 @@ export function compileScene(
         `Module '${moduleRef.module_id}' is missing registry metadata for render plan generation.`,
       );
     }
+    const nodeId = `module:${moduleRef.instance_id}`;
+    const moduleOverride = findModuleOverride(draft, nodeId);
 
     return {
-      node_id: `module:${moduleRef.instance_id}`,
+      node_id: nodeId,
       kind: "module_recipe",
       source_module_instance_id: moduleRef.instance_id,
       source_module_id: module.module_id,
       template_id: module.render_recipe.template_id,
       theme_variant: module.render_recipe.theme_variant,
-      surface_id: module.render_recipe.surface_id,
-      transform: moduleRef.transform,
-      size: module.size,
+      surface_id: (moduleOverride?.surface_id as RenderModuleNode["surface_id"] | undefined)
+        ?? module.render_recipe.surface_id,
+      transform: moduleOverride?.rotation
+        ? {
+            ...moduleRef.transform,
+            rotation: moduleOverride.rotation,
+          }
+        : moduleRef.transform,
+      size: moduleOverride?.size ?? module.size,
       opening_sides: openingSidesForConnectors(
         module.connectors.map((connector) => connector.id),
       ),
-      params: module.render_recipe.params,
-      scatter_layers: module.render_recipe.scatter_layers ?? [],
+      params: mergeNodeParams(module.render_recipe.params, moduleOverride?.params ?? {}),
+      scatter_layers: (moduleOverride?.scatter_layers as RenderModuleNode["scatter_layers"] | undefined)
+        ?? module.render_recipe.scatter_layers
+        ?? [],
+      style: styleFromOverride(moduleOverride),
     };
   });
 
@@ -260,16 +318,22 @@ export function compileScene(
       );
     }
 
+    const nodeId = `prop:${propRef.anchor_ref}`;
+    const propOverride = findPropOverride(draft, nodeId);
+
     return {
-      node_id: `prop:${propRef.anchor_ref}`,
+      node_id: nodeId,
       kind: "prop_recipe",
       source_prop_id: prop.prop_id,
       source_anchor_ref: propRef.anchor_ref,
       template_id: prop.render_recipe.template_id,
       theme_variant: prop.render_recipe.theme_variant,
-      world_position: resolvedAnchor.anchor.world_position,
-      anchor_offset: prop.render_recipe.anchor_offset,
-      params: prop.render_recipe.params,
+      world_position: propOverride?.world_position ?? resolvedAnchor.anchor.world_position,
+      anchor_offset: propOverride?.anchor_offset ?? prop.render_recipe.anchor_offset,
+      rotation: propOverride?.rotation,
+      scale: propOverride?.scale,
+      params: mergeNodeParams(prop.render_recipe.params, propOverride?.params ?? {}),
+      style: styleFromOverride(propOverride),
     };
   });
 
@@ -294,15 +358,20 @@ export function compileScene(
         positions.push(transformPoint(localPosition, moduleRef.transform));
       }
 
-      return positions.map((position, positionIndex) => ({
-        node_id: `light:${moduleRef.instance_id}:${lightIndex}:${positionIndex}`,
-        kind: "light",
-        light_type: "point",
-        position,
-        color: lightColor(lightSpec.kind),
-        intensity: lightSpec.intensity ?? 1,
-        distance: 8,
-      }));
+      return positions.map((position, positionIndex) => {
+        const nodeId = `light:${moduleRef.instance_id}:${lightIndex}:${positionIndex}`;
+        const lightOverride = findLightOverride(draft, nodeId);
+
+        return {
+          node_id: nodeId,
+          kind: "light",
+          light_type: "point",
+          position: lightOverride?.position ?? position,
+          color: lightOverride?.color ?? lightColor(lightSpec.kind),
+          intensity: lightOverride?.intensity ?? lightSpec.intensity ?? 1,
+          distance: lightOverride?.distance ?? 8,
+        };
+      });
     });
   });
 
@@ -354,7 +423,7 @@ export function compileScene(
     modules,
     connections,
     props,
-    atmosphere: draft.atmosphere,
+    atmosphere: effectiveAtmosphere,
     ui: draft.ui,
     constraints: draft.constraints,
     budget: validation.budget,
@@ -363,8 +432,8 @@ export function compileScene(
       theme: {
         world_family: draft.world_family,
         palette_id: paletteIdForWorld(draft.world_family),
-        lighting_preset_id: draft.atmosphere.lighting,
-        environment_preset_id: draft.atmosphere.skybox,
+        lighting_preset_id: effectiveAtmosphere.lighting,
+        environment_preset_id: effectiveAtmosphere.skybox,
         ground_preset_id: firstModule?.render_recipe.surface_id ?? "forest_ground",
       },
       nodes: [...renderModuleNodes, ...renderPropNodes, ...renderLightNodes],

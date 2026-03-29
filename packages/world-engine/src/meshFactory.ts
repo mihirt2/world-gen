@@ -17,6 +17,10 @@ import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.j
 import type { ModuleTemplateId, PropTemplateId, Vector3 } from "@world-gen/scene-schema";
 
 type PrimitiveParams = Record<string, string | number | boolean>;
+function numericParam(params: PrimitiveParams, key: string, fallback: number): number {
+  const value = params[key];
+  return typeof value === "number" && Number.isFinite(value) ? value : fallback;
+}
 type MaterialConfig = ConstructorParameters<typeof MeshStandardMaterial>[0];
 
 function makeMaterial(color: string, overrides: Partial<MaterialConfig> = {}) {
@@ -439,7 +443,7 @@ export function buildModuleTemplateGroup(
 export function buildPropTemplateGroup(
   templateId: PropTemplateId,
   size: Vector3,
-  _params: PrimitiveParams = {},
+  params: PrimitiveParams = {},
   color = "#888888",
 ): Group {
   const [w, h, d] = size;
@@ -695,6 +699,235 @@ export function buildPropTemplateGroup(
       addBox(group, w * 0.9, 0.08, d, color, [0, h * 0.2, 0]);
       addBox(group, w * 0.9, 0.08, d, color, [0, h * 0.5, 0]);
       addBox(group, w * 0.9, 0.08, d, color, [0, h * 0.8, 0]);
+      return group;
+    }
+
+        case "tree": {
+      const trunkHeight = h * 0.42;
+      addCylinder(
+        group,
+        Math.max(0.08, w * 0.08),
+        Math.max(0.12, w * 0.12),
+        trunkHeight,
+        "#5e4128",
+        [0, trunkHeight * 0.5, 0],
+        [0, 0, 0],
+        12,
+      );
+      addCone(group, Math.max(0.4, w * 0.34), h * 0.28, color, [0, trunkHeight + h * 0.10, 0]);
+      addCone(group, Math.max(0.34, w * 0.28), h * 0.24, color, [0, trunkHeight + h * 0.26, 0]);
+      addCone(group, Math.max(0.28, w * 0.22), h * 0.18, color, [0, trunkHeight + h * 0.40, 0]);
+      return group;
+    }
+
+    case "rock_cluster": {
+      addRoundedBox(group, w * 0.44, h * 0.58, d * 0.42, color, [-w * 0.16, h * 0.29, 0], [0.1, 0.2, -0.08], 0.08);
+      addRoundedBox(group, w * 0.38, h * 0.48, d * 0.36, color, [w * 0.18, h * 0.24, -d * 0.08], [-0.04, -0.2, 0.1], 0.08);
+      addRoundedBox(group, w * 0.30, h * 0.36, d * 0.30, color, [0, h * 0.18, d * 0.16], [0.08, 0.08, 0], 0.08);
+      return group;
+    }
+
+    case "bush": {
+      addSphere(group, w * 0.24, color, [-w * 0.18, h * 0.28, 0]);
+      addSphere(group, w * 0.28, color, [0, h * 0.34, 0]);
+      addSphere(group, w * 0.22, color, [w * 0.18, h * 0.26, d * 0.04]);
+      addSphere(group, w * 0.16, "#6a8d46", [0, h * 0.14, -d * 0.14]);
+      return group;
+    }
+
+    case "banner": {
+      const clothDrop = numericParam(params, "cloth_drop", h * 0.75);
+      addCylinder(group, 0.04, 0.04, w * 0.9, "#4b4137", [0, -0.06, 0], [0, 0, Math.PI / 2], 8);
+      addBox(group, w * 0.82, clothDrop, Math.max(0.04, d), color, [0, -clothDrop * 0.5 - 0.12, 0]);
+      addBox(group, 0.08, 0.12, 0.08, "#a8905c", [-w * 0.36, 0, 0]);
+      addBox(group, 0.08, 0.12, 0.08, "#a8905c", [w * 0.36, 0, 0]);
+      return group;
+    }
+
+    case "table_round": {
+      addCylinder(group, w * 0.42, w * 0.46, 0.10, color, [0, h * 0.85, 0], [0, 0, 0], 18);
+      addCylinder(group, 0.10, 0.12, h * 0.72, "#5c412a", [0, h * 0.38, 0], [0, 0, 0], 10);
+      addCylinder(group, w * 0.22, w * 0.26, 0.08, "#4c3421", [0, 0.04, 0], [0, 0, 0], 14);
+      return group;
+    }
+
+    case "table_long": {
+      addBox(group, w, 0.12, d, color, [0, h * 0.88, 0]);
+      for (const x of [-w * 0.38, w * 0.38] as const) {
+        for (const z of [-d * 0.34, d * 0.34] as const) {
+          addBox(group, 0.10, h * 0.78, 0.10, "#5c412a", [x, h * 0.39, z]);
+        }
+      }
+      return group;
+    }
+
+    case "chair": {
+      addBox(group, w * 0.72, 0.10, d * 0.72, color, [0, h * 0.52, 0]);
+      addBox(group, w * 0.72, h * 0.38, 0.10, color, [0, h * 0.78, -d * 0.28]);
+      for (const x of [-w * 0.24, w * 0.24] as const) {
+        addBox(group, 0.08, h * 0.48, 0.08, "#5a3f29", [x, h * 0.24, d * 0.22]);
+        addBox(group, 0.08, h * 0.48, 0.08, "#5a3f29", [x, h * 0.24, -d * 0.22]);
+      }
+      return group;
+    }
+
+    case "couch": {
+      addRoundedBox(group, w, h * 0.38, d * 0.78, color, [0, h * 0.26, 0], [0, 0, 0], 0.08);
+      addRoundedBox(group, w, h * 0.28, d * 0.18, color, [0, h * 0.56, -d * 0.30], [0, 0, 0], 0.08);
+      addRoundedBox(group, w * 0.14, h * 0.28, d * 0.72, color, [-w * 0.43, h * 0.42, 0], [0, 0, 0], 0.06);
+      addRoundedBox(group, w * 0.14, h * 0.28, d * 0.72, color, [w * 0.43, h * 0.42, 0], [0, 0, 0], 0.06);
+      return group;
+    }
+
+    case "bed": {
+      addRoundedBox(group, w, h * 0.22, d, "#d9d2c7", [0, h * 0.22, 0], [0, 0, 0], 0.08);
+      addRoundedBox(group, w, h * 0.12, d, color, [0, h * 0.40, 0], [0, 0, 0], 0.08);
+      addBox(group, w, h * 0.44, 0.10, color, [0, h * 0.52, -d * 0.46]);
+      addBox(group, w, h * 0.18, 0.08, "#5c412a", [0, h * 0.18, d * 0.46]);
+      for (const x of [-w * 0.42, w * 0.42] as const) {
+        for (const z of [-d * 0.42, d * 0.42] as const) {
+          addBox(group, 0.08, h * 0.22, 0.08, "#5c412a", [x, h * 0.11, z]);
+        }
+      }
+      return group;
+    }
+
+    case "wardrobe": {
+      addRoundedBox(group, w, h, d, color, [0, h * 0.5, 0], [0, 0, 0], 0.06);
+      addBox(group, 0.05, h * 0.86, d * 0.94, "#4c3425", [0, h * 0.52, d * 0.01]);
+      addSphere(group, 0.04, "#c7a96a", [-w * 0.12, h * 0.52, d * 0.48]);
+      addSphere(group, 0.04, "#c7a96a", [w * 0.12, h * 0.52, d * 0.48]);
+      return group;
+    }
+
+    case "window_frame": {
+      addBox(group, w, 0.10, d, color, [0, h * 0.92, 0]);
+      addBox(group, w, 0.10, d, color, [0, h * 0.08, 0]);
+      addBox(group, 0.10, h, d, color, [-w * 0.46, h * 0.5, 0]);
+      addBox(group, 0.10, h, d, color, [w * 0.46, h * 0.5, 0]);
+      addBox(group, 0.08, h * 0.88, Math.max(0.03, d * 0.5), color, [0, h * 0.5, 0]);
+      addBox(group, w * 0.88, 0.08, Math.max(0.03, d * 0.5), color, [0, h * 0.5, 0]);
+      addRoundedBox(group, w * 0.84, h * 0.84, Math.max(0.02, d * 0.2), "#89c8ff", [0, h * 0.5, 0], [0, 0, 0], 0.04);
+      return group;
+    }
+
+    case "door_frame": {
+      addBox(group, 0.14, h, d, color, [-w * 0.36, h * 0.5, 0]);
+      addBox(group, 0.14, h, d, color, [w * 0.36, h * 0.5, 0]);
+      addBox(group, w * 0.86, 0.16, d, color, [0, h * 0.92, 0]);
+      return group;
+    }
+
+    case "rug": {
+      addRoundedBox(group, w, Math.max(0.03, h), d, color, [0, Math.max(0.015, h * 0.5), 0], [0, 0, 0], 0.05);
+      addRoundedBox(group, w * 0.82, Math.max(0.01, h * 0.4), d * 0.82, "#d6b66d", [0, Math.max(0.02, h * 0.7), 0], [0, 0, 0], 0.04);
+      return group;
+    }
+
+    case "cauldron": {
+      addHalfSphereBowl(group, w * 0.34, "#40404c", [0, h * 0.36, 0], [Math.PI, 0, 0]);
+      addTorus(group, w * 0.30, 0.03, "#2e2e36", [0, h * 0.40, 0], [Math.PI / 2, 0, 0]);
+      for (const x of [-w * 0.16, w * 0.16] as const) {
+        addBox(group, 0.06, h * 0.24, 0.06, "#2e2e36", [x, h * 0.12, d * 0.10]);
+        addBox(group, 0.06, h * 0.24, 0.06, "#2e2e36", [x, h * 0.12, -d * 0.10]);
+      }
+      addSphere(group, w * 0.16, color, [0, h * 0.30, 0], [0, 0, 0], {
+        emissive: color,
+        emissiveIntensity: 0.8,
+      });
+      return group;
+    }
+
+    case "potion_bottle": {
+      addCylinder(group, w * 0.16, w * 0.22, h * 0.52, "#c7e9ff", [0, h * 0.34, 0], [0, 0, 0], 14);
+      addSphere(group, w * 0.18, color, [0, h * 0.24, 0], [0, 0, 0], {
+        emissive: color,
+        emissiveIntensity: 0.7,
+      });
+      addCylinder(group, 0.06, 0.06, h * 0.16, "#9d8a64", [0, h * 0.68, 0], [0, 0, 0], 10);
+      return group;
+    }
+
+    case "desk": {
+      addBox(group, w, 0.12, d, color, [0, h * 0.82, 0]);
+      for (const x of [-w * 0.38, w * 0.38] as const) {
+        for (const z of [-d * 0.34, d * 0.34] as const) {
+          addBox(group, 0.10, h * 0.70, 0.10, "#5a3f29", [x, h * 0.35, z]);
+        }
+      }
+      addRoundedBox(group, w * 0.30, h * 0.22, d * 0.42, "#64442b", [w * 0.20, h * 0.56, 0], [0, 0, 0], 0.04);
+      return group;
+    }
+
+    case "fireplace": {
+      addBox(group, w, h * 0.14, d, color, [0, h * 0.07, 0]);
+      addBox(group, w * 0.18, h * 0.72, d, color, [-w * 0.34, h * 0.36, 0]);
+      addBox(group, w * 0.18, h * 0.72, d, color, [w * 0.34, h * 0.36, 0]);
+      addBox(group, w * 0.86, h * 0.16, d, color, [0, h * 0.80, 0]);
+      addCone(group, w * 0.16, h * 0.22, "#ff7e2b", [0, h * 0.20, 0], [0, 0, 0]);
+      addSphere(group, w * 0.12, "#ffcf72", [0, h * 0.14, 0], [0, 0, 0], {
+        emissive: "#ff9a3d",
+        emissiveIntensity: 1.8,
+      });
+      return group;
+    }
+
+    case "streetlamp": {
+      addCylinder(group, 0.06, 0.08, h * 0.84, "#4a4f5a", [0, h * 0.42, 0], [0, 0, 0], 10);
+      addBox(group, w * 0.46, 0.06, 0.06, "#4a4f5a", [w * 0.16, h * 0.82, 0]);
+      addRoundedBox(group, w * 0.22, h * 0.18, d * 0.22, "#2d2f36", [w * 0.34, h * 0.70, 0], [0, 0, 0], 0.04);
+      addSphere(group, w * 0.10, color, [w * 0.34, h * 0.70, 0], [0, 0, 0], {
+        emissive: color,
+        emissiveIntensity: 1.1,
+      });
+      addCylinder(group, w * 0.16, w * 0.20, 0.08, "#343841", [0, 0.04, 0], [0, 0, 0], 14);
+      return group;
+    }
+
+    case "telescope": {
+      addCylinder(group, 0.08, 0.12, w * 0.72, color, [0, h * 0.72, -d * 0.04], [0.2, 0, Math.PI / 2], 12);
+      addCylinder(group, 0.05, 0.07, w * 0.18, "#4d3c2d", [w * 0.28, h * 0.76, -d * 0.04], [0.2, 0, Math.PI / 2], 10);
+      addCylinder(group, 0.04, 0.04, h * 0.56, "#5e4b39", [0, h * 0.28, 0], [0.3, 0, 0], 10);
+      addCylinder(group, 0.03, 0.03, h * 0.50, "#5e4b39", [-w * 0.18, h * 0.22, d * 0.12], [0.6, 0, 0.3], 8);
+      addCylinder(group, 0.03, 0.03, h * 0.50, "#5e4b39", [w * 0.18, h * 0.22, d * 0.12], [0.6, 0, -0.3], 8);
+      return group;
+    }
+
+    case "globe": {
+      addSphere(group, w * 0.22, color, [0, h * 0.66, 0], [0, 0, 0], {});
+      addTorus(group, w * 0.26, 0.02, "#c1a15a", [0, h * 0.66, 0], [Math.PI / 2, 0, 0]);
+      addCylinder(group, 0.06, 0.08, h * 0.42, "#5c412a", [0, h * 0.21, 0], [0, 0, 0], 10);
+      addCylinder(group, w * 0.18, w * 0.22, 0.06, "#4c3421", [0, 0.03, 0], [0, 0, 0], 14);
+      return group;
+    }
+
+    case "portal_frame": {
+      addTorus(group, w * 0.34, 0.08, color, [0, h * 0.52, 0], [Math.PI / 2, 0, 0]);
+      addTorus(group, w * 0.22, 0.04, "#c6c8ff", [0, h * 0.52, 0], [Math.PI / 2, 0, 0]);
+      addSphere(group, w * 0.10, color, [0, h * 0.52, 0], [0, 0, 0], {
+        emissive: color,
+        emissiveIntensity: 1.4,
+      });
+      addRoundedBox(group, w * 0.18, h * 0.18, d, "#4a3a6a", [-w * 0.18, h * 0.08, 0], [0, 0, 0], 0.04);
+      addRoundedBox(group, w * 0.18, h * 0.18, d, "#4a3a6a", [w * 0.18, h * 0.08, 0], [0, 0, 0], 0.04);
+      return group;
+    }
+
+    case "dumpster": {
+      addRoundedBox(group, w, h * 0.66, d, color, [0, h * 0.33, 0], [0, 0, 0], 0.06);
+      addRoundedBox(group, w * 1.02, h * 0.10, d * 1.04, "#3b3f44", [0, h * 0.72, 0], [0.12, 0, 0], 0.04);
+      for (const x of [-w * 0.32, w * 0.32] as const) {
+        addCylinder(group, 0.05, 0.05, 0.12, "#2b2d30", [x, 0.06, d * 0.34], [Math.PI / 2, 0, 0], 10);
+        addCylinder(group, 0.05, 0.05, 0.12, "#2b2d30", [x, 0.06, -d * 0.34], [Math.PI / 2, 0, 0], 10);
+      }
+      return group;
+    }
+
+    case "vending_machine": {
+      addRoundedBox(group, w, h, d, "#30343d", [0, h * 0.5, 0], [0, 0, 0], 0.06);
+      addRoundedBox(group, w * 0.70, h * 0.52, d * 0.12, color, [0, h * 0.62, d * 0.45], [0, 0, 0], 0.04);
+      addRoundedBox(group, w * 0.62, h * 0.18, d * 0.08, "#1a1d22", [0, h * 0.24, d * 0.46], [0, 0, 0], 0.03);
+      addBox(group, w * 0.18, h * 0.30, 0.06, "#1a1d22", [w * 0.30, h * 0.42, d * 0.48]);
       return group;
     }
 

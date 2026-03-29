@@ -1,5 +1,9 @@
 import {
   defaultSceneRegistry,
+  getAtmosphereSupportedVisualControls,
+  getLightSupportedVisualControls,
+  getModuleSupportedVisualControls,
+  getPropSupportedVisualControls,
   type ModuleCatalogEntry,
   type PropCatalogEntry,
   type SceneRegistry,
@@ -314,6 +318,50 @@ export function executePlanningToolCall(
           size: prop.size,
         },
       });
+    }
+
+    case "get_visual_controls": {
+      switch (call.arguments.target_kind) {
+        case "module": {
+          if (!call.arguments.module_id) {
+            throw new Error("get_visual_controls(target_kind='module') requires module_id.");
+          }
+
+          return ScenePlanningToolResultSchema.parse({
+            tool_name: "get_visual_controls",
+            ok: true,
+            controls: getModuleSupportedVisualControls(call.arguments.module_id),
+          });
+        }
+
+        case "prop": {
+          if (!call.arguments.prop_id) {
+            throw new Error("get_visual_controls(target_kind='prop') requires prop_id.");
+          }
+
+          return ScenePlanningToolResultSchema.parse({
+            tool_name: "get_visual_controls",
+            ok: true,
+            controls: getPropSupportedVisualControls(call.arguments.prop_id),
+          });
+        }
+
+        case "light": {
+          return ScenePlanningToolResultSchema.parse({
+            tool_name: "get_visual_controls",
+            ok: true,
+            controls: getLightSupportedVisualControls(),
+          });
+        }
+
+        case "atmosphere": {
+          return ScenePlanningToolResultSchema.parse({
+            tool_name: "get_visual_controls",
+            ok: true,
+            controls: getAtmosphereSupportedVisualControls(),
+          });
+        }
+      }
     }
 
     case "auto_layout_scene": {

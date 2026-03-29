@@ -1,4 +1,4 @@
-import type { Vector3 } from "@world-gen/scene-schema";
+import type { SupportedVisualControl, Vector3 } from "@world-gen/scene-schema";
 
 export const CONNECTOR_TYPES = ["path"] as const;
 export type ConnectorType = (typeof CONNECTOR_TYPES)[number];
@@ -75,6 +75,29 @@ export const PROP_TEMPLATE_IDS = [
   "bar_counter",
   "kiosk",
   "shelf",
+  "tree",
+  "rock_cluster",
+  "bush",
+  "banner",
+  "table_round",
+  "table_long",
+  "chair",
+  "couch",
+  "bed",
+  "wardrobe",
+  "window_frame",
+  "door_frame",
+  "rug",
+  "cauldron",
+  "potion_bottle",
+  "desk",
+  "fireplace",
+  "streetlamp",
+  "telescope",
+  "globe",
+  "portal_frame",
+  "dumpster",
+  "vending_machine",
 ] as const;
 export type PropTemplateId = (typeof PROP_TEMPLATE_IDS)[number];
 
@@ -131,6 +154,8 @@ export interface ScatterLayerSpec {
   seed_offset?: number;
 }
 
+export interface VisualControlSpec extends SupportedVisualControl {}
+
 export interface EmbeddedLightSpec {
   kind: "torch" | "lantern" | "neon" | "magic";
   anchor_ids?: string[];
@@ -146,6 +171,7 @@ export interface ModuleRenderRecipe {
   params: Record<string, string | number | boolean>;
   scatter_layers?: ScatterLayerSpec[];
   embedded_lights?: EmbeddedLightSpec[];
+  supported_visual_controls?: VisualControlSpec[];
 }
 
 export interface PropRenderRecipe {
@@ -155,6 +181,7 @@ export interface PropRenderRecipe {
   emissive?: boolean;
   animated?: boolean;
   anchor_offset?: Vector3;
+  supported_visual_controls?: VisualControlSpec[];
 }
 
 export interface RuntimeSocketDefinition {
@@ -927,6 +954,553 @@ const baseModuleCatalog: Array<
       },
     ],
   },
+    // ── Additional environment modules v2 ───────────────────────────────────
+  {
+    module_id: "forest_bridge_G",
+    world_family: "magical_forest",
+    size: [18, 4, 8],
+    color: "#496a56",
+    tags: ["forest", "path", "vista", "conversation"],
+    budget_points: 6,
+    connectors: [
+      { id: "entry_south", type: "path", local_position: [0, 0, 4] },
+      { id: "exit_north", type: "path", local_position: [0, 0, -4] },
+    ],
+    anchors: [
+      {
+        id: "anchor_lantern_05",
+        kind: "prop",
+        local_position: [6, 2.5, 0],
+        tags: ["hanging", "path_edge"],
+      },
+      {
+        id: "anchor_tree_01",
+        kind: "prop",
+        local_position: [-6, 0, -1],
+        tags: ["ground", "path_edge"],
+      },
+      {
+        id: "anchor_campfire_01",
+        kind: "prop",
+        local_position: [0, 0, 0],
+        tags: ["ground", "conversation"],
+      },
+      {
+        id: "anchor_root_02",
+        kind: "prop",
+        local_position: [3, 0, -2],
+        tags: ["ground", "focal", "magical"],
+      },
+    ],
+  },
+  {
+    module_id: "forest_shrine_H",
+    world_family: "magical_forest",
+    size: [16, 6, 16],
+    color: "#405d4a",
+    tags: ["forest", "ruins", "magical", "focal", "conversation"],
+    budget_points: 8,
+    connectors: [
+      { id: "entry_south", type: "path", local_position: [0, 0, 8] },
+      { id: "exit_east", type: "path", local_position: [8, 0, 0] },
+    ],
+    anchors: [
+      {
+        id: "anchor_obelisk_02",
+        kind: "prop",
+        local_position: [0, 0, -2],
+        tags: ["ground", "focal", "magical", "stone"],
+      },
+      {
+        id: "anchor_vine_02",
+        kind: "prop",
+        local_position: [-4, 3, 3],
+        tags: ["hanging"],
+      },
+      {
+        id: "anchor_bench_05",
+        kind: "prop",
+        local_position: [3, 0, 3],
+        tags: ["ground", "conversation"],
+      },
+      {
+        id: "anchor_rock_01",
+        kind: "prop",
+        local_position: [-3, 0, -3],
+        tags: ["ground", "path_edge", "stone"],
+      },
+    ],
+  },
+  {
+    module_id: "castle_gatehouse_G",
+    world_family: "enchanted_castle",
+    size: [14, 7, 10],
+    color: "#6c6156",
+    tags: ["castle", "outdoor", "stone", "medieval", "path"],
+    budget_points: 6,
+    connectors: [
+      { id: "entry_south", type: "path", local_position: [0, 0, 5] },
+      { id: "exit_north", type: "path", local_position: [0, 0, -5] },
+      { id: "exit_east", type: "path", local_position: [7, 0, 0] },
+    ],
+    anchors: [
+      {
+        id: "anchor_banner_gate",
+        kind: "prop",
+        local_position: [0, 4, -3],
+        tags: ["hanging", "wall"],
+      },
+      {
+        id: "anchor_brazier_gate",
+        kind: "prop",
+        local_position: [4, 3, 0],
+        tags: ["hanging", "lit", "wall"],
+      },
+      {
+        id: "anchor_guard_crate",
+        kind: "prop",
+        local_position: [3, 0, 2],
+        tags: ["ground", "path_edge"],
+      },
+      {
+        id: "anchor_door_01",
+        kind: "prop",
+        local_position: [-4, 2, 0],
+        tags: ["hanging", "wall"],
+      },
+    ],
+  },
+  {
+    module_id: "castle_throne_H",
+    world_family: "enchanted_castle",
+    size: [18, 7, 16],
+    color: "#5e554d",
+    tags: ["castle", "indoor", "medieval", "focal", "conversation"],
+    budget_points: 9,
+    connectors: [
+      { id: "entry_south", type: "path", local_position: [0, 0, 8] },
+      { id: "exit_north", type: "path", local_position: [0, 0, -8] },
+    ],
+    anchors: [
+      {
+        id: "anchor_banner_02",
+        kind: "prop",
+        local_position: [0, 4, -7],
+        tags: ["hanging", "wall"],
+      },
+      {
+        id: "anchor_hearth_01",
+        kind: "prop",
+        local_position: [0, 0, -5],
+        tags: ["ground", "focal", "stone"],
+      },
+      {
+        id: "anchor_throne_seat",
+        kind: "prop",
+        local_position: [0, 0, -2],
+        tags: ["ground", "conversation", "indoor"],
+      },
+      {
+        id: "anchor_window_02",
+        kind: "prop",
+        local_position: [6, 3, 0],
+        tags: ["hanging", "wall", "focal"],
+      },
+    ],
+  },
+  {
+    module_id: "city_arcade_G",
+    world_family: "neon_city",
+    size: [18, 5, 16],
+    color: "#17172a",
+    tags: ["urban", "neon", "night", "scifi", "indoor", "conversation", "open_space"],
+    budget_points: 8,
+    connectors: [
+      { id: "entry_south", type: "path", local_position: [0, 0, 8] },
+      { id: "exit_north", type: "path", local_position: [0, 0, -8] },
+      { id: "exit_west", type: "path", local_position: [-9, 0, 0] },
+    ],
+    anchors: [
+      {
+        id: "anchor_sign_07",
+        kind: "prop",
+        local_position: [6, 3, -4],
+        tags: ["hanging", "neon", "wall"],
+      },
+      {
+        id: "anchor_booth_02",
+        kind: "prop",
+        local_position: [-5, 0, 3],
+        tags: ["ground", "conversation"],
+      },
+      {
+        id: "anchor_vend_01",
+        kind: "prop",
+        local_position: [4, 0, 2],
+        tags: ["ground", "focal", "neon"],
+      },
+      {
+        id: "anchor_terminal_01",
+        kind: "prop",
+        local_position: [0, 0, -3],
+        tags: ["ground", "focal", "neon"],
+      },
+    ],
+  },
+  {
+    module_id: "city_fire_escape_H",
+    world_family: "neon_city",
+    size: [8, 6, 18],
+    color: "#202033",
+    tags: ["urban", "neon", "night", "scifi", "elevated", "path"],
+    budget_points: 6,
+    connectors: [
+      { id: "entry_south", type: "path", local_position: [0, 0, 9] },
+      { id: "exit_north", type: "path", local_position: [0, 0, -9] },
+    ],
+    anchors: [
+      {
+        id: "anchor_sign_08",
+        kind: "prop",
+        local_position: [3, 3, -4],
+        tags: ["hanging", "neon", "wall"],
+      },
+      {
+        id: "anchor_antenna_02",
+        kind: "prop",
+        local_position: [2, 4, 2],
+        tags: ["hanging", "focal", "elevated"],
+      },
+      {
+        id: "anchor_vent_02",
+        kind: "prop",
+        local_position: [-2, 0, 3],
+        tags: ["ground", "industrial"],
+      },
+      {
+        id: "anchor_cone_01",
+        kind: "prop",
+        local_position: [0, 0, -2],
+        tags: ["ground", "path_edge"],
+      },
+    ],
+  },
+  {
+    module_id: "academy_duel_ring_G",
+    world_family: "wizard_academy",
+    size: [14, 2, 14],
+    color: "#404a6a",
+    tags: ["wizard", "academy", "magical", "open_space", "conversation"],
+    budget_points: 6,
+    connectors: [
+      { id: "entry_south", type: "path", local_position: [0, 0, 7] },
+      { id: "exit_east", type: "path", local_position: [7, 0, 0] },
+    ],
+    anchors: [
+      {
+        id: "anchor_crystal_04",
+        kind: "prop",
+        local_position: [0, 0, 0],
+        tags: ["ground", "focal", "magical"],
+      },
+      {
+        id: "anchor_bench_06",
+        kind: "prop",
+        local_position: [4, 0, 3],
+        tags: ["ground", "conversation"],
+      },
+      {
+        id: "anchor_portal_01",
+        kind: "prop",
+        local_position: [-4, 0, -3],
+        tags: ["ground", "focal", "magical"],
+      },
+      {
+        id: "anchor_orb_01",
+        kind: "prop",
+        local_position: [0, 3, 0],
+        tags: ["hanging", "focal", "elevated", "magical"],
+      },
+    ],
+  },
+  {
+    module_id: "academy_study_H",
+    world_family: "wizard_academy",
+    size: [16, 5, 14],
+    color: "#363d58",
+    tags: ["wizard", "academy", "indoor", "study", "magical"],
+    budget_points: 8,
+    connectors: [
+      { id: "entry_south", type: "path", local_position: [0, 0, 7] },
+      { id: "exit_north", type: "path", local_position: [0, 0, -7] },
+    ],
+    anchors: [
+      {
+        id: "anchor_desk_01",
+        kind: "prop",
+        local_position: [-4, 0, -2],
+        tags: ["ground", "focal", "indoor"],
+      },
+      {
+        id: "anchor_rug_01",
+        kind: "prop",
+        local_position: [0, 0, 0],
+        tags: ["ground", "focal", "indoor"],
+      },
+      {
+        id: "anchor_banner_03",
+        kind: "prop",
+        local_position: [6, 3, 0],
+        tags: ["hanging", "wall"],
+      },
+      {
+        id: "anchor_scope_02",
+        kind: "prop",
+        local_position: [4, 0, 3],
+        tags: ["ground", "focal", "elevated"],
+      },
+      {
+        id: "anchor_shelf_02",
+        kind: "prop",
+        local_position: [-6, 0, 2],
+        tags: ["ground", "focal", "magical"],
+      },
+    ],
+  },
+    {
+    module_id: "forest_crossroads_I",
+    world_family: "magical_forest",
+    size: [20, 4, 20],
+    color: "#446a52",
+    tags: ["forest", "path", "open_space", "conversation", "night_friendly"],
+    budget_points: 8,
+    connectors: [
+      { id: "entry_south", type: "path", local_position: [0, 0, 10] },
+      { id: "exit_north", type: "path", local_position: [0, 0, -10] },
+      { id: "entry_west", type: "path", local_position: [-10, 0, 0] },
+      { id: "exit_east", type: "path", local_position: [10, 0, 0] },
+    ],
+    anchors: [
+      {
+        id: "anchor_signpost_01",
+        kind: "prop",
+        local_position: [4, 0, 3],
+        tags: ["ground", "focal", "path_edge"],
+      },
+      {
+        id: "anchor_lantern_06",
+        kind: "prop",
+        local_position: [-5, 2, -2],
+        tags: ["hanging", "path_edge"],
+      },
+      {
+        id: "anchor_bench_07",
+        kind: "prop",
+        local_position: [0, 0, -3],
+        tags: ["ground", "conversation"],
+      },
+      {
+        id: "anchor_rock_02",
+        kind: "prop",
+        local_position: [-3, 0, 4],
+        tags: ["ground", "path_edge", "stone"],
+      },
+    ],
+  },
+  {
+    module_id: "forest_camp_J",
+    world_family: "magical_forest",
+    size: [18, 4, 18],
+    color: "#50745d",
+    tags: ["forest", "cozy", "conversation", "path", "open_space"],
+    budget_points: 7,
+    connectors: [
+      { id: "entry_south", type: "path", local_position: [0, 0, 9] },
+      { id: "exit_north", type: "path", local_position: [0, 0, -9] },
+      { id: "exit_east", type: "path", local_position: [9, 0, 0] },
+    ],
+    anchors: [
+      {
+        id: "anchor_firepit_01",
+        kind: "prop",
+        local_position: [0, 0, 0],
+        tags: ["ground", "conversation", "focal"],
+      },
+      {
+        id: "anchor_supply_01",
+        kind: "prop",
+        local_position: [4, 0, 2],
+        tags: ["ground", "path_edge"],
+      },
+      {
+        id: "anchor_lantern_07",
+        kind: "prop",
+        local_position: [-4, 2, -2],
+        tags: ["hanging", "path_edge"],
+      },
+      {
+        id: "anchor_stool_02",
+        kind: "prop",
+        local_position: [2, 0, -3],
+        tags: ["ground", "conversation"],
+      },
+    ],
+  },
+  {
+    module_id: "castle_great_hall_I",
+    world_family: "enchanted_castle",
+    size: [24, 8, 20],
+    color: "#6a5d52",
+    tags: ["castle", "indoor", "hall", "medieval", "conversation", "focal"],
+    budget_points: 10,
+    connectors: [
+      { id: "entry_south", type: "path", local_position: [0, 0, 10] },
+      { id: "exit_north", type: "path", local_position: [0, 0, -10] },
+      { id: "exit_east", type: "path", local_position: [12, 0, 0] },
+    ],
+    anchors: [
+      {
+        id: "anchor_banner_04",
+        kind: "prop",
+        local_position: [0, 4, -8],
+        tags: ["hanging", "wall"],
+      },
+      {
+        id: "anchor_hearth_02",
+        kind: "prop",
+        local_position: [0, 0, -5],
+        tags: ["ground", "focal", "stone"],
+      },
+      {
+        id: "anchor_table_01",
+        kind: "prop",
+        local_position: [0, 0, 2],
+        tags: ["ground", "conversation", "indoor"],
+      },
+      {
+        id: "anchor_gate_01",
+        kind: "prop",
+        local_position: [8, 3, 0],
+        tags: ["hanging", "wall"],
+      },
+    ],
+  },
+  {
+    module_id: "city_intersection_I",
+    world_family: "neon_city",
+    size: [22, 4, 22],
+    color: "#17172b",
+    tags: ["urban", "neon", "night", "path", "plaza", "open_space"],
+    budget_points: 9,
+    connectors: [
+      { id: "entry_south", type: "path", local_position: [0, 0, 11] },
+      { id: "exit_north", type: "path", local_position: [0, 0, -11] },
+      { id: "entry_west", type: "path", local_position: [-11, 0, 0] },
+      { id: "exit_east", type: "path", local_position: [11, 0, 0] },
+    ],
+    anchors: [
+      {
+        id: "anchor_wayfinding_01",
+        kind: "prop",
+        local_position: [4, 0, -3],
+        tags: ["ground", "focal", "neon"],
+      },
+      {
+        id: "anchor_kiosk_02",
+        kind: "prop",
+        local_position: [-4, 0, 2],
+        tags: ["ground", "focal", "neon"],
+      },
+      {
+        id: "anchor_bench_08",
+        kind: "prop",
+        local_position: [0, 0, 4],
+        tags: ["ground", "conversation"],
+      },
+      {
+        id: "anchor_lamp_01",
+        kind: "prop",
+        local_position: [-6, 0, -5],
+        tags: ["ground", "path_edge"],
+      },
+    ],
+  },
+  {
+    module_id: "city_shop_interior_J",
+    world_family: "neon_city",
+    size: [16, 5, 14],
+    color: "#1d1d34",
+    tags: ["urban", "neon", "night", "indoor", "shop", "conversation"],
+    budget_points: 8,
+    connectors: [
+      { id: "entry_south", type: "path", local_position: [0, 0, 7] },
+      { id: "exit_north", type: "path", local_position: [0, 0, -7] },
+    ],
+    anchors: [
+      {
+        id: "anchor_counter_01",
+        kind: "prop",
+        local_position: [0, 0, 2],
+        tags: ["ground", "conversation", "indoor"],
+      },
+      {
+        id: "anchor_shelf_03",
+        kind: "prop",
+        local_position: [-5, 0, -2],
+        tags: ["ground", "focal", "indoor"],
+      },
+      {
+        id: "anchor_sign_shop",
+        kind: "prop",
+        local_position: [5, 3, -1],
+        tags: ["hanging", "neon", "wall"],
+      },
+      {
+        id: "anchor_terminal_02",
+        kind: "prop",
+        local_position: [4, 0, 3],
+        tags: ["ground", "focal", "neon"],
+      },
+    ],
+  },
+  {
+    module_id: "academy_classroom_I",
+    world_family: "wizard_academy",
+    size: [18, 6, 16],
+    color: "#38425e",
+    tags: ["wizard", "academy", "indoor", "study", "conversation", "magical"],
+    budget_points: 9,
+    connectors: [
+      { id: "entry_south", type: "path", local_position: [0, 0, 8] },
+      { id: "exit_north", type: "path", local_position: [0, 0, -8] },
+    ],
+    anchors: [
+      {
+        id: "anchor_desk_02",
+        kind: "prop",
+        local_position: [-4, 0, -2],
+        tags: ["ground", "focal", "indoor"],
+      },
+      {
+        id: "anchor_bench_09",
+        kind: "prop",
+        local_position: [2, 0, 2],
+        tags: ["ground", "conversation", "indoor"],
+      },
+      {
+        id: "anchor_shelf_04",
+        kind: "prop",
+        local_position: [5, 0, -1],
+        tags: ["ground", "focal", "magical"],
+      },
+      {
+        id: "anchor_orb_02",
+        kind: "prop",
+        local_position: [0, 3, 0],
+        tags: ["hanging", "focal", "elevated", "magical"],
+      },
+    ],
+  },
 ];
 
 const basePropCatalog: Array<
@@ -1133,6 +1707,327 @@ const basePropCatalog: Array<
     color: "#8b7355",
     budget_points: 1,
   },
+    // ── Massive prop expansion v2 ────────────────────────────────────────────
+  {
+    prop_id: "pine_tree",
+    valid_anchor_kinds: ["prop"],
+    required_tags: ["ground", "path_edge"],
+    size: [2.8, 6, 2.8],
+    color: "#3e7047",
+    budget_points: 3,
+  },
+  {
+    prop_id: "rock_cluster_mossy",
+    valid_anchor_kinds: ["prop"],
+    required_tags: ["ground", "path_edge"],
+    size: [2.4, 1.6, 2.4],
+    color: "#70756e",
+    budget_points: 2,
+  },
+  {
+    prop_id: "bush_shrub",
+    valid_anchor_kinds: ["prop"],
+    required_tags: ["ground"],
+    size: [2, 1.4, 2],
+    color: "#4c8a55",
+    budget_points: 1,
+  },
+  {
+    prop_id: "castle_banner",
+    valid_anchor_kinds: ["prop"],
+    required_tags: ["hanging", "wall"],
+    size: [1.5, 2.8, 0.15],
+    color: "#8b1e2d",
+    budget_points: 1,
+  },
+  {
+    prop_id: "round_table_oak",
+    valid_anchor_kinds: ["prop"],
+    required_tags: ["ground", "conversation"],
+    size: [2, 1.1, 2],
+    color: "#7a5638",
+    budget_points: 2,
+  },
+  {
+    prop_id: "long_table_feast",
+    valid_anchor_kinds: ["prop"],
+    required_tags: ["ground", "conversation"],
+    size: [3.8, 1.2, 1.6],
+    color: "#6f4f34",
+    budget_points: 3,
+  },
+  {
+    prop_id: "wooden_chair",
+    valid_anchor_kinds: ["prop"],
+    required_tags: ["ground", "conversation"],
+    size: [0.9, 1.2, 0.9],
+    color: "#7f5b3c",
+    budget_points: 1,
+  },
+  {
+    prop_id: "velvet_couch",
+    valid_anchor_kinds: ["prop"],
+    required_tags: ["ground", "conversation"],
+    size: [2.6, 1.4, 1.1],
+    color: "#5e2a5f",
+    budget_points: 3,
+  },
+  {
+    prop_id: "canopy_bed",
+    valid_anchor_kinds: ["prop"],
+    required_tags: ["ground", "indoor"],
+    size: [3.2, 2.6, 2.2],
+    color: "#684b6b",
+    budget_points: 4,
+  },
+  {
+    prop_id: "oak_wardrobe",
+    valid_anchor_kinds: ["prop"],
+    required_tags: ["ground", "indoor"],
+    size: [1.8, 3, 0.9],
+    color: "#6f5133",
+    budget_points: 3,
+  },
+  {
+    prop_id: "arched_window",
+    valid_anchor_kinds: ["prop"],
+    required_tags: ["hanging", "wall"],
+    size: [1.8, 2.6, 0.2],
+    color: "#88a8c8",
+    budget_points: 1,
+  },
+  {
+    prop_id: "stone_doorframe",
+    valid_anchor_kinds: ["prop"],
+    required_tags: ["hanging", "wall"],
+    size: [2.2, 3.2, 0.5],
+    color: "#8c857d",
+    budget_points: 2,
+  },
+  {
+    prop_id: "woven_rug",
+    valid_anchor_kinds: ["prop"],
+    required_tags: ["ground", "focal", "indoor"],
+    size: [3.2, 0.05, 2.2],
+    color: "#9a3f5a",
+    budget_points: 1,
+  },
+  {
+    prop_id: "iron_cauldron",
+    valid_anchor_kinds: ["prop"],
+    required_tags: ["ground", "magical"],
+    size: [1.3, 1.4, 1.3],
+    color: "#3a3a46",
+    budget_points: 2,
+  },
+  {
+    prop_id: "blue_potion_bottle",
+    valid_anchor_kinds: ["prop"],
+    required_tags: ["ground", "focal", "magical"],
+    size: [0.6, 1, 0.6],
+    color: "#5fb8ff",
+    budget_points: 1,
+  },
+  {
+    prop_id: "writing_desk",
+    valid_anchor_kinds: ["prop"],
+    required_tags: ["ground", "focal", "indoor"],
+    size: [2.4, 1.3, 1.2],
+    color: "#7b5738",
+    budget_points: 2,
+  },
+  {
+    prop_id: "stone_fireplace",
+    valid_anchor_kinds: ["prop"],
+    required_tags: ["ground", "focal", "stone"],
+    size: [3.2, 2.8, 0.9],
+    color: "#7d7670",
+    budget_points: 4,
+  },
+  {
+    prop_id: "street_lamp",
+    valid_anchor_kinds: ["prop"],
+    required_tags: ["ground", "path_edge"],
+    size: [1.2, 4.6, 1.2],
+    color: "#ffd36a",
+    budget_points: 2,
+  },
+  {
+    prop_id: "brass_telescope",
+    valid_anchor_kinds: ["prop"],
+    required_tags: ["ground", "focal", "elevated"],
+    size: [2.2, 1.8, 1.2],
+    color: "#c5a05b",
+    budget_points: 2,
+  },
+  {
+    prop_id: "scholar_globe",
+    valid_anchor_kinds: ["prop"],
+    required_tags: ["ground", "focal"],
+    size: [1.2, 1.8, 1.2],
+    color: "#4e78a0",
+    budget_points: 1,
+  },
+  {
+    prop_id: "arcane_portal",
+    valid_anchor_kinds: ["prop"],
+    required_tags: ["focal", "magical"],
+    size: [3.2, 4.2, 0.8],
+    color: "#8f6bff",
+    budget_points: 5,
+  },
+  {
+    prop_id: "alley_dumpster",
+    valid_anchor_kinds: ["prop"],
+    required_tags: ["ground"],
+    size: [2.4, 1.8, 1.4],
+    color: "#4e6658",
+    budget_points: 2,
+  },
+  {
+    prop_id: "neon_vending_machine",
+    valid_anchor_kinds: ["prop"],
+    required_tags: ["ground", "focal", "neon"],
+    size: [1.4, 2.8, 1.1],
+    color: "#ff4bd2",
+    budget_points: 3,
+  },
+  {
+    prop_id: "market_booth_neon",
+    valid_anchor_kinds: ["prop"],
+    required_tags: ["ground", "conversation"],
+    size: [2.6, 2.2, 1.6],
+    color: "#ef4d8d",
+    budget_points: 2,
+  },
+  {
+    prop_id: "tavern_bar_counter",
+    valid_anchor_kinds: ["prop"],
+    required_tags: ["ground", "conversation"],
+    size: [3.6, 1.4, 1.2],
+    color: "#6e4630",
+    budget_points: 3,
+  },
+  {
+    prop_id: "library_bookshelf",
+    valid_anchor_kinds: ["prop"],
+    required_tags: ["ground", "focal", "indoor"],
+    size: [2.4, 3.2, 0.8],
+    color: "#735638",
+    budget_points: 2,
+  },
+  {
+    prop_id: "academy_potion_shelf",
+    valid_anchor_kinds: ["prop"],
+    required_tags: ["ground", "focal", "magical"],
+    size: [2.2, 3, 0.8],
+    color: "#5d4d82",
+    budget_points: 2,
+  },
+  {
+    prop_id: "gnarled_root_cluster",
+    valid_anchor_kinds: ["prop"],
+    required_tags: ["ground", "magical"],
+    size: [2.4, 1.6, 2.4],
+    color: "#5a412c",
+    budget_points: 2,
+  },
+  {
+    prop_id: "hanging_vine_bundle",
+    valid_anchor_kinds: ["prop"],
+    required_tags: ["hanging"],
+    size: [0.4, 3.8, 0.4],
+    color: "#4f8f5c",
+    budget_points: 1,
+  },
+  {
+    prop_id: "roof_antenna_tall",
+    valid_anchor_kinds: ["prop"],
+    required_tags: ["hanging", "focal", "elevated"],
+    size: [1.4, 3.6, 1.4],
+    color: "#7a8498",
+    budget_points: 2,
+  },
+  {
+    prop_id: "subway_vent_large",
+    valid_anchor_kinds: ["prop"],
+    required_tags: ["ground", "industrial"],
+    size: [2.2, 1.1, 1.6],
+    color: "#6e7480",
+    budget_points: 1,
+  },
+  {
+    prop_id: "neon_kiosk_terminal",
+    valid_anchor_kinds: ["prop"],
+    required_tags: ["ground", "focal", "neon"],
+    size: [1.8, 2.2, 1.4],
+    color: "#42d7ff",
+    budget_points: 2,
+  },
+    {
+    prop_id: "wooden_signpost",
+    valid_anchor_kinds: ["prop"],
+    required_tags: ["ground", "path_edge"],
+    size: [1.2, 2.2, 0.2],
+    color: "#7a5a38",
+    budget_points: 1,
+  },
+  {
+    prop_id: "camp_supply_stack",
+    valid_anchor_kinds: ["prop"],
+    required_tags: ["ground", "path_edge"],
+    size: [1.4, 1.2, 1.2],
+    color: "#8a6b48",
+    budget_points: 1,
+  },
+  {
+    prop_id: "great_hall_table",
+    valid_anchor_kinds: ["prop"],
+    required_tags: ["ground", "conversation", "indoor"],
+    size: [4.2, 1.2, 1.6],
+    color: "#6e4a31",
+    budget_points: 3,
+  },
+  {
+    prop_id: "iron_gate_frame",
+    valid_anchor_kinds: ["prop"],
+    required_tags: ["hanging", "wall"],
+    size: [2.4, 3.4, 0.4],
+    color: "#6b7078",
+    budget_points: 2,
+  },
+  {
+    prop_id: "plaza_wayfinding_sign",
+    valid_anchor_kinds: ["prop"],
+    required_tags: ["ground", "focal", "neon"],
+    size: [2.2, 2.8, 0.3],
+    color: "#4ad9ff",
+    budget_points: 2,
+  },
+  {
+    prop_id: "shop_counter_neon",
+    valid_anchor_kinds: ["prop"],
+    required_tags: ["ground", "conversation", "indoor"],
+    size: [3.8, 1.4, 1.2],
+    color: "#ff4ca8",
+    budget_points: 3,
+  },
+  {
+    prop_id: "classroom_study_desk",
+    valid_anchor_kinds: ["prop"],
+    required_tags: ["ground", "focal", "indoor"],
+    size: [2.4, 1.3, 1.2],
+    color: "#7a593c",
+    budget_points: 2,
+  },
+  {
+    prop_id: "tall_archive_shelf",
+    valid_anchor_kinds: ["prop"],
+    required_tags: ["ground", "focal", "magical"],
+    size: [2.4, 3.4, 0.8],
+    color: "#5d4e80",
+    budget_points: 2,
+  },
 ];
 
 const moduleRenderRecipes: Record<string, ModuleRenderRecipe> = {
@@ -1336,6 +2231,136 @@ academy_observatory_F: {
   atmosphere_preset_id: "academy_arcane",
   params: { radius: 7, height: 14, variant: "academy_observatory" },
 },
+  forest_bridge_G: {
+    template_id: "bridge",
+    theme_variant: "forest",
+    surface_id: "dirt_path",
+    atmosphere_preset_id: "forest_moonlit",
+    params: { width: 18, depth: 8, variant: "forest_bridge" },
+    scatter_layers: [
+      { kind: "trees", density: 8, zone: "edge" },
+      { kind: "rocks", density: 4, zone: "perimeter" },
+    ],
+  },
+
+  forest_shrine_H: {
+    template_id: "chamber",
+    theme_variant: "forest",
+    surface_id: "ruins_stone",
+    atmosphere_preset_id: "forest_moonlit",
+    params: { width: 16, depth: 16, variant: "forest_shrine" },
+    embedded_lights: [{ kind: "magic", anchor_ids: ["anchor_obelisk_02"], intensity: 1.1 }],
+  },
+
+  castle_gatehouse_G: {
+    template_id: "archway",
+    theme_variant: "castle",
+    surface_id: "castle_stone",
+    atmosphere_preset_id: "castle_torchlit",
+    params: { width: 14, depth: 10, variant: "castle_gatehouse" },
+    embedded_lights: [{ kind: "torch", anchor_ids: ["anchor_brazier_gate"], intensity: 1.0 }],
+  },
+
+  castle_throne_H: {
+    template_id: "room",
+    theme_variant: "castle",
+    surface_id: "castle_stone",
+    atmosphere_preset_id: "castle_torchlit",
+    params: { width: 18, depth: 16, variant: "castle_throne" },
+  },
+
+  city_arcade_G: {
+    template_id: "room",
+    theme_variant: "neon",
+    surface_id: "neon_asphalt",
+    atmosphere_preset_id: "neon_midnight",
+    params: { width: 18, depth: 16, variant: "city_arcade" },
+    embedded_lights: [{ kind: "neon", anchor_ids: ["anchor_sign_07"], intensity: 1.8 }],
+  },
+
+  city_fire_escape_H: {
+    template_id: "stairs",
+    theme_variant: "neon",
+    surface_id: "neon_asphalt",
+    atmosphere_preset_id: "neon_midnight",
+    params: { width: 8, depth: 18, variant: "city_fire_escape" },
+  },
+
+  academy_duel_ring_G: {
+    template_id: "platform_round",
+    theme_variant: "academy",
+    surface_id: "academy_stone",
+    atmosphere_preset_id: "academy_arcane",
+    params: { radius: 7, variant: "academy_duel_ring" },
+    embedded_lights: [{ kind: "magic", anchor_ids: ["anchor_orb_01"], intensity: 1.2 }],
+  },
+
+  academy_study_H: {
+    template_id: "room",
+    theme_variant: "academy",
+    surface_id: "library_floor",
+    atmosphere_preset_id: "academy_arcane",
+    params: { width: 16, depth: 14, variant: "academy_study" },
+    scatter_layers: [{ kind: "bookshelves", density: 2, zone: "perimeter" }],
+  },
+    forest_crossroads_I: {
+    template_id: "clearing",
+    theme_variant: "forest",
+    surface_id: "forest_ground",
+    atmosphere_preset_id: "forest_moonlit",
+    params: { radius: 10, variant: "forest_crossroads" },
+    scatter_layers: [
+      { kind: "trees", density: 16, zone: "perimeter" },
+      { kind: "rocks", density: 6, zone: "edge" },
+    ],
+  },
+
+  forest_camp_J: {
+    template_id: "clearing",
+    theme_variant: "forest",
+    surface_id: "forest_ground",
+    atmosphere_preset_id: "forest_moonlit",
+    params: { radius: 9, variant: "forest_camp" },
+    scatter_layers: [
+      { kind: "trees", density: 12, zone: "perimeter" },
+      { kind: "mushrooms", density: 4, zone: "edge" },
+    ],
+  },
+
+  castle_great_hall_I: {
+    template_id: "room",
+    theme_variant: "castle",
+    surface_id: "castle_stone",
+    atmosphere_preset_id: "castle_torchlit",
+    params: { width: 24, depth: 20, variant: "castle_great_hall" },
+  },
+
+  city_intersection_I: {
+    template_id: "plaza",
+    theme_variant: "neon",
+    surface_id: "neon_asphalt",
+    atmosphere_preset_id: "neon_midnight",
+    params: { width: 22, depth: 22, variant: "city_intersection" },
+    scatter_layers: [{ kind: "neon_panels", density: 5, zone: "edge" }],
+  },
+
+  city_shop_interior_J: {
+    template_id: "room",
+    theme_variant: "neon",
+    surface_id: "neon_asphalt",
+    atmosphere_preset_id: "neon_midnight",
+    params: { width: 16, depth: 14, variant: "city_shop_interior" },
+    embedded_lights: [{ kind: "neon", anchor_ids: ["anchor_sign_shop"], intensity: 1.6 }],
+  },
+
+  academy_classroom_I: {
+    template_id: "room",
+    theme_variant: "academy",
+    surface_id: "library_floor",
+    atmosphere_preset_id: "academy_arcane",
+    params: { width: 18, depth: 16, variant: "academy_classroom" },
+    scatter_layers: [{ kind: "bookshelves", density: 2, zone: "perimeter" }],
+  },
 };
 
 const propRenderRecipes: Record<string, PropRenderRecipe> = {
@@ -1497,6 +2522,256 @@ hanging_lantern_crystal: {
   emissive: true,
   animated: true,
 },
+  pine_tree: {
+    template_id: "tree",
+    theme_variant: "forest",
+    params: { variant: "pine_tree", canopy_layers: 3 },
+  },
+
+  rock_cluster_mossy: {
+    template_id: "rock_cluster",
+    theme_variant: "forest",
+    params: { variant: "rock_cluster_mossy" },
+  },
+
+  bush_shrub: {
+    template_id: "bush",
+    theme_variant: "forest",
+    params: { variant: "bush_shrub" },
+  },
+
+  castle_banner: {
+    template_id: "banner",
+    theme_variant: "castle",
+    params: { variant: "castle_banner", cloth_drop: 2.2 },
+  },
+
+  round_table_oak: {
+    template_id: "table_round",
+    theme_variant: "castle",
+    params: { variant: "round_table_oak" },
+  },
+
+  long_table_feast: {
+    template_id: "table_long",
+    theme_variant: "castle",
+    params: { variant: "long_table_feast" },
+  },
+
+  wooden_chair: {
+    template_id: "chair",
+    theme_variant: "castle",
+    params: { variant: "wooden_chair" },
+  },
+
+  velvet_couch: {
+    template_id: "couch",
+    theme_variant: "castle",
+    params: { variant: "velvet_couch" },
+  },
+
+  canopy_bed: {
+    template_id: "bed",
+    theme_variant: "castle",
+    params: { variant: "canopy_bed" },
+  },
+
+  oak_wardrobe: {
+    template_id: "wardrobe",
+    theme_variant: "castle",
+    params: { variant: "oak_wardrobe" },
+  },
+
+  arched_window: {
+    template_id: "window_frame",
+    theme_variant: "castle",
+    params: { variant: "arched_window" },
+    emissive: true,
+  },
+
+  stone_doorframe: {
+    template_id: "door_frame",
+    theme_variant: "castle",
+    params: { variant: "stone_doorframe" },
+  },
+
+  woven_rug: {
+    template_id: "rug",
+    theme_variant: "academy",
+    params: { variant: "woven_rug" },
+  },
+
+  iron_cauldron: {
+    template_id: "cauldron",
+    theme_variant: "academy",
+    params: { variant: "iron_cauldron" },
+    emissive: true,
+  },
+
+  blue_potion_bottle: {
+    template_id: "potion_bottle",
+    theme_variant: "academy",
+    params: { variant: "blue_potion_bottle" },
+    emissive: true,
+  },
+
+  writing_desk: {
+    template_id: "desk",
+    theme_variant: "academy",
+    params: { variant: "writing_desk" },
+  },
+
+  stone_fireplace: {
+    template_id: "fireplace",
+    theme_variant: "castle",
+    params: { variant: "stone_fireplace" },
+    emissive: true,
+    animated: true,
+  },
+
+  street_lamp: {
+    template_id: "streetlamp",
+    theme_variant: "neon",
+    params: { variant: "street_lamp" },
+    emissive: true,
+  },
+
+  brass_telescope: {
+    template_id: "telescope",
+    theme_variant: "academy",
+    params: { variant: "brass_telescope" },
+  },
+
+  scholar_globe: {
+    template_id: "globe",
+    theme_variant: "academy",
+    params: { variant: "scholar_globe" },
+  },
+
+  arcane_portal: {
+    template_id: "portal_frame",
+    theme_variant: "academy",
+    params: { variant: "arcane_portal" },
+    emissive: true,
+    animated: true,
+  },
+
+  alley_dumpster: {
+    template_id: "dumpster",
+    theme_variant: "neon",
+    params: { variant: "alley_dumpster" },
+  },
+
+  neon_vending_machine: {
+    template_id: "vending_machine",
+    theme_variant: "neon",
+    params: { variant: "neon_vending_machine" },
+    emissive: true,
+  },
+
+  market_booth_neon: {
+    template_id: "booth",
+    theme_variant: "neon",
+    params: { variant: "market_booth_neon" },
+  },
+
+  tavern_bar_counter: {
+    template_id: "bar_counter",
+    theme_variant: "castle",
+    params: { variant: "tavern_bar_counter" },
+  },
+
+  library_bookshelf: {
+    template_id: "shelf",
+    theme_variant: "castle",
+    params: { variant: "library_bookshelf" },
+  },
+
+  academy_potion_shelf: {
+    template_id: "shelf",
+    theme_variant: "academy",
+    params: { variant: "academy_potion_shelf" },
+  },
+
+  gnarled_root_cluster: {
+    template_id: "root_cluster",
+    theme_variant: "forest",
+    params: { variant: "gnarled_root_cluster" },
+  },
+
+  hanging_vine_bundle: {
+    template_id: "vine",
+    theme_variant: "forest",
+    params: { variant: "hanging_vine_bundle" },
+  },
+
+  roof_antenna_tall: {
+    template_id: "antenna",
+    theme_variant: "neon",
+    params: { variant: "roof_antenna_tall" },
+  },
+
+  subway_vent_large: {
+    template_id: "vent",
+    theme_variant: "neon",
+    params: { variant: "subway_vent_large" },
+  },
+
+  neon_kiosk_terminal: {
+    template_id: "kiosk",
+    theme_variant: "neon",
+    params: { variant: "neon_kiosk_terminal" },
+    emissive: true,
+  },
+    wooden_signpost: {
+    template_id: "sign",
+    theme_variant: "forest",
+    params: { variant: "wooden_signpost" },
+  },
+
+  camp_supply_stack: {
+    template_id: "crate",
+    theme_variant: "forest",
+    params: { variant: "camp_supply_stack" },
+  },
+
+  great_hall_table: {
+    template_id: "table_long",
+    theme_variant: "castle",
+    params: { variant: "great_hall_table" },
+  },
+
+  iron_gate_frame: {
+    template_id: "door_frame",
+    theme_variant: "castle",
+    params: { variant: "iron_gate_frame" },
+  },
+
+  plaza_wayfinding_sign: {
+    template_id: "sign",
+    theme_variant: "neon",
+    params: { variant: "plaza_wayfinding_sign" },
+    emissive: true,
+  },
+
+  shop_counter_neon: {
+    template_id: "bar_counter",
+    theme_variant: "neon",
+    params: { variant: "shop_counter_neon" },
+    emissive: true,
+  },
+
+  classroom_study_desk: {
+    template_id: "desk",
+    theme_variant: "academy",
+    params: { variant: "classroom_study_desk" },
+  },
+
+  tall_archive_shelf: {
+    template_id: "shelf",
+    theme_variant: "academy",
+    params: { variant: "tall_archive_shelf" },
+  },
 };
 
 function getModuleRenderRecipe(moduleId: string): ModuleRenderRecipe {
@@ -1621,6 +2896,235 @@ function derivePropRuntimeProfile(prop: {
   return {
     interaction_tags: prop.required_tags,
   };
+}
+
+function titleCaseFromKey(key: string): string {
+  return key
+    .split("_")
+    .map((segment) => segment.charAt(0).toUpperCase() + segment.slice(1))
+    .join(" ");
+}
+
+function numericParamControl(
+  key: string,
+  target_kind: VisualControlSpec["target_kind"],
+): VisualControlSpec {
+  return {
+    key,
+    label: titleCaseFromKey(key),
+    description: `Adjust ${key.replaceAll("_", " ")} for this ${target_kind}.`,
+    target_kind,
+    value_type: "number",
+  };
+}
+
+const commonModuleVisualControls: VisualControlSpec[] = [
+  {
+    key: "rotation",
+    label: "Rotation",
+    description: "Adjust the module recipe rotation in radians.",
+    target_kind: "module",
+    value_type: "vector3",
+  },
+  {
+    key: "size",
+    label: "Size",
+    description: "Adjust the rendered module footprint dimensions.",
+    target_kind: "module",
+    value_type: "vector3",
+  },
+  {
+    key: "surface_id",
+    label: "Surface Material",
+    description: "Override the module surface material token.",
+    target_kind: "module",
+    value_type: "string",
+  },
+  {
+    key: "base_color",
+    label: "Base Color",
+    description: "Override the primary module material color.",
+    target_kind: "module",
+    value_type: "color",
+  },
+  {
+    key: "accent_color",
+    label: "Accent Color",
+    description: "Override the secondary module accent color.",
+    target_kind: "module",
+    value_type: "color",
+  },
+  {
+    key: "scatter_density_multiplier",
+    label: "Scatter Density Multiplier",
+    description: "Scale decorative scatter density for this module.",
+    target_kind: "module",
+    value_type: "number",
+    min: 0,
+    max: 3,
+    step: 0.1,
+  },
+];
+
+const commonPropVisualControls: VisualControlSpec[] = [
+  {
+    key: "world_position",
+    label: "World Position",
+    description: "Adjust the prop world position directly.",
+    target_kind: "prop",
+    value_type: "vector3",
+  },
+  {
+    key: "anchor_offset",
+    label: "Anchor Offset",
+    description: "Nudge the prop relative to its anchor.",
+    target_kind: "prop",
+    value_type: "vector3",
+  },
+  {
+    key: "rotation",
+    label: "Rotation",
+    description: "Adjust the prop rotation in radians.",
+    target_kind: "prop",
+    value_type: "vector3",
+  },
+  {
+    key: "scale",
+    label: "Scale",
+    description: "Adjust the prop render scale.",
+    target_kind: "prop",
+    value_type: "vector3",
+  },
+  {
+    key: "base_color",
+    label: "Base Color",
+    description: "Override the prop primary material color.",
+    target_kind: "prop",
+    value_type: "color",
+  },
+  {
+    key: "accent_color",
+    label: "Accent Color",
+    description: "Override the prop accent color.",
+    target_kind: "prop",
+    value_type: "color",
+  },
+  {
+    key: "emissive_color",
+    label: "Emissive Color",
+    description: "Adjust the glow color for emissive props.",
+    target_kind: "prop",
+    value_type: "color",
+  },
+  {
+    key: "emissive_intensity",
+    label: "Emissive Intensity",
+    description: "Adjust the glow intensity for emissive props.",
+    target_kind: "prop",
+    value_type: "number",
+    min: 0,
+    max: 5,
+    step: 0.1,
+  },
+];
+
+const commonLightVisualControls: VisualControlSpec[] = [
+  {
+    key: "position",
+    label: "Position",
+    description: "Adjust the light position.",
+    target_kind: "light",
+    value_type: "vector3",
+  },
+  {
+    key: "color",
+    label: "Color",
+    description: "Adjust the light color.",
+    target_kind: "light",
+    value_type: "color",
+  },
+  {
+    key: "intensity",
+    label: "Intensity",
+    description: "Adjust the light intensity.",
+    target_kind: "light",
+    value_type: "number",
+    min: 0,
+    max: 8,
+    step: 0.1,
+  },
+  {
+    key: "distance",
+    label: "Distance",
+    description: "Adjust the light reach distance.",
+    target_kind: "light",
+    value_type: "number",
+    min: 1,
+    max: 20,
+    step: 0.5,
+  },
+];
+
+const atmosphereVisualControls: VisualControlSpec[] = [
+  {
+    key: "skybox",
+    label: "Skybox",
+    description: "Adjust the skybox preset.",
+    target_kind: "atmosphere",
+    value_type: "string",
+  },
+  {
+    key: "lighting",
+    label: "Lighting",
+    description: "Adjust the lighting preset.",
+    target_kind: "atmosphere",
+    value_type: "string",
+  },
+  {
+    key: "fog_density",
+    label: "Fog Density",
+    description: "Adjust atmosphere fog density.",
+    target_kind: "atmosphere",
+    value_type: "number",
+    min: 0,
+    max: 1,
+    step: 0.05,
+  },
+  {
+    key: "ambient_audio",
+    label: "Ambient Audio",
+    description: "Adjust the ambient audio preset.",
+    target_kind: "atmosphere",
+    value_type: "string",
+  },
+];
+
+export function getModuleSupportedVisualControls(moduleId: string): VisualControlSpec[] {
+  const recipe = getModuleRenderRecipe(moduleId);
+  const declared = recipe.supported_visual_controls ?? [];
+  const numericParams = Object.entries(recipe.params)
+    .filter(([, value]) => typeof value === "number")
+    .map(([key]) => numericParamControl(key, "module"));
+
+  return [...commonModuleVisualControls, ...numericParams, ...declared];
+}
+
+export function getPropSupportedVisualControls(propId: string): VisualControlSpec[] {
+  const recipe = getPropRenderRecipe(propId);
+  const declared = recipe.supported_visual_controls ?? [];
+  const numericParams = Object.entries(recipe.params)
+    .filter(([, value]) => typeof value === "number")
+    .map(([key]) => numericParamControl(key, "prop"));
+
+  return [...commonPropVisualControls, ...numericParams, ...declared];
+}
+
+export function getLightSupportedVisualControls(): VisualControlSpec[] {
+  return commonLightVisualControls;
+}
+
+export function getAtmosphereSupportedVisualControls(): VisualControlSpec[] {
+  return atmosphereVisualControls;
 }
 
 export const moduleCatalog: ModuleCatalogEntry[] = baseModuleCatalog.map((module) => ({

@@ -1,5 +1,9 @@
 import {
   defaultSceneRegistry,
+  getAtmosphereSupportedVisualControls,
+  getLightSupportedVisualControls,
+  getModuleSupportedVisualControls,
+  getPropSupportedVisualControls,
   type ModuleAnchorDefinition,
   type ModuleCatalogEntry,
   type SceneRegistry,
@@ -124,12 +128,12 @@ function footprintBounds(
   const halfX = (module.size[0] * moduleRef.transform.scale[0]) / 2;
   const halfZ = (module.size[2] * moduleRef.transform.scale[2]) / 2;
 
-  const corners: Array<[number, number, number]> = [
+  const corners = ([
     [-halfX, 0, -halfZ],
     [halfX, 0, -halfZ],
     [-halfX, 0, halfZ],
     [halfX, 0, halfZ],
-  ].map((corner) => transformPoint(corner, moduleRef.transform));
+  ] as Array<[number, number, number]>).map((corner) => transformPoint(corner, moduleRef.transform));
 
   return {
     minX: Math.min(...corners.map((c) => c[0])),
@@ -154,6 +158,38 @@ function estimateBudget(draft: SceneSpecDraft, registry: SceneRegistry): BudgetR
     total_points: modulePoints + propPoints,
     max_budget_points: draft.constraints.max_budget_points,
   };
+}
+
+function collectExpectedLightNodeIds(
+  draft: SceneSpecDraft,
+  instanceToModule: Map<string, ModuleCatalogEntry>,
+): Set<string> {
+  const ids = new Set<string>();
+
+  for (const moduleRef of draft.layout.modules) {
+    const module = instanceToModule.get(moduleRef.instance_id);
+    if (!module?.render_recipe.embedded_lights?.length) {
+      continue;
+    }
+
+    module.render_recipe.embedded_lights.forEach((lightSpec, lightIndex) => {
+      let positionCount = 0;
+
+      for (const anchorId of lightSpec.anchor_ids ?? []) {
+        if (module.anchors.some((anchor) => anchor.id === anchorId)) {
+          ids.add(`light:${moduleRef.instance_id}:${lightIndex}:${positionCount}`);
+          positionCount += 1;
+        }
+      }
+
+      for (const _ of lightSpec.local_positions ?? []) {
+        ids.add(`light:${moduleRef.instance_id}:${lightIndex}:${positionCount}`);
+        positionCount += 1;
+      }
+    });
+  }
+
+  return ids;
 }
 
 export function validateSceneSpec(
@@ -480,6 +516,119 @@ export function validateSceneSpec(
 
     occupiedAnchorRefs.add(propRef.anchor_ref);
   });
+
+  const expectedModuleNodeIds = new Set(draft.layout.modules.map((moduleRef) => `module:${moduleRef.instance_id}`));
+  const expectedPropNodeIds = new Set(draft.props.map((propRef) => `prop:${propRef.anchor_ref}`));
+  const expectedLightNodeIds = collectExpectedLightNodeIds(draft, instanceToModule);
+  const allowedAtmosphereControls = new Set(
+    getAtmosphereSupportedVisualControls().map((control) => control.key),
+  );
+
+  draft.visual_overrides.module_overrides.forEach((override, index) => {
+    if (!expectedModuleNodeIds.has(override.node_id)) {
+      issues.push(
+        issue(
+          "VISUAL_OVERRIDE_TARGET_NOT_FOUND",
+          `Module visual override target '${override.node_id}' does not exist in this draft.`,
+          ["visual_overrides", "module_overrides", String(index), "node_id"],
+        ),
+      );
+      return;
+    }
+
+    const instanceId = override.node_id.replace(/^module:/, "");
+    const moduleRef = draft.layout.modules.find((entry) => entry.instance_id === instanceId);
+    const supportedKeys = new Set(
+      moduleRef
+        ? getModuleSupportedVisualControls(moduleRef.module_id).map((control) => control.key)
+        : [],
+    );
+
+    for (const key of Object.keys(override.params)) {
+      if (!supportedKeys.has(key)) {
+        issues.push(
+          issue(
+            "VISUAL_PARAM_UNSUPPORTED",
+            `Visual parameter '${key}' is not supported for module override '${override.node_id}'.`,
+            ["visual_overrides", "module_overrides", String(index), "params", key],
+          ),
+        );
+      }
+    }
+  });
+
+  draft.visual_overrides.prop_overrides.forEach((override, index) => {
+    if (!expectedPropNodeIds.has(override.node_id)) {
+      issues.push(
+        issue(
+          "VISUAL_OVERRIDE_TARGET_NOT_FOUND",
+          `Prop visual override target '${override.node_id}' does not exist in this draft.`,
+          ["visual_overrides", "prop_overrides", String(index), "node_id"],
+        ),
+      );
+      return;
+    }
+
+    const anchorRef = override.node_id.replace(/^prop:/, "");
+    const propRef = draft.props.find((entry) => entry.anchor_ref === anchorRef);
+    const supportedKeys = new Set(
+      propRef
+        ? getPropSupportedVisualControls(propRef.prop_id).map((control) => control.key)
+        : [],
+    );
+
+    for (const key of Object.keys(override.params)) {
+      if (!supportedKeys.has(key)) {
+        issues.push(
+          issue(
+            "VISUAL_PARAM_UNSUPPORTED",
+            `Visual parameter '${key}' is not supported for prop override '${override.node_id}'.`,
+            ["visual_overrides", "prop_overrides", String(index), "params", key],
+          ),
+        );
+      }
+    }
+  });
+
+  draft.visual_overrides.light_overrides.forEach((override, index) => {
+    if (!expectedLightNodeIds.has(override.node_id)) {
+      issues.push(
+        issue(
+          "VISUAL_OVERRIDE_TARGET_NOT_FOUND",
+          `Light visual override target '${override.node_id}' does not exist for this draft.`,
+          ["visual_overrides", "light_overrides", String(index), "node_id"],
+        ),
+      );
+      return;
+    }
+
+    const supportedKeys = new Set(getLightSupportedVisualControls().map((control) => control.key));
+    for (const key of Object.keys(override).filter((entry) => entry !== "node_id")) {
+      if (!supportedKeys.has(key)) {
+        issues.push(
+          issue(
+            "VISUAL_PARAM_UNSUPPORTED",
+            `Light visual override key '${key}' is not supported for '${override.node_id}'.`,
+            ["visual_overrides", "light_overrides", String(index), key],
+          ),
+        );
+      }
+    }
+  });
+
+  if (draft.visual_overrides.atmosphere_override) {
+    for (const key of Object.keys(draft.visual_overrides.atmosphere_override)) {
+      if (!allowedAtmosphereControls.has(key)) {
+        issues.push(
+          issue(
+            "VISUAL_PARAM_UNSUPPORTED",
+            `Atmosphere override key '${key}' is not supported.`,
+            ["visual_overrides", "atmosphere_override", key],
+          ),
+        );
+      }
+    }
+  }
 
   const moduleEntries = draft.layout.modules
     .map((moduleRef) => ({

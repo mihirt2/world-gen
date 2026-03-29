@@ -23,7 +23,7 @@ const validDraft: SceneSpecDraft = {
         module_id: "forest_clearing_B",
         instance_id: "m2",
         transform: {
-          position: [0, 0, -18],
+          position: [0, 0, -15],
           rotation: [0, 0, 0],
           scale: [1, 1, 1],
         },
@@ -54,6 +54,11 @@ const validDraft: SceneSpecDraft = {
     max_budget_points: 20,
     interaction_radius: 3,
   },
+  visual_overrides: {
+    module_overrides: [],
+    prop_overrides: [],
+    light_overrides: [],
+  },
 };
 
 describe("planning tools", () => {
@@ -72,8 +77,7 @@ describe("planning tools", () => {
       throw new Error("Expected list_modules result.");
     }
 
-    expect(result.modules).toHaveLength(1);
-    expect(result.modules[0]?.module_id).toBe("forest_path_A");
+    expect(result.modules.some((module) => module.module_id === "forest_path_A")).toBe(true);
   });
 
   it("validates drafts through the bounded tool surface", () => {
