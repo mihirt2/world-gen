@@ -6,9 +6,16 @@ interface ControlsHUDProps {
   mode: 'orbit' | 'fps';
   hideWhenTalking?: boolean;
   activeConversation?: boolean;
+  visible?: boolean;
 }
 
-export function ControlsHUD({ mode, hideWhenTalking, activeConversation }: ControlsHUDProps) {
+export function ControlsHUD({
+  mode,
+  hideWhenTalking,
+  activeConversation,
+  visible = true,
+}: ControlsHUDProps) {
+  if (!visible) return null;
   if (hideWhenTalking && activeConversation) return null;
 
   return (
@@ -34,7 +41,7 @@ export function ControlsHUD({ mode, hideWhenTalking, activeConversation }: Contr
           <>
             <p>
               <span className="text-white/90 font-mono">W A S D</span>
-              <span className="text-white/50"> &nbsp;Move&nbsp;&nbsp;&nbsp;</span>
+              <span className="text-white/50"> / arrows &nbsp;Move&nbsp;&nbsp;&nbsp;</span>
               <span className="text-white/90 font-mono">Mouse</span>
               <span className="text-white/50"> &nbsp;Look</span>
             </p>

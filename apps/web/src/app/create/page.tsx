@@ -5,7 +5,6 @@ import { Canvas } from '@react-three/fiber';
 import { useThree } from '@react-three/fiber';
 import { OrbitControls, Environment, Grid } from '@react-three/drei';
 import * as THREE from 'three';
-import Link from 'next/link';
 import type {
   CompiledSceneManifest,
   ReasonerReview,
@@ -14,7 +13,24 @@ import type {
   VisualReviewHistoryEntry,
   VisualViewCapture,
 } from '@world-gen/scene-schema';
+import { NPCManager } from '@/components/npc/NPCManager';
 import { WorldModuleRenderer } from '@/components/scene/WorldModuleRenderer';
+import { ControlsHUD } from '@/components/ui/ControlsHUD';
+import { DialogueOverlay } from '@/components/ui/DialogueOverlay';
+import { SceneTitle } from '@/components/ui/SceneTitle';
+import { buildDialogueContext } from '@/lib/actor/dialogueContext';
+import {
+  buildSceneTags,
+  buildWorldFacts,
+  formatSceneTitle,
+  planCharacterSpawns,
+  resolvePromptCharacters,
+} from '@/lib/character/inventory';
+import type { CharacterSpawnConfig } from '@/lib/character/spawnPlan';
+import { useCharacterStore } from '@/lib/character/store';
+import type { ActorTurn, CharacterMemory, DialogueTurn } from '@/lib/character/types';
+import { cancelSpeech, speakTextMock } from '@/lib/voice/azureSpeech';
+import { getArchetype } from '@/lib/character/archetypes';
 import { buildSceneCaptureViews } from '@/lib/scene/captureViews';
 import {
   PlannerDebugDrawer,
@@ -177,6 +193,15 @@ function buildReviewSignature(
   });
 }
 
+function createEmptyMemory(instanceId: string): CharacterMemory {
+  return {
+    instanceId,
+    entries: [],
+    summary: '',
+    lastSummarizedAt: 0,
+  };
+}
+
 export default function CreatePage() {
   const [prompt, setPrompt] = useState('');
   const [pageState, setPageState] = useState<PageState>('idle');
@@ -194,6 +219,71 @@ export default function CreatePage() {
   const captureStartedRef = useRef(false);
   const reviewLoopStartedAtRef = useRef(0);
   const reviewHistoryRef = useRef<VisualReviewHistoryEntry[]>([]);
+  const [characterSpawns, setCharacterSpawns] = useState<CharacterSpawnConfig[]>([]);
+  const [missingCharacterMentions, setMissingCharacterMentions] = useState<string[]>([]);
+
+  const {
+    characters,
+    dialogueHistory,
+    memory,
+    activeInteractionId,
+    setActiveInteraction,
+    addDialogueTurn,
+    applyActorTurn,
+    applyVisemeEvent,
+    clearBlendshapes,
+    setListening,
+    setSpeaking,
+    updateMemorySummary,
+    resetWorldState,
+  } = useCharacterStore();
+
+  const activeId = activeInteractionId;
+
+  const resetSpeechState = useCallback(() => {
+    cancelSpeech();
+    const state = useCharacterStore.getState();
+    Object.keys(state.characters).forEach((instanceId) => {
+      state.setSpeaking(instanceId, false);
+      state.setListening(instanceId, false);
+      state.clearBlendshapes(instanceId);
+    });
+  }, []);
+
+  const syncCharacterLayer = useCallback((nextManifest: CompiledSceneManifest | null) => {
+    if (!nextManifest) {
+      setCharacterSpawns([]);
+      setMissingCharacterMentions([]);
+      return;
+    }
+
+    const resolution = resolvePromptCharacters(prompt.trim());
+    setCharacterSpawns(planCharacterSpawns(nextManifest, resolution.knownCharacters));
+    setMissingCharacterMentions(resolution.missingCharacterMentions);
+  }, [prompt]);
+
+  useEffect(() => {
+    const handler = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      resetSpeechState();
+      setActiveInteraction(null);
+    };
+
+    window.addEventListener('keydown', handler);
+    return () => window.removeEventListener('keydown', handler);
+  }, [resetSpeechState, setActiveInteraction]);
+
+  useEffect(() => () => resetSpeechState(), [resetSpeechState]);
+
+  const syncGeneratedScene = useCallback((
+    nextManifest: CompiledSceneManifest | null,
+    nextDraft: SceneSpecDraft | null,
+  ) => {
+    setManifest(nextManifest);
+    setDraft(nextDraft);
+    syncCharacterLayer(nextManifest);
+    setReviewLoopEnabled(Boolean(nextManifest));
+  }, [syncCharacterLayer]);
 
   const handleCapture = useCallback(async (captures: VisualViewCapture[]) => {
     if (!manifest || !draft || captureStartedRef.current || !reviewLoopEnabled) return;
@@ -292,8 +382,7 @@ export default function CreatePage() {
       const seerSatisfied = !data.seer_report.should_revise;
       const reasonerSatisfied = reasonerReview?.satisfied ?? seerSatisfied;
 
-      setManifest(revisedManifest);
-      setDraft(revisedDraft);
+      syncGeneratedScene(revisedManifest, revisedDraft);
 
       if (Date.now() - reviewLoopStartedAtRef.current > VISUAL_REVIEW_LOOP_TIMEOUT_MS) {
         setReviewLoopEnabled(false);
@@ -330,7 +419,140 @@ export default function CreatePage() {
     } finally {
       captureStartedRef.current = false;
     }
-  }, [draft, manifest, prompt, reviewLoopEnabled]);
+  }, [draft, manifest, prompt, reviewLoopEnabled, syncGeneratedScene]);
+
+  const handleInteract = useCallback((instanceId: string) => {
+    if (activeId && activeId !== instanceId) {
+      resetSpeechState();
+    }
+    setActiveInteraction(instanceId);
+  }, [activeId, resetSpeechState, setActiveInteraction]);
+
+  const handlePlayerInput = useCallback(async (text: string, instanceId: string) => {
+    const character = characters[instanceId];
+    const currentManifest = manifest;
+    if (!character || !currentManifest) return;
+
+    resetSpeechState();
+
+    const playerTurn: DialogueTurn = {
+      role: 'player',
+      text,
+      timestamp: Date.now(),
+    };
+    addDialogueTurn(instanceId, playerTurn);
+    setListening(instanceId, true);
+
+    try {
+      const currentMemory = memory[instanceId] ?? createEmptyMemory(instanceId);
+      const context = buildDialogueContext(
+        character,
+        dialogueHistory[instanceId] ?? [],
+        currentMemory,
+        text,
+        buildWorldFacts(prompt, currentManifest),
+        buildSceneTags(prompt, currentManifest),
+      );
+
+      const response = await fetch('/api/actor-turn', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          context,
+          memory: currentMemory,
+          turnIndex: (dialogueHistory[instanceId]?.length ?? 0) + 2,
+        }),
+      });
+      const payload = await response.json().catch(() => null);
+      if (!response.ok || !payload?.turn) {
+        throw new Error(
+          payload && typeof payload.error === 'string'
+            ? payload.error
+            : `Actor API error: ${response.status}`,
+        );
+      }
+
+      const { turn, memorySummary } = payload as {
+        turn: ActorTurn;
+        memorySummary?: { summary: string; lastSummarizedAt: number } | null;
+      };
+
+      setListening(instanceId, false);
+      applyActorTurn(instanceId, turn);
+      addDialogueTurn(instanceId, {
+        role: 'npc',
+        text: turn.spoken_text,
+        emotion: turn.emotion,
+        timestamp: Date.now(),
+      });
+
+      if (memorySummary) {
+        updateMemorySummary(instanceId, memorySummary.summary, memorySummary.lastSummarizedAt);
+      }
+
+      const archetype = getArchetype(character.archetypeId);
+      const voiceName = character.voiceProfileId ?? archetype.voiceProfileId;
+      const hasAzureKey = Boolean(process.env.NEXT_PUBLIC_AZURE_SPEECH_KEY);
+      const hasAzureRegion = Boolean(process.env.NEXT_PUBLIC_AZURE_SPEECH_REGION);
+
+      if (hasAzureKey && hasAzureRegion) {
+        const { speakText } = await import('@/lib/voice/azureSpeech');
+        await speakText(turn.spoken_text, {
+          voiceName,
+          onStart: () => setSpeaking(instanceId, true),
+          onViseme: (event) => applyVisemeEvent(instanceId, event),
+          onComplete: () => {
+            setSpeaking(instanceId, false);
+            clearBlendshapes(instanceId);
+          },
+          onError: () => {
+            setSpeaking(instanceId, false);
+            clearBlendshapes(instanceId);
+          },
+        });
+      } else {
+        await speakTextMock(turn.spoken_text, {
+          voiceName,
+          onStart: () => setSpeaking(instanceId, true),
+          onComplete: () => {
+            setSpeaking(instanceId, false);
+            clearBlendshapes(instanceId);
+          },
+          onError: () => {
+            setSpeaking(instanceId, false);
+            clearBlendshapes(instanceId);
+          },
+        });
+      }
+    } catch (error) {
+      console.error('[create] actor turn failed', error);
+      setListening(instanceId, false);
+      setSpeaking(instanceId, false);
+      clearBlendshapes(instanceId);
+      addDialogueTurn(instanceId, {
+        role: 'npc',
+        text:
+          error instanceof Error
+            ? `[Error: ${error.message}]`
+            : '[Error: actor response failed]',
+        timestamp: Date.now(),
+      });
+    }
+  }, [
+    addDialogueTurn,
+    applyActorTurn,
+    applyVisemeEvent,
+    characters,
+    clearBlendshapes,
+    dialogueHistory,
+    manifest,
+    memory,
+    prompt,
+    resetSpeechState,
+    setListening,
+    setSpeaking,
+    updateMemorySummary,
+  ]);
 
   // Elapsed timer during loading
   useEffect(() => {
@@ -344,6 +566,9 @@ export default function CreatePage() {
   const handleBuild = useCallback(async () => {
     if (!prompt.trim() || pageState === 'loading') return;
 
+    resetSpeechState();
+    resetWorldState();
+    setActiveInteraction(null);
     setPageState('loading');
     setManifest(null);
     setDraft(null);
@@ -354,6 +579,8 @@ export default function CreatePage() {
     setSeerStatus(null);
     setCaptureCycle(0);
     setReviewLoopEnabled(false);
+    setCharacterSpawns([]);
+    setMissingCharacterMentions([]);
     setBuildStartTime(Date.now());
     setElapsed(0);
     captureStartedRef.current = false;
@@ -383,8 +610,7 @@ export default function CreatePage() {
           return;
         }
         const m = data.compiled_manifest ?? null;
-        setManifest(m);
-        setDraft(data.director_turn?.draft ?? null);
+        syncGeneratedScene(m, data.director_turn?.draft ?? null);
         setPageState('result');
         return;
       }
@@ -430,8 +656,7 @@ export default function CreatePage() {
       if (finalResponse) {
         setPlannerResponse(finalResponse);
         const m = finalResponse.compiled_manifest ?? null;
-        setManifest(m);
-        setDraft(finalResponse.director_turn?.draft ?? null);
+        syncGeneratedScene(m, finalResponse.director_turn?.draft ?? null);
 
         if (finalResponse.feedback_critique) {
           setFeedback({
@@ -451,29 +676,65 @@ export default function CreatePage() {
       setErrorMsg(err instanceof Error ? err.message : 'Unknown error');
       setPageState('error');
     }
-  }, [prompt, pageState]);
+  }, [
+    pageState,
+    prompt,
+    resetSpeechState,
+    resetWorldState,
+    setActiveInteraction,
+    syncGeneratedScene,
+  ]);
+
+  const sceneTitle = formatSceneTitle(prompt, manifest);
+  const sceneSubtitle =
+    characterSpawns.length > 0
+      ? 'Click a character to talk'
+      : 'Orbit to inspect the generated world';
+  const knownCharacterSummary = characterSpawns
+    .map((spawn) => spawn.displayName ?? spawn.instanceId)
+    .join(', ');
 
   return (
     <main
       className="w-screen h-screen relative overflow-hidden"
       style={{ background: '#050510' }}
     >
-      {/* Back link */}
-      <Link
-        href="/"
-        className="absolute top-4 left-4 z-20 text-white/40 hover:text-white/80 text-sm transition-colors"
-      >
-        ← Back
-      </Link>
+      <div className="absolute top-4 left-4 z-20 flex items-center gap-3">
+        <div className="rounded-full border border-white/10 bg-black/45 px-3 py-1.5 text-xs uppercase tracking-[0.28em] text-white/60 backdrop-blur-sm">
+          World Studio
+        </div>
+        {pageState !== 'loading' && (
+          <button
+            type="button"
+            onClick={() => {
+              resetSpeechState();
+              resetWorldState();
+              setActiveInteraction(null);
+              setPageState('idle');
+              setManifest(null);
+              setDraft(null);
+              setPlannerResponse(null);
+              setCharacterSpawns([]);
+              setMissingCharacterMentions([]);
+              setSeerStatus(null);
+            }}
+            className="rounded-full border border-white/10 bg-black/45 px-3 py-1.5 text-xs text-white/70 transition hover:bg-black/65"
+          >
+            New Prompt
+          </button>
+        )}
+      </div>
 
       {/* ── IDLE / ERROR: prompt input ── */}
       {(pageState === 'idle' || pageState === 'error') && (
         <div className="absolute inset-0 flex flex-col items-center justify-center z-10 px-6">
-          <h1 className="text-4xl font-bold text-white mb-2 tracking-tight">
-            Build Your World
+          <h1 className="text-4xl font-bold text-white mb-2 tracking-tight md:text-5xl">
+            Generate A World You Can Talk To
           </h1>
-          <p className="text-white/40 text-sm mb-10">
-            Describe any world — K2 will reason and build it for you
+          <p className="max-w-2xl text-center text-white/45 text-sm mb-10">
+            Describe the environment and optionally mention inventory characters like Harry Potter,
+            Hermione, Ron, or Dumbledore. The agent loop builds the world, then the runtime drops
+            known characters into the same scene.
           </p>
 
           <div className="w-full max-w-2xl">
@@ -483,7 +744,7 @@ export default function CreatePage() {
               onKeyDown={(e) => {
                 if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) handleBuild();
               }}
-              placeholder="moonlit magical forest with glowing lanterns and a wizard companion..."
+              placeholder="bright forest with tables, Harry Potter is standing by me"
               className="w-full h-28 bg-white/5 border border-white/10 rounded-xl px-4 py-3
                          text-white placeholder-white/25 text-sm resize-none
                          focus:outline-none focus:border-white/30 focus:bg-white/8"
@@ -528,6 +789,9 @@ export default function CreatePage() {
       {/* ── RESULT: 3D canvas + metadata ── */}
       {pageState === 'result' && (
         <>
+          <SceneTitle visible title={sceneTitle} subtitle={sceneSubtitle} />
+          <ControlsHUD mode="orbit" hideWhenTalking activeConversation={Boolean(activeId)} />
+
           {/* 3D Canvas */}
           <Canvas
             camera={{ position: [0, 8, 18], fov: 50 }}
@@ -536,6 +800,9 @@ export default function CreatePage() {
             className="absolute inset-0"
           >
             {manifest ? <WorldModuleRenderer manifest={manifest} /> : <PlaceholderScene />}
+            {characterSpawns.length > 0 && (
+              <NPCManager spawns={characterSpawns} onInteract={handleInteract} />
+            )}
             <OrbitControls
               target={[0, 1, 0]}
               maxPolarAngle={Math.PI / 2.1}
@@ -565,13 +832,26 @@ export default function CreatePage() {
             </div>
           )}
 
-          {/* Controls hint */}
-          <div
-            className="absolute bottom-4 left-1/2 -translate-x-1/2 z-10
-                        text-white/30 text-xs text-center pointer-events-none"
-          >
-            <p>Orbit: drag · Zoom: scroll</p>
+          <div className="absolute top-4 right-4 z-20 flex max-w-sm flex-col items-end gap-2">
+            {knownCharacterSummary && (
+              <div className="rounded-2xl border border-emerald-400/20 bg-black/55 px-4 py-2 text-right text-xs text-emerald-100/85 backdrop-blur-sm">
+                <span className="block text-[10px] uppercase tracking-[0.24em] text-emerald-200/55">
+                  Character Inventory
+                </span>
+                <span>{knownCharacterSummary}</span>
+              </div>
+            )}
+            {missingCharacterMentions.length > 0 && (
+              <div className="rounded-2xl border border-amber-300/20 bg-black/55 px-4 py-2 text-right text-xs text-amber-100/85 backdrop-blur-sm">
+                <span className="block text-[10px] uppercase tracking-[0.24em] text-amber-200/55">
+                  Stub Pending
+                </span>
+                <span>{missingCharacterMentions.join(', ')}</span>
+              </div>
+            )}
           </div>
+
+          <DialogueOverlay onPlayerInput={handlePlayerInput} />
         </>
       )}
     </main>

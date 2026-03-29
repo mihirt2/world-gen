@@ -6,6 +6,7 @@ import { Html } from '@react-three/drei';
 import { RigidBody, CapsuleCollider } from '@react-three/rapier';
 import type { RapierRigidBody } from '@react-three/rapier';
 import * as THREE from 'three';
+import { useCharacterStore } from '@/lib/character/store';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 const EYE_HEIGHT = 1.6; // metres above rigid-body origin
@@ -56,6 +57,12 @@ export function PlayerController({
   const rigidBodyRef = useRef<RapierRigidBody>(null);
   const { camera, gl } = useThree();
   const [isLocked, setIsLocked] = useState<boolean>(false);
+  const setPlayerPosition = useCharacterStore((s) => s.setPlayerPosition);
+
+  useEffect(() => {
+    setPlayerPosition(spawnPosition);
+    return undefined;
+  }, [setPlayerPosition, spawnPosition]);
 
   // Track pointer lock state
   useEffect(() => {
@@ -77,16 +84,26 @@ export function PlayerController({
     window.addEventListener('keyup',   onKeyUp);
     window.addEventListener('mousemove', onMouseMove);
 
-    // Pointer-lock: click the canvas to capture the mouse
     const canvas = gl.domElement;
-    const requestLock = () => canvas.requestPointerLock();
-    canvas.addEventListener('click', requestLock);
+  const requestImmersiveMode = () => {
+    if (document.pointerLockElement !== canvas) {
+      canvas.requestPointerLock();
+    }
+  };
+
+    const onFullscreenHotkey = (event: KeyboardEvent) => {
+      if (event.code !== 'KeyF') return;
+      event.preventDefault();
+      requestImmersiveMode();
+    };
+
+    window.addEventListener('keydown', onFullscreenHotkey);
 
     return () => {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup',   onKeyUp);
       window.removeEventListener('mousemove', onMouseMove);
-      canvas.removeEventListener('click', requestLock);
+      window.removeEventListener('keydown', onFullscreenHotkey);
       heldKeys.clear();
       if (document.pointerLockElement === canvas) {
         document.exitPointerLock();
@@ -143,6 +160,7 @@ export function PlayerController({
     // ── Sync camera position to rigid body (eye height offset) ───────────────
     const pos = rigidBodyRef.current.translation();
     camera.position.set(pos.x, pos.y + EYE_HEIGHT, pos.z);
+    setPlayerPosition([pos.x, pos.y, pos.z]);
   });
 
   // When disabled render nothing at all
@@ -163,7 +181,7 @@ export function PlayerController({
               fontSize: 14,
             }}
           >
-            Click to enter FPS mode
+            Press F for first-person mode
           </div>
         </Html>
       )}
@@ -176,7 +194,7 @@ export function PlayerController({
         colliders={false}
         linearDamping={8}
       >
-        <CapsuleCollider args={[0.4, 0.8]} />
+        <CapsuleCollider args={[0.8, 0.4]} />
       </RigidBody>
     </>
   );

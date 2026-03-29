@@ -30,13 +30,19 @@ const CLIP_MAP: Record<ActionTag, string[]> = {
 // ─── AnimationController class ────────────────────────────────────────────────
 export class AnimationController {
   private mixer: THREE.AnimationMixer;
+  private root: THREE.Object3D;
   private clips: THREE.AnimationClip[];
   private clipsByName: Map<string, THREE.AnimationClip>;
   private currentAction: ActionTag | null = null;
   private activeAction: THREE.AnimationAction | null = null;
 
-  constructor(mixer: THREE.AnimationMixer, clips: THREE.AnimationClip[]) {
+  constructor(
+    mixer: THREE.AnimationMixer,
+    clips: THREE.AnimationClip[],
+    root: THREE.Object3D,
+  ) {
     this.mixer = mixer;
+    this.root = root;
     this.clips = clips;
 
     // Build a name → clip lookup for O(1) resolution.
@@ -95,10 +101,7 @@ export class AnimationController {
   dispose(): void {
     this.mixer.stopAllAction();
     // uncacheRoot releases clip actions cached against the root object.
-    const root = (this.mixer as unknown as { _root: THREE.Object3D })._root;
-    if (root) {
-      this.mixer.uncacheRoot(root);
-    }
+    this.mixer.uncacheRoot(this.root);
     this.activeAction = null;
     this.currentAction = null;
   }

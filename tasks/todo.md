@@ -1,5 +1,29 @@
 # Todo
 
+## Active Slice: Merge `characters_3` Into `vrathi101` Without Losing Agent-Driven World Building
+
+- [x] Re-ground the usable character-runtime pieces from `origin/characters_3` and keep the `vrathi101` world-agent pipeline as the primary generation flow.
+- [x] Merge `origin/characters_3` into `vrathi101`, resolve conflicts deliberately, and discard branch changes that would regress the orchestrator / visual-review path.
+- [x] Centralize the website around one world-building experience that can render generated worlds and inject known characters into the same scene/runtime.
+- [x] Add a small character-inventory layer so prompts like "bright forest with tables, Harry Potter is standing by me" spawn known characters directly and send unknown characters to a stubbed fallback path.
+- [x] Update the in-scene dialogue/runtime wiring so spawned characters use runtime display names/persona instead of only static archetype defaults.
+- [x] Prove the merged site works with targeted tests plus workspace verification commands (`pnpm test`, `pnpm typecheck`, `pnpm build`) and add a review note here with any remaining gaps.
+
+Review 2026-03-29:
+- Merged `origin/characters_3` into `vrathi101` and resolved the actual conflicts by keeping the `vrathi101` orchestrator / visual-review path, deleting the duplicate `apps/web/app` tree from the other branch, and collapsing `/` onto the same integrated builder surface as `/create`.
+- Added deterministic character-inventory resolution in `apps/web/src/lib/character/inventory.ts` so prompt mentions of Harry Potter, Hermione Granger, Ron Weasley, and Albus Dumbledore become runtime spawn definitions without depending on the unfinished generation stub.
+- Added manifest-aware character spawn planning that prefers compiled `npc_spawn` sockets and falls back to stable offsets when a scene lacks those sockets.
+- Updated the integrated world-builder UI so generated scenes can render known characters, open the dialogue runtime, and show stub-pending notices for unimplemented character requests.
+- Dialogue runtime now uses merged character-store/runtime details from `characters_3`, so runtime display names, persona prompts, and voice selections survive into `/api/actor-turn`.
+- Fixed an additional regression exposed by verification: `reviewLoopEnabled` is now re-enabled when a generated manifest lands, preserving the screenshot-based visual review loop after build.
+- Verification:
+  - `pnpm --filter @world-gen/web typecheck` passed.
+  - `pnpm --filter @world-gen/web build` passed.
+  - `pnpm typecheck` passed.
+  - `pnpm build` passed.
+  - `pnpm --filter @world-gen/web test` passed.
+  - `pnpm test` passed.
+
 ## Active Slice: Trace Seer Screenshot Handoff
 
 - [x] Re-ground the exact browser path that captures rendered UI frames and converts them to base64.

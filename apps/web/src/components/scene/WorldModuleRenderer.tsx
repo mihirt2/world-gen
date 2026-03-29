@@ -1716,8 +1716,8 @@ function ScrollRackProp({ position }: { position: [number, number, number] }) {
         <meshStandardMaterial color="#7a5c3e" roughness={0.85} />
       </mesh>
       {[0.3, 0.7, 1.1].map((y, i) => (
-        <mesh key={i} position={[0, y, 0.16]} castShadow>
-          <cylinderGeometry args={[0.06, 0.06, 0.6, 6]} rotation={[0, 0, Math.PI / 2]} />
+        <mesh key={i} position={[0, y, 0.16]} rotation={[0, 0, Math.PI / 2]} castShadow>
+          <cylinderGeometry args={[0.06, 0.06, 0.6, 6]} />
           <meshStandardMaterial color="#d4b483" roughness={0.7} />
         </mesh>
       ))}
@@ -2099,16 +2099,23 @@ function TemplateSlab({
   depth,
   color,
   y = 0,
+  opacity,
 }: {
   width: number;
   depth: number;
   color: string;
   y?: number;
+  opacity?: number;
 }) {
   return (
     <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, y, 0]} receiveShadow>
       <planeGeometry args={[width, depth]} />
-      <meshStandardMaterial color={color} roughness={0.95} />
+      <meshStandardMaterial
+        color={color}
+        roughness={0.95}
+        transparent={opacity !== undefined}
+        opacity={opacity}
+      />
     </mesh>
   );
 }

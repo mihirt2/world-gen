@@ -1,0 +1,10 @@
+{
+  "name": "@world-gen/trellis-service",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "python src/server.py",
+    "start": "python src/server.py"
+  }
+}

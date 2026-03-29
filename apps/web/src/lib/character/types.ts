@@ -63,10 +63,69 @@ export const VISEME_BLENDSHAPE_MAP: Record<number, string> = {
   21: 'viseme_O',
 };
 
+export const AZURE_BLEND_SHAPE_NAMES = [
+  'eyeBlinkLeft',
+  'eyeLookDownLeft',
+  'eyeLookInLeft',
+  'eyeLookOutLeft',
+  'eyeLookUpLeft',
+  'eyeSquintLeft',
+  'eyeWideLeft',
+  'eyeBlinkRight',
+  'eyeLookDownRight',
+  'eyeLookInRight',
+  'eyeLookOutRight',
+  'eyeLookUpRight',
+  'eyeSquintRight',
+  'eyeWideRight',
+  'jawForward',
+  'jawLeft',
+  'jawRight',
+  'jawOpen',
+  'mouthClose',
+  'mouthFunnel',
+  'mouthPucker',
+  'mouthLeft',
+  'mouthRight',
+  'mouthSmileLeft',
+  'mouthSmileRight',
+  'mouthFrownLeft',
+  'mouthFrownRight',
+  'mouthDimpleLeft',
+  'mouthDimpleRight',
+  'mouthStretchLeft',
+  'mouthStretchRight',
+  'mouthRollLower',
+  'mouthRollUpper',
+  'mouthShrugLower',
+  'mouthShrugUpper',
+  'mouthPressLeft',
+  'mouthPressRight',
+  'mouthLowerDownLeft',
+  'mouthLowerDownRight',
+  'mouthUpperUpLeft',
+  'mouthUpperUpRight',
+  'browDownLeft',
+  'browDownRight',
+  'browInnerUp',
+  'browOuterUpLeft',
+  'browOuterUpRight',
+  'cheekPuff',
+  'cheekSquintLeft',
+  'cheekSquintRight',
+  'noseSneerLeft',
+  'noseSneerRight',
+  'tongueOut',
+  'headRoll',
+  'leftEyeRoll',
+  'rightEyeRoll',
+] as const;
+
 // ─── Character Archetype ─────────────────────────────────────────────────────
 export interface CharacterArchetype {
   id: string;
   displayName: string;
+  characterDescription?: string;
   avatarAssetId: string;
   skeletonId: string;
   facialRigId: string;         // which blendshape set to expect
@@ -74,7 +133,28 @@ export interface CharacterArchetype {
   gestureSetId: string;
   movementProfileId: string;
   conversationProfileId: string;
+  roleLabel: string;
+  accentColor: string;
+  contentSummary: string;
   personaPrompt: string;       // system prompt for Actor LLM
+}
+
+export interface CharacterRuntimeDetails {
+  displayName?: string;
+  roleLabel?: string;
+  personaPrompt?: string;
+  contentSummary?: string;
+  sourcePrompt?: string;
+  voiceProfileId?: string;
+  generatedAvatarUrl?: string;
+  generatedAvatarPreviewUrl?: string;
+  generatedRiggedAvatarUrl?: string;
+}
+
+export interface CharacterSetupDefinition extends CharacterRuntimeDetails {
+  instanceId: string;
+  archetypeId: string;
+  sceneRole: string;
 }
 
 // ─── Character Instance State ─────────────────────────────────────────────────
@@ -84,6 +164,15 @@ export interface CharacterState {
   spawnAnchor: string;
   position: [number, number, number];
   facingTarget: string | null;  // instanceId or 'player' or null
+  displayName?: string;
+  roleLabel?: string;
+  personaPrompt?: string;
+  contentSummary?: string;
+  sourcePrompt?: string;
+  voiceProfileId?: string;
+  generatedAvatarUrl?: string;
+  generatedAvatarPreviewUrl?: string;
+  generatedRiggedAvatarUrl?: string;
 
   // State layer (Section 12.6)
   trust: number;                // 0–100
@@ -99,6 +188,10 @@ export interface CharacterState {
 
   // Active viseme blendshapes: blendshapeName → weight (0–1)
   blendshapeWeights: Record<string, number>;
+}
+
+export interface PlayerRuntimeState {
+  position: [number, number, number] | null;
 }
 
 // ─── Actor Turn (what the LLM must return) ────────────────────────────────────

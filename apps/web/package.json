@@ -7,8 +7,9 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "typecheck": "tsc --noEmit",
-    "type-check": "tsc --noEmit"
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit --incremental false",
+    "type-check": "tsc --noEmit --incremental false"
   },
   "dependencies": {
     "@react-three/drei": "^10.7.7",
