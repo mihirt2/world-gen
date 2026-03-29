@@ -79,6 +79,7 @@ export const VisualSeerReportSchema = z.object({
     module_overrides: [],
     prop_overrides: [],
     light_overrides: [],
+    atmosphere_override: null,
   }),
 });
 
