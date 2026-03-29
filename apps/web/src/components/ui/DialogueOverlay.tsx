@@ -34,26 +34,6 @@ export function DialogueOverlay({ onPlayerInput, useMockTTS = true }: DialogueOv
   const archetype = activeCharacter ? getArchetype(activeCharacter.archetypeId) : null;
 
   useEffect(() => {
-    console.info('[DialogueOverlay] state', {
-      activeId,
-      activeCharacterFound: Boolean(activeCharacter),
-      hasAzureSpeech,
-      hasAzureSpeechKey,
-      hasAzureSpeechRegion,
-      isProcessing,
-      isListeningSTT,
-    });
-  }, [
-    activeCharacter,
-    activeId,
-    hasAzureSpeech,
-    hasAzureSpeechKey,
-    hasAzureSpeechRegion,
-    isListeningSTT,
-    isProcessing,
-  ]);
-
-  useEffect(() => {
     if (!sttError) return;
     console.warn('[DialogueOverlay] sttError', sttError);
   }, [sttError]);
@@ -88,7 +68,7 @@ export function DialogueOverlay({ onPlayerInput, useMockTTS = true }: DialogueOv
     const activeState = useCharacterStore.getState();
     const { cancelSpeech, listenOnce } = await import('@/lib/voice/azureSpeech');
 
-    console.info('[DialogueOverlay] Starting microphone capture', {
+    console.debug('[DialogueOverlay] Starting microphone capture', {
       activeId,
       archetypeId: activeState.characters[activeId]?.archetypeId ?? null,
     });
@@ -106,7 +86,7 @@ export function DialogueOverlay({ onPlayerInput, useMockTTS = true }: DialogueOv
     try {
       await listenOnce({
         onResult: (text) => {
-          console.info('[DialogueOverlay] STT result', { text });
+          console.debug('[DialogueOverlay] STT result', { text });
           handleSubmit(text);
         },
         onError: (err) => {
@@ -114,7 +94,7 @@ export function DialogueOverlay({ onPlayerInput, useMockTTS = true }: DialogueOv
           setSttError(err);
         },
         onEnd: () => {
-          console.info('[DialogueOverlay] Microphone capture ended');
+          console.debug('[DialogueOverlay] Microphone capture ended');
           setIsListeningSTT(false);
           setListening(activeId, false);
         },
@@ -141,30 +121,30 @@ export function DialogueOverlay({ onPlayerInput, useMockTTS = true }: DialogueOv
 
   return (
     <div className="fixed inset-0 z-50 flex flex-col justify-end pointer-events-none">
-      <div className="absolute top-4 right-4 pointer-events-auto">
-        <button
-          onClick={() => setActiveInteraction(null)}
-          className="bg-black/60 text-white px-3 py-1.5 rounded text-sm hover:bg-black/80 transition-colors"
-        >
-          End Conversation
-        </button>
-      </div>
-
       <AnimatePresence>
         <motion.div
           key="header"
           initial={{ opacity: 0, y: -10 }}
           animate={{ opacity: 1, y: 0 }}
-          className="absolute top-4 left-1/2 -translate-x-1/2 pointer-events-none"
+          className="absolute top-4 left-1/2 -translate-x-1/2 pointer-events-auto"
         >
-          <div className="bg-black/70 text-white px-4 py-2 rounded-lg text-sm font-semibold">
-            {activeCharacter?.displayName ?? archetype?.displayName ?? 'Character'}
+          <div className="bg-black/70 text-white px-4 py-2 rounded-full text-sm font-semibold flex items-center gap-3">
+            <span>
+              {activeCharacter?.displayName ?? archetype?.displayName ?? 'Character'}
+            </span>
             {activeCharacter?.isSpeaking && (
-              <span className="ml-2 text-green-400 animate-pulse">speaking</span>
+              <span className="text-green-400 animate-pulse text-xs">speaking</span>
             )}
             {activeCharacter?.isListening && (
-              <span className="ml-2 text-purple-400 animate-pulse">listening</span>
+              <span className="text-purple-400 animate-pulse text-xs">listening</span>
             )}
+            <button
+              onClick={() => setActiveInteraction(null)}
+              className="ml-1 text-white/50 hover:text-white transition-colors leading-none"
+              aria-label="End conversation"
+            >
+              ✕
+            </button>
           </div>
         </motion.div>
       </AnimatePresence>
@@ -254,9 +234,6 @@ export function DialogueOverlay({ onPlayerInput, useMockTTS = true }: DialogueOv
           {hasAzureSpeech
             ? 'Enter to send · one-shot mic · Esc closes'
             : 'Enter to send · voice input requires public Azure Speech env vars · Esc closes'}
-        </p>
-        <p className="text-center text-white/20 text-[11px] mt-1">
-          active: {activeId ?? 'none'} · azure key: {hasAzureSpeechKey ? 'yes' : 'no'} · region: {hasAzureSpeechRegion ? 'yes' : 'no'}
         </p>
         {sttError && (
           <p className="text-center text-amber-300/90 text-xs mt-1">
