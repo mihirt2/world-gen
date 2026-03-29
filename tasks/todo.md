@@ -1,5 +1,89 @@
 # Todo
 
+## Active Slice: Verify Bright Forest Prompt + Builder Re-entry + Screenshot Reliability
+
+- [x] Run a full live prompt trace for "bright forest with tables" through the real web and orchestrator endpoints, and record whether multi-pass visual review + compile path fully succeeds.
+- [x] Add a visual-revision mode that feeds seer/reasoner feedback back into Hermes builder iteration (instead of validate+compile only), then ensure termination still remains bounded by timeout/stall guards.
+- [x] Add/adjust tests for the new visual-revision builder loop path in planner and route contracts.
+- [ ] Make screenshot capture execution more reliable with an automated smoke path and store artifact images from a real /create run.
+- [x] Re-run focused test suites and include a review note with evidence and any remaining environment constraints.
+
+Review 2026-03-29 (follow-up):
+- Implemented visual-revision builder re-entry:
+  - Added `iterate_with_builder` on visual revision requests.
+  - `/create` now sends `iterate_with_builder: true` with each pass.
+  - `PlannerService.revise_visuals()` optionally re-enters `_hermes_refine_loop()` with a visual-review context built from seer + reasoner + review history.
+  - If builder does not produce a compiled manifest, flow falls back to explicit `validate_scene` + `compile_scene`.
+  - Increased web `/api/visual-revise` timeout from `120s` to `300s` to support deeper loops.
+- Added screenshot reliability hardening in browser capture:
+  - `ScreenshotCapture` now uses render-target pixel readback first and falls back to canvas `toDataURL` if needed.
+  - Capture cycle reset is explicit via `captureCycle` prop to avoid stale one-shot behavior.
+- Verification evidence:
+  - `uv run --project services/orchestrator --extra dev pytest services/orchestrator/tests/test_planner.py services/orchestrator/tests/test_routes.py -q` -> `8 passed`.
+  - `pnpm --filter @world-gen/scene-schema test` -> `11 passed`.
+  - Live `POST /api/orchestrate` with prompt `bright forest with tables` compiled successfully (`termination=compiled`, 2 builder iterations, 2 modules, 4 props).
+  - Live `POST /api/visual-revise` with `iterate_with_builder=true` and blocking seer feedback now re-enters builder with tool-calling loop:
+    - `iteration_count=4`
+    - tool chain included `inspect_scene -> auto_layout_scene -> suggest_prop_placements -> apply_prop_placements -> validate_scene -> compile_scene`
+    - response includes populated `director_turn.tool_calls` and `planner_trace.stage_latencies_ms.visual_builder_*`.
+- Remaining gap:
+  - Could not complete a fully automated real browser `/create` screenshot artifact run in this environment due unreliable headless WebGL capture setup.
+  - `POST /api/scene-feedback` accepted 6 images but returned `Visual critique unavailable` in this run, indicating seer-side availability/model constraints rather than browser capture contract issues.
+
+## Active Slice: Replace One-Shot Visual Revise With A Real Review Loop
+
+- [x] Re-ground the live `/create` trace and confirm whether the current browser/orchestrator flow actually loops between builder, seer, and reasoner.
+- [x] Identify the architectural blockers preventing repeated screenshot capture and repeated post-render review passes.
+- [x] Extend the visual review contracts so the seer and reasoner can exchange iterative context and explicit satisfaction state.
+- [x] Replace the browser's one-shot revise behavior with a repeated multi-view capture/review loop that stops on satisfaction or timeout/stall, not first compile.
+- [ ] Verify with targeted tests and a live traced run on `bright forest with tables`, then record the actual loop behavior and remaining gaps.
+
+Review 2026-03-29:
+- Root cause is not just prompt quality.
+  - The browser seer loop is only a single bounded pass: screenshots are captured once, `/api/scene-feedback` returns a seer report, `/api/visual-revise` applies one director-generated `visual_overrides` patch, and the page disables further captures with `revisionTriggeredRef.current`.
+  - The builder/Hermes tool loop does not receive seer feedback today; post-render revision does not re-enter the tool-calling builder.
+  - There is no first-class `background_color` visual tool today; the closest supported atmosphere controls are `skybox`, `lighting`, `fog_density`, and `ambient_audio`.
+- The immediate visual bug was in the renderer:
+  - `WorldModuleRenderer` was largely ignoring compiled atmosphere tokens and instead using a dark hardcoded forest light preset.
+  - The scene also had no manifest-driven background color or fog, so the `/create` page's dark shell background leaked through visually.
+- Implemented fix:
+  - added `apps/web/src/lib/scene/atmosphere.ts` and wired it into `WorldModuleRenderer`
+  - render path now derives background color, fog, ambient, hemisphere, directional, and accent lights from `palette_id`, `lighting_preset_id`, `environment_preset_id`, and `fog_density`
+  - strengthened seer/director prompts so "prompt says bright/daylit but render is black/dark" is treated as a blocking atmosphere issue
+  - extended the visual-review contracts with iterative context:
+    - `review_history` and `pass_index` now flow into the seer and revision requests
+    - planner responses can now return structured `reasoner_review` satisfaction state
+  - replaced the `/create` one-shot revise path with a repeated review loop:
+    - every rendered pass captures screenshots again
+    - each seer request receives prior review history plus the current pass index
+    - each pass re-calls `/api/visual-revise` so the director/reasoner can decide whether the loop should continue
+    - the browser loop now stops on shared seer + reasoner satisfaction, timeout, or stall
+  - expanded capture coverage from 4 views to 6 views so the seer sees both wide orbit shots and closer/overhead angles
+- Verification so far:
+  - `pnpm exec vitest run apps/web/src/lib/scene/atmosphere.test.ts`
+  - passed: `2` tests
+  - `pnpm exec vitest run apps/web/src/lib/scene/atmosphere.test.ts packages/scene-schema/src/__tests__/orchestrator-schema.test.ts`
+  - passed: `13` tests
+  - `uv run --project services/orchestrator --extra dev pytest services/orchestrator/tests/test_planner.py services/orchestrator/tests/test_routes.py -q`
+  - passed: `8` tests
+  - `pnpm --filter @world-gen/web exec tsc --noEmit --pretty false`
+  - still fails, but only on pre-existing unrelated errors in `apps/web/src/app/page.tsx` and old `WorldModuleRenderer` props outside this slice
+  - live prompt traces on the real web proxy with `bright forest with tables`:
+    - `POST /api/orchestrate-stream` compiled with `2` builder iterations and only `4` tool results: `inspect_scene`, `validate_scene`, `suggest_prop_placements`, `compile_scene`
+    - `POST /api/orchestrate` compiled with `6` builder iterations and `7` tool results: `validate_scene`, `inspect_scene`, `suggest_prop_placements`, `get_module_details`, `apply_prop_placements`, `validate_scene`, `compile_scene`
+    - both live runs picked bright/day atmosphere tokens, but neither entered a multi-agent visual consensus loop
+  - refreshed live prompt traces after the new loop changes:
+    - `POST /api/orchestrate-stream` compiled with `6` builder iterations and tool calls `validate_scene`, `suggest_prop_placements`, `get_module_details`, `apply_prop_placements`, `validate_scene`, `compile_scene`
+    - `POST /api/orchestrate` compiled with `7` builder iterations and tool calls `validate_scene`, `suggest_prop_placements`, `get_module_details`, `get_module_details`, `list_props`, `list_props`, `apply_prop_placements`, `validate_scene`, `compile_scene`
+  - manual live revision-loop contract exercise passed:
+    - pass 1 with explicit brightness/table complaints returned `reasoner_review.satisfied = false`
+    - pass 2 with `seer_report.should_revise = false` plus pass-1 review history returned `reasoner_review.satisfied = true`
+  - trace-backed architecture finding:
+    - Hermes is explicitly prompted to stop as soon as compile succeeds and to be efficient rather than exploratory
+    - the new post-render review path now loops between seer and director/reasoner, but it still does not re-enter Hermes or the tool-calling builder after screenshots
+- Remaining verification gap:
+  - I have not re-run a fully automated browser screenshot smoke for the new repeated-review-loop slice because this environment still lacks a reliable headless WebGL browser path.
+
 ## Active Slice: Remove Iteration Caps From Agent Loop
 
 - [x] Re-ground every place `max_iterations` is enforced across orchestrator contracts, loop control, tests, and the `/create` web path.
