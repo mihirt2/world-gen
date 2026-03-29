@@ -5,7 +5,7 @@
 - [x] Re-ground the current web/orchestrator path and confirm which deprecated TS planner files are still isolated from the live `/create` flow.
 - [x] Delete the archived TS-only orchestration files and routes, including any now-orphaned helper modules that only served that path.
 - [x] Update active docs and comments so the Python orchestrator plus `/api/orchestrate` is the only described prompt-to-scene path.
-- [ ] Verify the live path still works, confirm the deleted routes are gone, and commit the cleanup in focused commits.
+- [x] Verify the live path still works, confirm the deleted routes are gone, and commit the cleanup in focused commits.
 
 Review 2026-03-28:
 - Removed the archived web-local planner stack:
@@ -24,6 +24,10 @@ Review 2026-03-28:
   - `/api/visual-revise` returned `200`
 - Verification also passed with:
   - `pnpm --filter @world-gen/scene-schema test`
+- Cleanup commit stack:
+  - `5d218d1` `refactor: remove legacy typescript orchestration path`
+  - `86864ed` `fix: align visual seer override defaults`
+  - `a9aab35` `docs: remove archived orchestration references`
 - Remaining unrelated workspace debt after this cleanup:
   - `pnpm --filter @world-gen/web typecheck` still fails in `apps/web/src/app/page.tsx`
   - `pnpm --filter @world-gen/web typecheck` still fails in `apps/web/src/components/scene/WorldModuleRenderer.tsx`
