@@ -15,6 +15,7 @@ import type {
   SurfaceMaterialId,
   WorldThemeId,
 } from '@world-gen/scene-schema';
+import { resolveAtmospherePreset } from '@/lib/scene/atmosphere';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -1859,13 +1860,6 @@ type ModuleTemplateEntry = {
   render: ModuleTemplateComponent;
 };
 
-type AtmospherePreset = {
-  ambient: { intensity: number; color: string };
-  directional: { position: [number, number, number]; intensity: number; color: string };
-  accents?: Array<{ position: [number, number, number]; intensity: number; color: string; distance: number }>;
-};
-type AtmosphereAccent = NonNullable<AtmospherePreset['accents']>[number];
-
 type ThemePalette = {
   ground: string;
   surface: string;
@@ -1901,36 +1895,6 @@ const MODULE_VARIANT_COMPONENTS: Record<string, ComponentType<ModuleProps>> = {
   academy_library: AcademyLibraryModule,
   academy_tower: AcademyTowerModule,
   academy_garden: AcademyGardenModule,
-};
-
-const ATMOSPHERE_PRESETS: Record<WorldThemeId | 'default', AtmospherePreset> = {
-  forest: {
-    ambient: { intensity: 0.25, color: '#4060a0' },
-    directional: { position: [5, 10, 5], intensity: 0.5, color: '#b0c8ff' },
-    accents: [{ position: [0, 6, 0], intensity: 0.4, color: '#40aa80', distance: 20 }],
-  },
-  castle: {
-    ambient: { intensity: 0.2, color: '#503820' },
-    directional: { position: [-4, 12, -2], intensity: 0.6, color: '#ffd060' },
-    accents: [{ position: [0, 5, 0], intensity: 0.3, color: '#ffaa44', distance: 25 }],
-  },
-  neon: {
-    ambient: { intensity: 0.15, color: '#0a0015' },
-    directional: { position: [0, 20, 0], intensity: 0.2, color: '#4400aa' },
-    accents: [{ position: [0, 3, 0], intensity: 0.5, color: '#6600cc', distance: 30 }],
-  },
-  academy: {
-    ambient: { intensity: 0.2, color: '#1a1035' },
-    directional: { position: [3, 14, 5], intensity: 0.4, color: '#8866dd' },
-    accents: [
-      { position: [0, 8, 0], intensity: 0.6, color: '#aa66ff', distance: 35 },
-      { position: [-10, 4, -10], intensity: 0.3, color: '#4488ff', distance: 20 },
-    ],
-  },
-  default: {
-    ambient: { intensity: 0.3, color: '#6080c0' },
-    directional: { position: [8, 12, 8], intensity: 0.7, color: '#c0d8ff' },
-  },
 };
 
 const THEME_PALETTES: Record<WorldThemeId | 'default', ThemePalette> = {
@@ -3195,22 +3159,43 @@ function RenderPlanLight({ node }: { node: RenderLightNode }) {
   );
 }
 
-function WorldAtmosphere({ paletteId }: { paletteId: string }) {
-  const preset =
-    paletteId in ATMOSPHERE_PRESETS
-      ? ATMOSPHERE_PRESETS[paletteId as WorldThemeId | 'default']
-      : ATMOSPHERE_PRESETS.default;
+function WorldAtmosphere({
+  paletteId,
+  lightingPresetId,
+  environmentPresetId,
+  fogDensity,
+}: {
+  paletteId: string;
+  lightingPresetId?: string | null;
+  environmentPresetId?: string | null;
+  fogDensity?: number | null;
+}) {
+  const preset = resolveAtmospherePreset({
+    paletteId,
+    lightingPresetId,
+    environmentPresetId,
+    fogDensity,
+  });
 
   return (
     <>
+      <color attach="background" args={[preset.backgroundColor]} />
+      <fog attach="fog" args={[preset.fogColor, preset.fogNear, preset.fogFar]} />
       <ambientLight intensity={preset.ambient.intensity} color={preset.ambient.color} />
+      {preset.hemisphere ? (
+        <hemisphereLight
+          intensity={preset.hemisphere.intensity}
+          color={preset.hemisphere.skyColor}
+          groundColor={preset.hemisphere.groundColor}
+        />
+      ) : null}
       <directionalLight
         position={preset.directional.position}
         intensity={preset.directional.intensity}
         color={preset.directional.color}
         castShadow
       />
-      {preset.accents?.map((accent: AtmosphereAccent, index: number) => (
+      {preset.accents.map((accent, index) => (
         <pointLight
           key={`${paletteId}-${index}`}
           position={accent.position}
@@ -3236,7 +3221,12 @@ function RenderPlanWorld({ manifest }: { manifest: CompiledSceneManifest }) {
 
   return (
     <>
-      <WorldAtmosphere paletteId={manifest.render_plan.theme.palette_id} />
+      <WorldAtmosphere
+        paletteId={manifest.render_plan.theme.palette_id}
+        lightingPresetId={manifest.render_plan.theme.lighting_preset_id}
+        environmentPresetId={manifest.render_plan.theme.environment_preset_id}
+        fogDensity={manifest.atmosphere.fog_density}
+      />
 
       {moduleNodes.map((node) => (
         <RenderPlanModule key={node.node_id} node={node} />
@@ -3262,7 +3252,12 @@ export function WorldModuleRenderer({ manifest }: WorldModuleRendererProps) {
 
   return (
     <>
-      <WorldAtmosphere paletteId={paletteIdForWorld(manifest.world_family)} />
+      <WorldAtmosphere
+        paletteId={paletteIdForWorld(manifest.world_family)}
+        lightingPresetId={manifest.atmosphere.lighting}
+        environmentPresetId={manifest.atmosphere.skybox}
+        fogDensity={manifest.atmosphere.fog_density}
+      />
 
       {manifest.modules.map((mod) => (
         <WorldModule key={mod.instance_id} mod={mod} />

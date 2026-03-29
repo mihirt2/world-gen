@@ -10,6 +10,7 @@ import {
   type SupportedVisualControl,
   type VisualFeedbackResponse,
   type VisualNodeSummary,
+  type VisualReviewHistoryEntry,
   type VisualSeerReport,
   type VisualViewCapture,
 } from '@world-gen/scene-schema';
@@ -30,6 +31,8 @@ type LegacyFeedbackBody = {
   original_prompt?: string;
   draft?: SceneSpecDraft;
   screenshots?: VisualViewCapture[];
+  pass_index?: number;
+  review_history?: VisualReviewHistoryEntry[];
 };
 
 let cachedPrompt: string | null = null;
@@ -66,6 +69,8 @@ function normalizeRequest(body: LegacyFeedbackBody) {
     draft: body.draft,
     screenshots,
     render_node_summaries: summarizeRenderNodes(body.manifest),
+    pass_index: body.pass_index,
+    review_history: body.review_history,
   });
 }
 
@@ -130,11 +135,26 @@ function buildSeerUserText(
   originalPrompt: string,
   draft: SceneSpecDraft | undefined,
   renderNodeSummaries: VisualNodeSummary[],
+  passIndex: number,
+  reviewHistory: VisualReviewHistoryEntry[],
 ): string {
   const atmosphereControls = getAtmosphereSupportedVisualControls();
+  const condensedHistory = reviewHistory.slice(-6).map((entry) => ({
+    pass_index: entry.pass_index,
+    seer_summary: entry.seer_summary,
+    seer_should_revise: entry.seer_should_revise,
+    seer_blocking_issues: entry.seer_blocking_issues,
+    reasoner_summary: entry.reasoner_summary ?? null,
+    reasoner_satisfied: entry.reasoner_satisfied ?? null,
+  }));
 
   return [
     `ORIGINAL USER PROMPT:\n${originalPrompt}`,
+    `REVIEW LOOP CONTEXT:\n${JSON.stringify({
+      pass_index: passIndex,
+      prior_pass_count: reviewHistory.length,
+      prior_reviews: condensedHistory,
+    }, null, 2)}`,
     `CURRENT SCENE SUMMARY:\n${JSON.stringify({
       scene_id: manifest.scene_id,
       world_family: manifest.world_family,
@@ -143,13 +163,25 @@ function buildSeerUserText(
       light_count: manifest.render_plan.nodes.filter((node) => node.kind === 'light').length,
       atmosphere: manifest.atmosphere,
       budget: manifest.budget,
+      render_theme: manifest.render_plan?.theme ?? null,
+      modules: manifest.modules.map((module) => ({
+        instance_id: module.instance_id,
+        module_id: module.module_id,
+        tags: module.tags,
+      })),
+      props: manifest.props.map((prop) => ({
+        prop_id: prop.prop_id,
+        world_position: prop.world_position,
+      })),
       draft_visual_overrides: draft?.visual_overrides ?? null,
     }, null, 2)}`,
     `RENDER NODE SUMMARIES:\n${JSON.stringify(renderNodeSummaries, null, 2)}`,
     `ATMOSPHERE CONTROLS:\n${JSON.stringify(atmosphereControls, null, 2)}`,
     'TASK:',
     '- Evaluate the rendered scene across all provided views.',
+    '- Compare the current render against unresolved issues from previous passes and verify whether they are actually fixed.',
     '- Judge prompt match, focal hierarchy, spacing, scale, lighting, atmosphere, and clutter.',
+    '- Treat this as an iterative review loop, not a one-shot glance. Do not stop while there are still blocking non-nit issues.',
     '- Suggest only supported visual changes.',
     '- If the scene is already good, set should_revise to false and keep the override patch empty.',
   ].join('\n\n');
@@ -343,6 +375,8 @@ async function callSeer(
   draft: SceneSpecDraft | undefined,
   screenshots: VisualViewCapture[],
   renderNodeSummaries: VisualNodeSummary[],
+  passIndex: number,
+  reviewHistory: VisualReviewHistoryEntry[],
 ): Promise<VisualSeerReport> {
   const apiKey = process.env.OPENROUTER_API_KEY;
   if (!apiKey) {
@@ -352,7 +386,7 @@ async function callSeer(
   const userContent = [
     {
       type: 'text',
-      text: buildSeerUserText(manifest, prompt, draft, renderNodeSummaries),
+      text: buildSeerUserText(manifest, prompt, draft, renderNodeSummaries, passIndex, reviewHistory),
     },
     ...screenshots.map((shot) => ({
       type: 'image_url',
@@ -424,6 +458,8 @@ export async function POST(request: NextRequest): Promise<NextResponse<VisualFee
       normalized.draft,
       normalized.screenshots,
       normalized.render_node_summaries,
+      normalized.pass_index,
+      normalized.review_history,
     );
 
     const response = VisualFeedbackResponseSchema.parse({

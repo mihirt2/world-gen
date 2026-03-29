@@ -54,9 +54,11 @@ export function buildSceneCaptureViews(manifest: CompiledSceneManifest): SceneCa
   const target: [number, number, number] = [centerX, centerY, centerZ];
 
   return [
-    { view_id: 'orbit_ne', yaw_deg: 45, pitch_deg: 22, distance: radius, target },
-    { view_id: 'orbit_nw', yaw_deg: 135, pitch_deg: 22, distance: radius, target },
-    { view_id: 'orbit_sw', yaw_deg: 225, pitch_deg: 22, distance: radius, target },
-    { view_id: 'orbit_se', yaw_deg: 315, pitch_deg: 22, distance: radius, target },
+    { view_id: 'orbit_ne_wide', yaw_deg: 45, pitch_deg: 22, distance: radius, target },
+    { view_id: 'orbit_nw_wide', yaw_deg: 135, pitch_deg: 22, distance: radius, target },
+    { view_id: 'orbit_sw_wide', yaw_deg: 225, pitch_deg: 22, distance: radius, target },
+    { view_id: 'orbit_se_wide', yaw_deg: 315, pitch_deg: 22, distance: radius, target },
+    { view_id: 'hero_oblique_close', yaw_deg: 30, pitch_deg: 14, distance: Math.max(8, radius * 0.72), target },
+    { view_id: 'overview_high', yaw_deg: 0, pitch_deg: 55, distance: Math.max(12, radius * 1.08), target },
   ];
 }
