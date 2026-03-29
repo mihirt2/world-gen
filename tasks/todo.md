@@ -1,5 +1,21 @@
 # Todo
 
+## Active Slice: Stop Unwanted Auto-Resume On `/`
+
+- [x] Reproduce the home-page auto-open regression with a focused test around saved-world restore behavior.
+- [x] Restrict auto-resume so normal page loads stay on the main screen while explicit resume still works and reloads can resume safely.
+- [x] Verify the fix with focused tests and a minimal real flow check.
+
+Review 2026-03-29:
+- Root cause was the home page reading `world-gen.app-view` from `localStorage` and auto-applying any saved snapshot whenever the last persisted view was `world`, even on a fresh visit.
+- Auto-resume now uses `sessionStorage` plus the browser navigation type, so only same-tab reloads reopen the active world automatically.
+- Cold loads now stay on the setup screen and show the saved-world resume card instead of jumping straight into the scene.
+- Focused verification passed:
+  - `pnpm --filter @world-gen/web exec vitest run src/lib/persistence/worldSnapshot.test.ts`
+  - `pnpm --filter @world-gen/web typecheck`
+  - `pnpm --filter @world-gen/web build`
+  - `pnpm dlx @playwright/test@1.51.1 test --config=/tmp/playwright.home-no-auto-resume.config.ts`
+
 ## Active Slice: Stream World-Build Agent Progress On `/`
 
 - [x] Re-ground the existing streamed orchestrator UI and the home-page environment-generation path.

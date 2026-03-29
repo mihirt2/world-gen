@@ -3,6 +3,7 @@ import {
   buildPersistedWorldSnapshot,
   buildRestoredCharacterRenderStates,
   parsePersistedWorldSnapshot,
+  shouldAutoResumeStoredWorld,
   toPersistedWorldSnapshotMeta,
 } from './worldSnapshot';
 
@@ -69,6 +70,26 @@ describe('buildPersistedWorldSnapshot', () => {
     });
 
     vi.useRealTimers();
+  });
+});
+
+describe('shouldAutoResumeStoredWorld', () => {
+  it('does not auto-resume on a normal page load even when a world snapshot exists', () => {
+    expect(
+      shouldAutoResumeStoredWorld({
+        persistedView: 'world',
+        navigationType: 'navigate',
+      })
+    ).toBe(false);
+  });
+
+  it('auto-resumes when the current tab reloads from an active world', () => {
+    expect(
+      shouldAutoResumeStoredWorld({
+        persistedView: 'world',
+        navigationType: 'reload',
+      })
+    ).toBe(true);
   });
 });
 

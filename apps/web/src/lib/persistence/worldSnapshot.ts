@@ -22,6 +22,11 @@ export interface PersistedWorldSnapshotMeta {
   configuredSpawnCount: number;
 }
 
+export interface StoredWorldRestoreDecision {
+  persistedView: string | null;
+  navigationType?: string | null;
+}
+
 export interface RestoredCharacterRenderStatus {
   instanceId: string;
   stage: 'ready';
@@ -128,6 +133,13 @@ export function toPersistedWorldSnapshotMeta(
     characterCount: snapshot.characterCount,
     configuredSpawnCount: snapshot.configuredSpawns.length,
   };
+}
+
+export function shouldAutoResumeStoredWorld({
+  persistedView,
+  navigationType,
+}: StoredWorldRestoreDecision): boolean {
+  return persistedView === 'world' && navigationType === 'reload';
 }
 
 export function buildRestoredCharacterRenderStates(

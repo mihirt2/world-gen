@@ -24,3 +24,4 @@
 - Keep model-slot variable names role-based (for example, `BUILDER` not legacy model-family names) and add explicit backward-compat aliases when renaming config keys to prevent silent env breakage.
 - When the user asks for a minimal UX fix, do not broaden the slice into speculative persistence architecture; prove the narrow real flow works in the running app before adding more.
 - When a stale local server blocks real app verification, kill the conflicting process and rerun on the intended port instead of changing the test target midstream.
+- When the user asks for resume-after-reload behavior, do not interpret that as "always auto-open the last world"; cold loads should stay on the main screen unless auto-resume was explicitly requested.

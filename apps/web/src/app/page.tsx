@@ -34,6 +34,7 @@ import {
   buildPersistedWorldSnapshot,
   buildRestoredCharacterRenderStates,
   parsePersistedWorldSnapshot,
+  shouldAutoResumeStoredWorld,
   toPersistedWorldSnapshotMeta,
   type PersistedWorldSnapshot,
   type PersistedWorldSnapshotMeta,
@@ -470,6 +471,7 @@ export default function HomePage() {
       window.localStorage.setItem(SESSION_STORAGE_KEY, nextSessionId);
     }
     setSessionId(nextSessionId);
+    window.localStorage.removeItem(APP_VIEW_STORAGE_KEY);
 
     const storedWorldId = window.localStorage.getItem(WORLD_STORAGE_KEY);
     if (storedWorldId) {
@@ -484,7 +486,17 @@ export default function HomePage() {
       if (!storedWorldId && storedSnapshot.activeWorldId) {
         setActiveWorldId(storedSnapshot.activeWorldId);
       }
-      if (window.localStorage.getItem(APP_VIEW_STORAGE_KEY) === 'world') {
+      const navigationEntry = window.performance.getEntriesByType('navigation')[0] as
+        | PerformanceNavigationTiming
+        | undefined;
+      const navigationType = navigationEntry?.type ?? null;
+      const persistedView = window.sessionStorage.getItem(APP_VIEW_STORAGE_KEY);
+      if (
+        shouldAutoResumeStoredWorld({
+          persistedView,
+          navigationType,
+        })
+      ) {
         applyWorldSnapshot(storedSnapshot);
       }
     }
@@ -505,7 +517,7 @@ export default function HomePage() {
   useEffect(() => {
     if (typeof window === 'undefined' || !hasHydratedLocalState) return;
 
-    window.localStorage.setItem(APP_VIEW_STORAGE_KEY, worldManifest ? 'world' : 'main');
+    window.sessionStorage.setItem(APP_VIEW_STORAGE_KEY, worldManifest ? 'world' : 'main');
     if (!worldManifest) {
       return;
     }
