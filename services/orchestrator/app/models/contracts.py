@@ -28,6 +28,7 @@ class ToolName(str, Enum):
     INSPECT_SCENE = "inspect_scene"
     VALIDATE_SCENE = "validate_scene"
     COMPILE_SCENE = "compile_scene"
+    GET_VISUAL_CONTROLS = "get_visual_controls"
 
 
 class ValidationIssue(BaseModel):
@@ -124,6 +125,55 @@ class SceneConstraints(BaseModel):
     interaction_radius: float = 3.0
 
 
+class VisualNodeStyle(BaseModel):
+    base_color: str | None = None
+    accent_color: str | None = None
+    emissive_color: str | None = None
+    emissive_intensity: float | None = None
+
+
+class ModuleVisualOverride(BaseModel):
+    node_id: str
+    size: tuple[float, float, float] | None = None
+    rotation: tuple[float, float, float] | None = None
+    surface_id: str | None = None
+    scatter_layers: list[dict[str, Any]] = Field(default_factory=list)
+    style: VisualNodeStyle | None = None
+    params: dict[str, Union[str, float, bool]] = Field(default_factory=dict)
+
+
+class PropVisualOverride(BaseModel):
+    node_id: str
+    world_position: tuple[float, float, float] | None = None
+    anchor_offset: tuple[float, float, float] | None = None
+    rotation: tuple[float, float, float] | None = None
+    scale: tuple[float, float, float] | None = None
+    style: VisualNodeStyle | None = None
+    params: dict[str, Union[str, float, bool]] = Field(default_factory=dict)
+
+
+class LightVisualOverride(BaseModel):
+    node_id: str
+    position: tuple[float, float, float] | None = None
+    color: str | None = None
+    intensity: float | None = None
+    distance: float | None = None
+
+
+class AtmosphereOverride(BaseModel):
+    skybox: str | None = None
+    lighting: str | None = None
+    fog_density: float | None = None
+    ambient_audio: str | None = None
+
+
+class VisualOverrides(BaseModel):
+    module_overrides: list[ModuleVisualOverride] = Field(default_factory=list)
+    prop_overrides: list[PropVisualOverride] = Field(default_factory=list)
+    light_overrides: list[LightVisualOverride] = Field(default_factory=list)
+    atmosphere_override: AtmosphereOverride | None = None
+
+
 class SceneSpecDraftEnvelope(BaseModel):
     scene_id: str
     dsl_version: Literal["0.1"]
@@ -133,6 +183,7 @@ class SceneSpecDraftEnvelope(BaseModel):
     props: list[PropRequest] = Field(default_factory=list)
     ui: SceneUI = Field(default_factory=SceneUI)
     constraints: SceneConstraints = Field(default_factory=SceneConstraints)
+    visual_overrides: VisualOverrides = Field(default_factory=VisualOverrides)
 
 
 class DirectorTurn(BaseModel):
@@ -154,11 +205,48 @@ class PlannerTrace(BaseModel):
     request_id: str
     director_model: str | None = None
     refiner_model: str | None = None
+    seer_model: str | None = None
     preflight_actions: list[str] = Field(default_factory=list)
     iteration_count: int = 0
     termination_reason: str = "model_stopped"
     stage_latencies_ms: dict[str, float] = Field(default_factory=dict)
     k2_thinking: str | None = None  # Raw <think> reasoning from K2, if present
+    seer_views_captured: int = 0
+    visual_revision_applied: bool = False
+
+
+class VisualViewCapture(BaseModel):
+    view_id: str
+    yaw_deg: float
+    pitch_deg: float
+    distance: float
+    image_base64: str
+
+
+class VisualViewFinding(BaseModel):
+    view_id: str
+    summary: str
+    issues: list[str] = Field(default_factory=list)
+
+
+class VisualSeerReport(BaseModel):
+    summary: str
+    overall_score: float
+    should_revise: bool = False
+    confidence: float = 0.5
+    blocking_visual_issues: list[str] = Field(default_factory=list)
+    recommended_revisions: list[str] = Field(default_factory=list)
+    view_findings: list[VisualViewFinding] = Field(default_factory=list)
+    visual_override_patch: VisualOverrides = Field(default_factory=VisualOverrides)
+
+
+class VisualRevisionRequest(BaseModel):
+    prompt: str
+    draft: SceneSpecDraftEnvelope
+    manifest: dict[str, Any]
+    seer_report: VisualSeerReport
+    max_iterations: int = Field(default=1, ge=1, le=2)
+    provider: PlannerProvider = PlannerProvider.OPENROUTER
 
 
 class PlannerResponse(BaseModel):

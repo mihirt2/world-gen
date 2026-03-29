@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock
 
 from app.clients.base import ModelResponse
 from app.config import Settings
-from app.models.contracts import PlannerProvider, PlannerRequest
+from app.models.contracts import PlannerProvider, PlannerRequest, VisualRevisionRequest
 from app.services.planner import PlannerService
 
 # Minimal valid SceneSpecDraft JSON for use in FakeDirectorClient responses
@@ -24,6 +24,7 @@ _VALID_DRAFT_JSON = json.dumps({
     "props": [],
     "ui": {"subtitle_mode": "bottom_center", "talk_prompt": True, "world_journal": True, "debug_panel": True},
     "constraints": {"max_props": 6, "max_budget_points": 30, "interaction_radius": 3.0},
+    "visual_overrides": {"module_overrides": [], "prop_overrides": [], "light_overrides": []},
 })
 
 
@@ -128,6 +129,30 @@ class FakeDirectorClient(FakeClient):
         )
 
 
+class FakeVisualDirectorClient(FakeClient):
+    async def generate(self, messages, tools=None):
+        return ModelResponse(
+            provider=self.provider,
+            model=self.model,
+            content=json.dumps({
+                "module_overrides": [],
+                "prop_overrides": [
+                    {
+                        "node_id": "prop:m1.anchor_lantern_02",
+                        "style": {
+                            "emissive_color": "#ffd86b",
+                            "emissive_intensity": 1.4,
+                        },
+                    },
+                ],
+                "light_overrides": [],
+                "atmosphere_override": {
+                    "fog_density": 0.35,
+                },
+            }),
+        )
+
+
 @pytest.mark.asyncio
 async def test_openrouter_used_as_primary_director() -> None:
     """OpenRouter director model is used first when configured, before K2."""
@@ -153,3 +178,63 @@ async def test_openrouter_used_as_primary_director() -> None:
 
     assert response.director_turn.draft.scene_id == "test-forest-01"
     assert response.planner_trace.director_model == "google/gemini-2.5-pro"
+
+
+@pytest.mark.asyncio
+async def test_visual_revision_flow_applies_overrides_and_compiles() -> None:
+    settings = Settings(_env_file=None, openrouter_director_model="google/gemini-2.5-pro")
+    planner = PlannerService(
+        settings=settings,
+        clients={
+            PlannerProvider.OPENROUTER: FakeVisualDirectorClient(
+                provider=PlannerProvider.OPENROUTER,
+                model="google/gemini-2.5-pro",
+            ),
+        },
+    )
+
+    bridge_mock = AsyncMock()
+    bridge_mock.execute = AsyncMock(side_effect=[
+        {"ok": True, "issues": [], "budget": {"module_points": 5, "prop_points": 1, "total_points": 6, "max_budget_points": 30}},
+        {
+            "ok": True,
+            "issues": [],
+            "manifest": {
+                "scene_id": "test-forest-01",
+                "render_plan": {"nodes": []},
+                "trace": {},
+            },
+        },
+    ])
+    planner.bridge = bridge_mock
+
+    response = await planner.revise_visuals(
+        VisualRevisionRequest.model_validate({
+            "prompt": "Moonlit magical forest with lanterns.",
+            "draft": json.loads(_VALID_DRAFT_JSON),
+            "manifest": {
+                "scene_id": "test-forest-01",
+                "render_plan": {"nodes": []},
+            },
+            "seer_report": {
+                "summary": "Boost the lantern glow and deepen the fog.",
+                "overall_score": 0.72,
+                "should_revise": True,
+                "confidence": 0.8,
+                "blocking_visual_issues": [],
+                "recommended_revisions": ["Boost the lantern glow and deepen the fog."],
+                "view_findings": [],
+                "visual_override_patch": {
+                    "module_overrides": [],
+                    "prop_overrides": [],
+                    "light_overrides": [],
+                },
+            },
+        }),
+    )
+
+    assert response.planner_trace is not None
+    assert response.planner_trace.visual_revision_applied is True
+    assert response.planner_trace.termination_reason == "compiled"
+    assert response.director_turn.draft.visual_overrides.prop_overrides[0].node_id == "prop:m1.anchor_lantern_02"
+    assert response.compiled_manifest is not None

@@ -49,6 +49,10 @@ def allowed_tool_specs() -> list[dict[str, Any]]:
             "tool_name": ToolName.COMPILE_SCENE.value,
             "description": "Compile an accepted scene draft into a runtime manifest.",
         },
+        {
+            "tool_name": ToolName.GET_VISUAL_CONTROLS.value,
+            "description": "Return supported visual controls for a module, prop, light, or atmosphere target.",
+        },
     ]
 
 
@@ -163,6 +167,38 @@ def openai_tool_specs() -> list[dict[str, Any]]:
                         },
                     },
                     "required": ["prop_id"],
+                },
+            },
+        },
+        {
+            "type": "function",
+            "function": {
+                "name": "get_visual_controls",
+                "description": (
+                    "Return the supported visual override controls for a target. "
+                    "Use this before creating or revising visual_overrides so you only touch supported keys. "
+                    "For target_kind='module', pass module_id. "
+                    "For target_kind='prop', pass prop_id. "
+                    "For 'light' and 'atmosphere', no id is required. "
+                    "Returns: { ok, controls: [{ key, label, description, target_kind, value_type, min?, max?, step?, options? }] }."
+                ),
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "target_kind": {
+                            "type": "string",
+                            "enum": ["module", "prop", "light", "atmosphere"],
+                        },
+                        "module_id": {
+                            "type": "string",
+                            "description": "Required when target_kind is 'module'.",
+                        },
+                        "prop_id": {
+                            "type": "string",
+                            "description": "Required when target_kind is 'prop'.",
+                        },
+                    },
+                    "required": ["target_kind"],
                 },
             },
         },

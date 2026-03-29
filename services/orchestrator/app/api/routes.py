@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException
 
 from app.config import get_settings
-from app.models.contracts import PlannerRequest, PlannerResponse
+from app.models.contracts import PlannerRequest, PlannerResponse, VisualRevisionRequest
 from app.services.planner import PlannerService, ProviderConfigurationError
 
 router = APIRouter()
@@ -30,5 +30,16 @@ async def plan_scene(
 ) -> PlannerResponse:
     try:
         return await planner.plan(request)
+    except ProviderConfigurationError as error:
+        raise HTTPException(status_code=503, detail=str(error)) from error
+
+
+@router.post("/visual-revise", response_model=PlannerResponse)
+async def revise_scene_visuals(
+    request: VisualRevisionRequest,
+    planner: PlannerService = Depends(get_planner_service),
+) -> PlannerResponse:
+    try:
+        return await planner.revise_visuals(request)
     except ProviderConfigurationError as error:
         raise HTTPException(status_code=503, detail=str(error)) from error
