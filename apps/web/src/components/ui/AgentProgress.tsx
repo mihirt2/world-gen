@@ -32,7 +32,7 @@ const STAGE_DEFS: { id: string; label: string; icon: string; matchStages: string
   { id: 'intent', label: 'Understanding prompt', icon: '◈', matchStages: ['intent'] },
   { id: 'director', label: 'Director reasoning', icon: '◆', matchStages: ['k2_drafting', 'k2_done'] },
   { id: 'preflight', label: 'Preflight repairs', icon: '◇', matchStages: ['preflight', 'preflight_done'] },
-  { id: 'builder', label: 'Builder refining', icon: '▣', matchStages: ['hermes_start', 'hermes_tool', 'hermes_iteration'] },
+  { id: 'builder', label: 'Builder refining', icon: '▣', matchStages: ['hermes_start', 'hermes_thinking', 'hermes_tool', 'hermes_iteration'] },
   { id: 'compile', label: 'Compiling scene', icon: '◎', matchStages: ['compiled'] },
 ];
 

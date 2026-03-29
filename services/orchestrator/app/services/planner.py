@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from time import perf_counter
 from collections.abc import AsyncGenerator
-from typing import Any
+from typing import Any, Callable
 from uuid import uuid4
 
 from app.clients.base import BaseChatClient
@@ -620,27 +620,49 @@ class PlannerService:
             },
         )
 
-        # Phase 3: Hermes refinement (streaming tool calls)
+        # Phase 3: Hermes refinement with real-time tool event streaming
         yield PlannerEvent(stage="hermes_start", progress=0.33, message="Builder agent refining scene...")
         hermes_started = perf_counter()
-        loop_result = await self._hermes_refine_loop(working_draft, max_iters)
+
+        # Use a queue to bridge sync callback → async generator for real-time SSE
+        event_queue: asyncio.Queue[PlannerEvent] = asyncio.Queue()
+
+        def _on_tool_event(tool_name: str, status: str, ok: bool, tool_index: int) -> None:
+            if tool_name == "_model_turn":
+                event_queue.put_nowait(PlannerEvent(
+                    stage="hermes_thinking",
+                    progress=min(0.33 + (0.05 * tool_index), 0.88),
+                    message=f"Builder thinking (turn {tool_index})...",
+                    data={"turn": tool_index},
+                ))
+            else:
+                event_queue.put_nowait(PlannerEvent(
+                    stage="hermes_tool",
+                    progress=min(0.33 + (0.06 * tool_index), 0.90),
+                    message=f"{'✓' if ok else '✗'} {tool_name}",
+                    data={"tool_name": tool_name, "ok": ok, "index": tool_index},
+                ))
+
+        # Run the loop in a task so we can drain the queue concurrently
+        loop_task = asyncio.create_task(
+            self._hermes_refine_loop(working_draft, max_iters, on_tool_event=_on_tool_event)
+        )
+
+        # Drain events as they arrive while the loop runs
+        while not loop_task.done():
+            try:
+                ev = await asyncio.wait_for(event_queue.get(), timeout=0.1)
+                yield ev
+            except asyncio.TimeoutError:
+                continue
+
+        loop_result = loop_task.result()
         stage_latencies_ms["hermes_total"] = _elapsed_ms(hermes_started)
         stage_latencies_ms.update(_prefix_stage_latencies("hermes", loop_result.stage_latencies_ms))
 
-        # Emit tool call summaries from the completed loop
-        for i, tr in enumerate(loop_result.tool_results):
-            progress = 0.33 + (0.60 * (i + 1) / max(len(loop_result.tool_results), 1))
-            yield PlannerEvent(
-                stage="hermes_tool",
-                progress=min(progress, 0.90),
-                message=f"{'✓' if tr.ok else '✗'} {tr.tool_name.value}",
-                data={
-                    "tool_name": tr.tool_name.value,
-                    "ok": tr.ok,
-                    "index": i,
-                    "total_tools": len(loop_result.tool_results),
-                },
-            )
+        # Flush any remaining events
+        while not event_queue.empty():
+            yield event_queue.get_nowait()
 
         final_draft = loop_result.working_draft
         compiled_manifest = loop_result.compiled_manifest
@@ -1066,8 +1088,13 @@ class PlannerService:
         self,
         draft: SceneSpecDraftEnvelope,
         max_iterations: int,
+        on_tool_event: Callable[[str, str, bool, int], None] | None = None,
     ) -> HermesLoopResult:
-        """Phase 2: OpenRouter/Hermes refines draft via tool calls."""
+        """Phase 2: OpenRouter/Hermes refines draft via tool calls.
+
+        on_tool_event(tool_name, status, ok, tool_index) is called after each tool execution
+        for real-time streaming progress.
+        """
         hermes_client = self.clients.get(PlannerProvider.OPENROUTER)
         if hermes_client is None:
             # No OpenRouter configured — skip refinement
@@ -1108,6 +1135,8 @@ class PlannerService:
         # Allow up to max_iterations * 3 inner steps so multi-tool turns don't eat the budget
         for iteration in range(max_iterations * 3):
             iteration_count = iteration + 1
+            if on_tool_event is not None:
+                on_tool_event("_model_turn", "thinking", True, iteration_count)
             model_started = perf_counter()
             try:
                 response = await hermes_client.generate(messages, tools=tool_specs)
@@ -1204,13 +1233,17 @@ class PlannerService:
                 if "error" in result:
                     tool_error_seen = True
 
+                tool_ok = bool(result.get("ok", False))
                 tool_results.append(
                     ToolResult(
                         tool_name=tool_enum,
-                        ok=bool(result.get("ok", False)),
+                        ok=tool_ok,
                         payload=result,
                     )
                 )
+
+                if on_tool_event is not None:
+                    on_tool_event(tool_name, "done", tool_ok, len(tool_results))
 
                 if tool_name == "auto_layout_scene" and result.get("ok"):
                     working_draft = _apply_auto_layout_result(working_draft, result)
