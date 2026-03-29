@@ -228,6 +228,23 @@ class VisualViewFinding(BaseModel):
     issues: list[str] = Field(default_factory=list)
 
 
+class ReasonerReview(BaseModel):
+    summary: str
+    satisfied: bool = False
+    confidence: float = 0.5
+    blocking_issues: list[str] = Field(default_factory=list)
+    next_actions: list[str] = Field(default_factory=list)
+
+
+class VisualReviewHistoryEntry(BaseModel):
+    pass_index: int
+    seer_summary: str
+    seer_should_revise: bool = False
+    seer_blocking_issues: list[str] = Field(default_factory=list)
+    reasoner_summary: str | None = None
+    reasoner_satisfied: bool | None = None
+
+
 class VisualSeerReport(BaseModel):
     summary: str
     overall_score: float
@@ -236,7 +253,8 @@ class VisualSeerReport(BaseModel):
     blocking_visual_issues: list[str] = Field(default_factory=list)
     recommended_revisions: list[str] = Field(default_factory=list)
     view_findings: list[VisualViewFinding] = Field(default_factory=list)
-    visual_override_patch: VisualOverrides = Field(default_factory=VisualOverrides)
+    visual_override_patch: VisualOverrides = Field(
+        default_factory=VisualOverrides)
 
 
 class VisualRevisionRequest(BaseModel):
@@ -244,6 +262,10 @@ class VisualRevisionRequest(BaseModel):
     draft: SceneSpecDraftEnvelope
     manifest: dict[str, Any]
     seer_report: VisualSeerReport
+    pass_index: int = 1
+    review_history: list[VisualReviewHistoryEntry] = Field(
+        default_factory=list)
+    iterate_with_builder: bool = False
     provider: PlannerProvider = PlannerProvider.OPENROUTER
 
 
@@ -262,8 +284,11 @@ class PlannerResponse(BaseModel):
     validation_issues: list[ValidationIssue] = Field(default_factory=list)
     planner_trace: PlannerTrace | None = None
     critique: CritiqueReport | None = None
-    feedback_critique: str | None = None  # K2 visual critique text if second pass ran
-    compiled_manifest: dict[str, Any] | None = None  # Final compiled scene manifest
+    reasoner_review: ReasonerReview | None = None
+    # K2 visual critique text if second pass ran
+    feedback_critique: str | None = None
+    # Final compiled scene manifest
+    compiled_manifest: dict[str, Any] | None = None
 
 
 class ModelMessage(BaseModel):
@@ -323,4 +348,5 @@ class SystemMessage(BaseModel):
 
 
 # Union for all message types in the conversation
-AnyMessage = Union[SystemMessage, UserMessage, AssistantMessage, ToolResultMessage]
+AnyMessage = Union[SystemMessage, UserMessage,
+                   AssistantMessage, ToolResultMessage]

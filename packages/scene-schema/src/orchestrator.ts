@@ -71,6 +71,23 @@ export const VisualViewFindingSchema = z.object({
   issues: z.array(z.string()).default([]),
 });
 
+export const ReasonerReviewSchema = z.object({
+  summary: z.string().min(1),
+  satisfied: z.boolean().default(false),
+  confidence: scoreSchema.default(0.5),
+  blocking_issues: z.array(z.string()).default([]),
+  next_actions: z.array(z.string()).default([]),
+});
+
+export const VisualReviewHistoryEntrySchema = z.object({
+  pass_index: z.number().int().positive(),
+  seer_summary: z.string().min(1),
+  seer_should_revise: z.boolean().default(false),
+  seer_blocking_issues: z.array(z.string()).default([]),
+  reasoner_summary: z.string().min(1).nullable().optional(),
+  reasoner_satisfied: z.boolean().nullable().optional(),
+});
+
 export const VisualSeerReportSchema = z.object({
   summary: z.string().min(1),
   overall_score: scoreSchema,
@@ -93,6 +110,8 @@ export const VisualFeedbackRequestSchema = z.object({
   draft: SceneSpecDraftSchema.optional(),
   screenshots: z.array(VisualViewCaptureSchema).min(1),
   render_node_summaries: z.array(VisualNodeSummarySchema).default([]),
+  pass_index: z.number().int().positive().default(1),
+  review_history: z.array(VisualReviewHistoryEntrySchema).default([]),
 });
 
 export const VisualFeedbackResponseSchema = z.object({
@@ -108,6 +127,9 @@ export const VisualRevisionRequestSchema = z.object({
   draft: SceneSpecDraftSchema,
   manifest: CompiledSceneManifestSchema,
   seer_report: VisualSeerReportSchema,
+  pass_index: z.number().int().positive().default(1),
+  review_history: z.array(VisualReviewHistoryEntrySchema).default([]),
+  iterate_with_builder: z.boolean().default(false),
   provider: PlanningProviderSchema.default("openrouter"),
 });
 
@@ -523,6 +545,7 @@ export const PlanningResponseSchema = z.object({
   validation_issues: z.array(ValidationIssueSchema).default([]),
   planner_trace: PlannerTraceSchema.nullable().optional(),
   critique: CritiqueReportSchema.optional(),
+  reasoner_review: ReasonerReviewSchema.nullable().optional(),
   feedback_critique: z.string().min(1).nullable().optional(),
   compiled_manifest: CompiledSceneManifestSchema.optional(),
 });
@@ -535,6 +558,8 @@ export type CritiqueReport = z.infer<typeof CritiqueReportSchema>;
 export type VisualViewCapture = z.infer<typeof VisualViewCaptureSchema>;
 export type VisualNodeSummary = z.infer<typeof VisualNodeSummarySchema>;
 export type VisualViewFinding = z.infer<typeof VisualViewFindingSchema>;
+export type ReasonerReview = z.infer<typeof ReasonerReviewSchema>;
+export type VisualReviewHistoryEntry = z.infer<typeof VisualReviewHistoryEntrySchema>;
 export type VisualSeerReport = z.infer<typeof VisualSeerReportSchema>;
 export type VisualFeedbackRequest = z.infer<typeof VisualFeedbackRequestSchema>;
 export type VisualFeedbackResponse = z.infer<typeof VisualFeedbackResponseSchema>;

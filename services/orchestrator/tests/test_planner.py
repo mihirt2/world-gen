@@ -237,11 +237,13 @@ async def test_visual_revision_flow_applies_overrides_and_compiles() -> None:
                     "light_overrides": [],
                 },
             },
+            "iterate_with_builder": True,
         }),
     )
 
     assert response.planner_trace is not None
     assert response.planner_trace.visual_revision_applied is True
     assert response.planner_trace.termination_reason == "compiled"
+    assert "visual_builder_total" in response.planner_trace.stage_latencies_ms
     assert response.director_turn.draft.visual_overrides.prop_overrides[0].node_id == "prop:m1.anchor_lantern_02"
     assert response.compiled_manifest is not None

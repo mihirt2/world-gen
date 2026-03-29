@@ -22,6 +22,7 @@ from app.models.contracts import (
     PlannerResponse,
     PlannerTrace,
     PromptIntent,
+    ReasonerReview,
     SceneSpecDraftEnvelope,
     ToolCall,
     ToolName,
@@ -108,7 +109,8 @@ def _load_prompt_markdown(filename: str) -> str:
     return prompt_path.read_text(encoding="utf-8").strip()
 
 
-DIRECTOR_VISUAL_REVISION_PROMPT = _load_prompt_markdown("director_visual_revision.md")
+DIRECTOR_VISUAL_REVISION_PROMPT = _load_prompt_markdown(
+    "director_visual_revision.md")
 
 K2_SYSTEM_PROMPT = """You are a senior scene designer that outputs strict SceneSpecDraft JSON for a deterministic 3D world engine.
 
@@ -611,7 +613,8 @@ class PlannerService:
         preflight_started = perf_counter()
         working_draft, preflight_actions, preflight_stage_latencies = await self._run_preflight_repairs(draft)
         stage_latencies_ms["preflight_total"] = _elapsed_ms(preflight_started)
-        stage_latencies_ms.update(_prefix_stage_latencies("preflight", preflight_stage_latencies))
+        stage_latencies_ms.update(_prefix_stage_latencies(
+            "preflight", preflight_stage_latencies))
 
         yield PlannerEvent(
             stage="preflight_done",
@@ -643,13 +646,15 @@ class PlannerService:
                     stage="hermes_tool",
                     progress=min(0.33 + (0.06 * tool_index), 0.90),
                     message=f"{'✓' if ok else '✗'} {tool_name}",
-                    data={"tool_name": tool_name, "ok": ok, "index": tool_index},
+                    data={"tool_name": tool_name,
+                          "ok": ok, "index": tool_index},
                 ))
 
         # Run the loop in a task so we can drain the queue concurrently
         scene_ctx = _build_scene_context(intent, request.prompt)
         loop_task = asyncio.create_task(
-            self._hermes_refine_loop(working_draft, on_tool_event=_on_tool_event, scene_context=scene_ctx)
+            self._hermes_refine_loop(
+                working_draft, on_tool_event=_on_tool_event, scene_context=scene_ctx)
         )
 
         # Drain events as they arrive while the loop runs
@@ -662,7 +667,8 @@ class PlannerService:
 
         loop_result = loop_task.result()
         stage_latencies_ms["hermes_total"] = _elapsed_ms(hermes_started)
-        stage_latencies_ms.update(_prefix_stage_latencies("hermes", loop_result.stage_latencies_ms))
+        stage_latencies_ms.update(_prefix_stage_latencies(
+            "hermes", loop_result.stage_latencies_ms))
 
         # Flush any remaining events
         while not event_queue.empty():
@@ -691,7 +697,8 @@ class PlannerService:
         planner_trace = PlannerTrace(
             request_id=request_id,
             director_model=actual_director_model,
-            refiner_model=hermes_client.describe()["model"] if hermes_client is not None else None,
+            refiner_model=hermes_client.describe(
+            )["model"] if hermes_client is not None else None,
             preflight_actions=preflight_actions,
             iteration_count=iteration_count,
             termination_reason=termination_reason,
@@ -739,53 +746,117 @@ class PlannerService:
         request_id = f"visual-{uuid4().hex[:12]}"
         stage_latencies_ms: dict[str, float] = {}
         tool_results: list[ToolResult] = []
+        executed_calls: list[ToolCall] = []
         compiled_manifest: dict[str, Any] | None = None
         termination_reason = "model_stopped"
+        iteration_count = 1
+        reasoner_review = _default_reasoner_review(
+            seer_should_revise=request.seer_report.should_revise,
+            overrides=request.seer_report.visual_override_patch,
+        )
 
         revision_started = perf_counter()
         director_model_name: str | None = None
         try:
-            overrides, director_model_name = await self._director_generate_visual_overrides(request)
+            (
+                overrides,
+                reasoner_review,
+                director_model_name,
+            ) = await self._director_generate_visual_revision_decision(request)
         except Exception:
             overrides = request.seer_report.visual_override_patch
-        stage_latencies_ms["director_visual_revision"] = _elapsed_ms(revision_started)
+            reasoner_review = _default_reasoner_review(
+                seer_should_revise=request.seer_report.should_revise,
+                overrides=overrides,
+            )
+        if (
+            not request.seer_report.should_revise
+            and _visual_overrides_match_draft(request.draft, overrides)
+            and not reasoner_review.blocking_issues
+        ):
+            overrides = VisualOverrides()
+            reasoner_review = ReasonerReview(
+                summary="Reasoner accepts the current rendered scene with no further visual changes requested.",
+                satisfied=True,
+                confidence=max(reasoner_review.confidence, 0.5),
+                blocking_issues=[],
+                next_actions=[],
+            )
+        stage_latencies_ms["director_visual_revision"] = _elapsed_ms(
+            revision_started)
 
         revised_draft = _merge_visual_overrides(request.draft, overrides)
-        revised_draft_payload = _bridge_draft_payload(revised_draft)
-
-        validate_started = perf_counter()
-        validate_result = await self._bridge_execute(
-            "validate_scene",
-            {"draft": revised_draft_payload},
-        )
-        stage_latencies_ms["validate_scene"] = _elapsed_ms(validate_started)
-        tool_results.append(
-            ToolResult(
-                tool_name=ToolName.VALIDATE_SCENE,
-                ok=bool(validate_result.get("ok", False)),
-                payload=validate_result,
+        should_run_builder_refinement = (
+            request.iterate_with_builder
+            and (
+                request.seer_report.should_revise
+                or not reasoner_review.satisfied
+                or _has_any_visual_override(overrides)
             )
         )
 
-        if validate_result.get("ok"):
-            compile_started = perf_counter()
-            compile_result = await self._bridge_execute(
-                "compile_scene",
-                {"draft": revised_draft_payload},
+        if should_run_builder_refinement:
+            loop_started = perf_counter()
+            loop_result = await self._hermes_refine_loop(
+                revised_draft,
+                scene_context=_build_visual_revision_context(
+                    request=request,
+                    reasoner_review=reasoner_review,
+                ),
             )
-            stage_latencies_ms["compile_scene"] = _elapsed_ms(compile_started)
-            tool_results.append(
-                ToolResult(
-                    tool_name=ToolName.COMPILE_SCENE,
-                    ok=bool(compile_result.get("ok", False)),
-                    payload=compile_result,
+            stage_latencies_ms["visual_builder_total"] = _elapsed_ms(
+                loop_started)
+            stage_latencies_ms.update(
+                _prefix_stage_latencies(
+                    "visual_builder",
+                    loop_result.stage_latencies_ms,
                 )
             )
-            if compile_result.get("ok"):
-                compiled_manifest = compile_result.get("manifest")
-                termination_reason = "compiled"
-        else:
-            termination_reason = "validation_unresolved"
+            revised_draft = loop_result.working_draft
+            executed_calls = list(loop_result.executed_calls)
+            tool_results.extend(loop_result.tool_results)
+            compiled_manifest = loop_result.compiled_manifest
+            termination_reason = loop_result.termination_reason
+            iteration_count = max(1, loop_result.iteration_count)
+
+        revised_draft_payload = _bridge_draft_payload(revised_draft)
+
+        if compiled_manifest is None:
+            validate_started = perf_counter()
+            validate_result = await self._bridge_execute(
+                "validate_scene",
+                {"draft": revised_draft_payload},
+            )
+            stage_latencies_ms["validate_scene"] = _elapsed_ms(
+                validate_started)
+            tool_results.append(
+                ToolResult(
+                    tool_name=ToolName.VALIDATE_SCENE,
+                    ok=bool(validate_result.get("ok", False)),
+                    payload=validate_result,
+                )
+            )
+
+            if validate_result.get("ok"):
+                compile_started = perf_counter()
+                compile_result = await self._bridge_execute(
+                    "compile_scene",
+                    {"draft": revised_draft_payload},
+                )
+                stage_latencies_ms["compile_scene"] = _elapsed_ms(
+                    compile_started)
+                tool_results.append(
+                    ToolResult(
+                        tool_name=ToolName.COMPILE_SCENE,
+                        ok=bool(compile_result.get("ok", False)),
+                        payload=compile_result,
+                    )
+                )
+                if compile_result.get("ok"):
+                    compiled_manifest = compile_result.get("manifest")
+                    termination_reason = "compiled"
+            else:
+                termination_reason = "validation_unresolved"
 
         if compiled_manifest is None and termination_reason == "model_stopped":
             termination_reason = "tool_error"
@@ -794,7 +865,7 @@ class PlannerService:
             request_id=request_id,
             director_model=director_model_name,
             preflight_actions=["visual_revision"],
-            iteration_count=1,
+            iteration_count=iteration_count,
             termination_reason=termination_reason,
             stage_latencies_ms=stage_latencies_ms,
             seer_views_captured=len(request.seer_report.view_findings),
@@ -804,12 +875,14 @@ class PlannerService:
             _annotate_compiled_manifest_trace(compiled_manifest, planner_trace)
 
         director_turn = DirectorTurn(
-            intent=infer_prompt_intent(request.prompt, request.draft.world_family),
+            intent=infer_prompt_intent(
+                request.prompt, request.draft.world_family),
             draft=revised_draft,
-            tool_calls=[],
+            tool_calls=executed_calls,
             notes=(
                 "Visual seer revision applied. "
                 f"Termination: {termination_reason}. "
+                f"Reasoner satisfied: {reasoner_review.satisfied}. "
                 f"Director model: {director_model_name or 'seer_patch_fallback'}."
             ),
         )
@@ -820,6 +893,7 @@ class PlannerService:
             tool_results=tool_results,
             validation_issues=_collect_validation_issues(tool_results),
             planner_trace=planner_trace,
+            reasoner_review=reasoner_review,
             compiled_manifest=compiled_manifest,
         )
 
@@ -939,7 +1013,8 @@ class PlannerService:
         # Strip markdown code fences if present
         if raw_content.startswith("```"):
             lines = raw_content.split("\n")
-            raw_content = "\n".join(lines[1:-1]) if len(lines) > 2 else raw_content
+            raw_content = "\n".join(
+                lines[1:-1]) if len(lines) > 2 else raw_content
         try:
             data = json.loads(raw_content)
         except json.JSONDecodeError:
@@ -947,16 +1022,42 @@ class PlannerService:
         data.setdefault("dsl_version", "0.1")
         return SceneSpecDraftEnvelope.model_validate(data)
 
-    def _parse_visual_overrides_response(self, raw_content: str) -> VisualOverrides:
+    def _parse_visual_revision_decision_response(
+        self,
+        raw_content: str,
+    ) -> tuple[VisualOverrides, ReasonerReview]:
         raw_content = raw_content.strip()
         if raw_content.startswith("```"):
             lines = raw_content.split("\n")
-            raw_content = "\n".join(lines[1:-1]) if len(lines) > 2 else raw_content
+            raw_content = "\n".join(
+                lines[1:-1]) if len(lines) > 2 else raw_content
         try:
             data = json.loads(raw_content)
         except json.JSONDecodeError:
             data = _extract_json_object(raw_content)
-        return VisualOverrides.model_validate(data)
+        if isinstance(data, dict) and (
+            "visual_overrides" in data or "reasoner_review" in data
+        ):
+            overrides = VisualOverrides.model_validate(
+                data.get("visual_overrides", {})
+            )
+            reasoner_review_payload = data.get("reasoner_review")
+            if reasoner_review_payload is None:
+                reasoner_review = _default_reasoner_review(
+                    seer_should_revise=_has_any_visual_override(overrides),
+                    overrides=overrides,
+                )
+            else:
+                reasoner_review = ReasonerReview.model_validate(
+                    reasoner_review_payload
+                )
+            return overrides, reasoner_review
+
+        overrides = VisualOverrides.model_validate(data)
+        return overrides, _default_reasoner_review(
+            seer_should_revise=_has_any_visual_override(overrides),
+            overrides=overrides,
+        )
 
     async def _k2_generate_draft(
         self,
@@ -1010,7 +1111,8 @@ class PlannerService:
             try:
                 response = await k2_client.generate(messages)
                 envelope = self._parse_draft_response(response.content)
-                return envelope, response.thinking, k2_client.describe()["model"]  # type: ignore[attr-defined]
+                # type: ignore[attr-defined]
+                return envelope, response.thinking, k2_client.describe()["model"]
             except Exception:
                 pass  # Fall through to seed
 
@@ -1023,8 +1125,10 @@ class PlannerService:
     ) -> str:
         """Fetch supported visual controls for all target kinds in the draft."""
         coros: list[Any] = [
-            self.bridge.execute("get_visual_controls", {"target_kind": "atmosphere"}),
-            self.bridge.execute("get_visual_controls", {"target_kind": "light"}),
+            self.bridge.execute("get_visual_controls", {
+                                "target_kind": "atmosphere"}),
+            self.bridge.execute("get_visual_controls", {
+                                "target_kind": "light"}),
         ]
         seen_modules: set[str] = set()
         for mod in draft.layout.modules:
@@ -1051,13 +1155,20 @@ class PlannerService:
                 controls.append(r)
         return json.dumps(controls, indent=2) if controls else "[]"
 
-    async def _director_generate_visual_overrides(
+    async def _director_generate_visual_revision_decision(
         self,
         request: VisualRevisionRequest,
-    ) -> tuple[VisualOverrides, str | None]:
+    ) -> tuple[VisualOverrides, ReasonerReview, str | None]:
         or_client = self.clients.get(PlannerProvider.OPENROUTER)
         if or_client is None or not self.settings.openrouter_director_model:
-            return request.seer_report.visual_override_patch, None
+            return (
+                request.seer_report.visual_override_patch,
+                _default_reasoner_review(
+                    seer_should_revise=request.seer_report.should_revise,
+                    overrides=request.seer_report.visual_override_patch,
+                ),
+                None,
+            )
 
         # Fetch supported visual controls (non-blocking on failure)
         controls_json = "[]"
@@ -1065,6 +1176,14 @@ class PlannerService:
             controls_json = await self._fetch_visual_controls_summary(request.draft)
         except Exception:
             pass  # Proceed without controls if bridge is unavailable
+
+        review_history_json = json.dumps(
+            [
+                entry.model_dump(mode="json", by_alias=True)
+                for entry in request.review_history
+            ],
+            indent=2,
+        )
 
         director_model = self.settings.openrouter_director_model
         original_model = or_client.model  # type: ignore[attr-defined]
@@ -1078,13 +1197,18 @@ class PlannerService:
                         f"ORIGINAL USER PROMPT:\n{request.prompt}\n\n"
                         f"CURRENT DRAFT:\n{request.draft.model_dump_json(indent=2, by_alias=True)}\n\n"
                         f"CURRENT MANIFEST SUMMARY:\n{json.dumps(request.manifest, indent=2)}\n\n"
+                        f"REVIEW PASS INDEX:\n{request.pass_index}\n\n"
+                        f"REVIEW HISTORY:\n{review_history_json}\n\n"
                         f"SEER REPORT:\n{request.seer_report.model_dump_json(indent=2, by_alias=True)}\n\n"
                         f"SUPPORTED VISUAL CONTROLS:\n{controls_json}\n\n"
-                        "Return only the final visual_overrides JSON object."
+                        "Return only the final JSON decision object."
                     ),
                 },
             ])
-            return self._parse_visual_overrides_response(response.content), director_model
+            overrides, reasoner_review = self._parse_visual_revision_decision_response(
+                response.content
+            )
+            return overrides, reasoner_review, director_model
         finally:
             or_client.model = original_model  # type: ignore[attr-defined]
 
@@ -1206,7 +1330,8 @@ class PlannerService:
                 tool_enum = ToolName(tool_name)
                 normalized_arguments = dict(arguments)
                 if tool_name in {"validate_scene", "compile_scene", "inspect_scene", "suggest_prop_placements"}:
-                    normalized_arguments["draft"] = _bridge_draft_payload(working_draft)
+                    normalized_arguments["draft"] = _bridge_draft_payload(
+                        working_draft)
                 elif tool_name == "auto_layout_scene":
                     normalized_arguments["modules"] = [
                         {
@@ -1232,17 +1357,22 @@ class PlannerService:
                 # --- Python-side tools: handled locally, no bridge call ---
                 if tool_name == "apply_draft_patch":
                     tool_started = perf_counter()
-                    result, working_draft = _apply_draft_patch(working_draft, normalized_arguments)
-                    stage_latencies_ms[f"tool_{iteration_count}_{tool_name}"] = _elapsed_ms(tool_started)
+                    result, working_draft = _apply_draft_patch(
+                        working_draft, normalized_arguments)
+                    stage_latencies_ms[f"tool_{iteration_count}_{tool_name}"] = _elapsed_ms(
+                        tool_started)
                 elif tool_name == "apply_prop_placements":
                     tool_started = perf_counter()
-                    result, working_draft = _apply_prop_placements_tool(working_draft, normalized_arguments)
-                    stage_latencies_ms[f"tool_{iteration_count}_{tool_name}"] = _elapsed_ms(tool_started)
+                    result, working_draft = _apply_prop_placements_tool(
+                        working_draft, normalized_arguments)
+                    stage_latencies_ms[f"tool_{iteration_count}_{tool_name}"] = _elapsed_ms(
+                        tool_started)
                 else:
                     # --- Bridge tools: delegate to Next.js world-engine ---
                     tool_started = perf_counter()
                     result = await self._bridge_execute(tool_name, normalized_arguments)
-                    stage_latencies_ms[f"tool_{iteration_count}_{tool_name}"] = _elapsed_ms(tool_started)
+                    stage_latencies_ms[f"tool_{iteration_count}_{tool_name}"] = _elapsed_ms(
+                        tool_started)
 
                 if "error" in result:
                     tool_error_seen = True
@@ -1257,10 +1387,12 @@ class PlannerService:
                 )
 
                 if on_tool_event is not None:
-                    on_tool_event(tool_name, "done", tool_ok, len(tool_results))
+                    on_tool_event(tool_name, "done",
+                                  tool_ok, len(tool_results))
 
                 if tool_name == "auto_layout_scene" and result.get("ok"):
-                    working_draft = _apply_auto_layout_result(working_draft, result)
+                    working_draft = _apply_auto_layout_result(
+                        working_draft, result)
 
                 # Safety-net: after suggest_prop_placements, auto-repair ONLY props whose
                 # anchor_ref references a module instance that doesn't exist in the layout.
@@ -1268,7 +1400,8 @@ class PlannerService:
                 if tool_name == "suggest_prop_placements" and result.get("ok"):
                     placements = result.get("placements", [])
                     if placements:
-                        known_instances = {m.instance_id for m in working_draft.layout.modules}
+                        known_instances = {
+                            m.instance_id for m in working_draft.layout.modules}
                         broken_indexes = [
                             i for i, p in enumerate(working_draft.props)
                             if not p.anchor_ref
@@ -1276,7 +1409,8 @@ class PlannerService:
                             or p.anchor_ref.split(".")[0] not in known_instances
                         ]
                         if broken_indexes:
-                            repaired = _repair_prop_anchors(working_draft, placements, broken_indexes)
+                            repaired = _repair_prop_anchors(
+                                working_draft, placements, broken_indexes)
                             if repaired is not None:
                                 working_draft = repaired
 
@@ -1485,6 +1619,57 @@ def _build_scene_context(intent: PromptIntent, prompt: str) -> str:
     return "\n".join(parts)
 
 
+def _build_visual_revision_context(
+    request: VisualRevisionRequest,
+    reasoner_review: ReasonerReview,
+) -> str:
+    """Build guidance for the Hermes builder after visual seer review."""
+    history_slice = request.review_history[-4:]
+    lines: list[str] = [
+        f"User prompt: {request.prompt}",
+        f"Visual revision pass: {request.pass_index}",
+        f"Seer summary: {request.seer_report.summary}",
+        f"Seer should revise: {request.seer_report.should_revise}",
+        f"Reasoner summary: {reasoner_review.summary}",
+        f"Reasoner satisfied: {reasoner_review.satisfied}",
+    ]
+    if request.seer_report.blocking_visual_issues:
+        lines.append(
+            "Seer blocking issues: "
+            + "; ".join(request.seer_report.blocking_visual_issues)
+        )
+    if reasoner_review.blocking_issues:
+        lines.append(
+            "Reasoner blocking issues: "
+            + "; ".join(reasoner_review.blocking_issues)
+        )
+    if reasoner_review.next_actions:
+        lines.append(
+            "Reasoner next actions: " + "; ".join(reasoner_review.next_actions)
+        )
+    if request.seer_report.recommended_revisions:
+        lines.append(
+            "Seer recommended revisions: "
+            + "; ".join(request.seer_report.recommended_revisions)
+        )
+    if history_slice:
+        condensed = [
+            {
+                "pass_index": entry.pass_index,
+                "seer_should_revise": entry.seer_should_revise,
+                "reasoner_satisfied": entry.reasoner_satisfied,
+                "seer_summary": entry.seer_summary,
+                "reasoner_summary": entry.reasoner_summary,
+            }
+            for entry in history_slice
+        ]
+        lines.append("Recent review history: " + json.dumps(condensed))
+    lines.append(
+        "Builder instructions: address unresolved blocking visual issues first, use deterministic tools, then validate and compile when ready."
+    )
+    return "\n".join(lines)
+
+
 def _elapsed_ms(started_at: float) -> float:
     return round((perf_counter() - started_at) * 1000, 2)
 
@@ -1609,7 +1794,8 @@ def _apply_draft_patch(
         payload.setdefault("layout", {})["modules"] = arguments["modules"]
         changed.append("modules")
     if "connections" in arguments:
-        payload.setdefault("layout", {})["connections"] = arguments["connections"]
+        payload.setdefault("layout", {})[
+            "connections"] = arguments["connections"]
         changed.append("connections")
     if "props" in arguments:
         payload["props"] = arguments["props"]
@@ -1676,16 +1862,20 @@ def _apply_prop_placements_tool(
         anchor_ref = placement.get("anchor_ref")
 
         if not isinstance(prop_id, str) or not isinstance(anchor_ref, str):
-            rejected.append({**placement, "reason": "missing prop_id or anchor_ref"})
+            rejected.append(
+                {**placement, "reason": "missing prop_id or anchor_ref"})
             continue
         if anchor_ref in occupied_anchors:
-            rejected.append({**placement, "reason": f"anchor_ref '{anchor_ref}' already occupied"})
+            rejected.append(
+                {**placement, "reason": f"anchor_ref '{anchor_ref}' already occupied"})
             continue
         if len(base_props) + len(accepted) >= max_props:
-            rejected.append({**placement, "reason": f"would exceed max_props ({max_props})"})
+            rejected.append(
+                {**placement, "reason": f"would exceed max_props ({max_props})"})
             continue
         if module_budget + current_prop_budget + 2 > max_budget:
-            rejected.append({**placement, "reason": f"would exceed max_budget_points ({max_budget})"})
+            rejected.append(
+                {**placement, "reason": f"would exceed max_budget_points ({max_budget})"})
             continue
 
         accepted.append({"prop_id": prop_id, "anchor_ref": anchor_ref})
@@ -1731,6 +1921,47 @@ def _has_any_visual_override(overrides: VisualOverrides) -> bool:
         or overrides.light_overrides
         or overrides.atmosphere_override
     )
+
+
+def _default_reasoner_review(
+    seer_should_revise: bool,
+    overrides: VisualOverrides,
+) -> ReasonerReview:
+    has_patch = _has_any_visual_override(overrides)
+    if seer_should_revise or has_patch:
+        return ReasonerReview(
+            summary="Reasoner expects another rendered review pass after applying the current visual changes.",
+            satisfied=False,
+            confidence=0.35,
+            blocking_issues=[],
+            next_actions=[
+                "Re-render the scene and run the multi-view seer review again."],
+        )
+
+    return ReasonerReview(
+        summary="Reasoner sees no remaining visual blockers from the current review context.",
+        satisfied=True,
+        confidence=0.35,
+        blocking_issues=[],
+        next_actions=[],
+    )
+
+
+def _visual_overrides_match_draft(
+    draft: SceneSpecDraftEnvelope,
+    overrides: VisualOverrides,
+) -> bool:
+    current = draft.visual_overrides.model_dump(
+        mode="json",
+        by_alias=True,
+        exclude_none=True,
+    )
+    proposed = overrides.model_dump(
+        mode="json",
+        by_alias=True,
+        exclude_none=True,
+    )
+    return current == proposed
 
 
 def _annotate_compiled_manifest_trace(
