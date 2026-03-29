@@ -12,8 +12,17 @@ package-lock.json
 *.gltf
 .DS_Store
 __pycache__
+*.pyc
+*.pyo
 .pytest_cache
+.mypy_cache
+*.egg-info/
+.coverage
 .venv
+*.log
+*.tmp
+tasks/artifacts/
+convex/_generated/
 apps/web/.agents/*
 apps/web/.claude/*
 apps/web/.kiro/*
