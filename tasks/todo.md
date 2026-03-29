@@ -1,12 +1,40 @@
 # Todo
 
+## Active Slice: Remove Legacy TypeScript Orchestration
+
+- [x] Re-ground the current web/orchestrator path and confirm which deprecated TS planner files are still isolated from the live `/create` flow.
+- [x] Delete the archived TS-only orchestration files and routes, including any now-orphaned helper modules that only served that path.
+- [x] Update active docs and comments so the Python orchestrator plus `/api/orchestrate` is the only described prompt-to-scene path.
+- [ ] Verify the live path still works, confirm the deleted routes are gone, and commit the cleanup in focused commits.
+
+Review 2026-03-28:
+- Removed the archived web-local planner stack:
+  - `/api/generate-scene`
+  - `/api/scene-critique`
+  - `sceneOrchestrator.ts`
+  - `directorModel.ts`
+  - `criticModel.ts`
+  - `refinementLoop.ts`
+  - the now-orphaned `sceneTypes.ts` and `sceneValidator.ts`
+- Updated the active app/docs surfaces so the only described prompt-to-scene flow is `/create -> /api/orchestrate -> Python orchestrator -> /api/tools/execute`.
+- Cleared stale Next `.next` validator artifacts after deleting the route files; the deleted routes now return `404`.
+- Live browser smoke passed again on `http://localhost:3001/create` with the prompt `single moonlit forest path with one hanging lantern`:
+  - `/api/orchestrate` returned `200`
+  - `/api/scene-feedback` returned `200` with `images_analyzed: 4`
+  - `/api/visual-revise` returned `200`
+- Verification also passed with:
+  - `pnpm --filter @world-gen/scene-schema test`
+- Remaining unrelated workspace debt after this cleanup:
+  - `pnpm --filter @world-gen/web typecheck` still fails in `apps/web/src/app/page.tsx`
+  - `pnpm --filter @world-gen/web typecheck` still fails in `apps/web/src/components/scene/WorldModuleRenderer.tsx`
+
 ## Active Slice: Commit the Current Worktree in Reviewable Chunks
 
 - [x] Review the current diff and separate the visual-seer pipeline work from helper dumps and other non-source artifacts.
 - [x] Create a shared-contracts/runtime commit covering schema, registry, world-engine, and related tests.
 - [x] Create an orchestrator visual-revision commit covering planner/contracts/routes/tools and related tests.
 - [x] Create a web seer-flow commit covering prompt files, API routes, `/create`, capture helpers, and debug UI updates.
-- [ ] Create a docs/task-log commit covering `tasks/todo.md` and `tasks/lessons.md`, leaving `dump_code.py` untouched.
+- [x] Create a docs/task-log commit covering `tasks/todo.md` and `tasks/lessons.md`, leaving `dump_code.py` untouched.
 - [x] Verify the resulting commit stack and remaining worktree state, then record a short review note.
 
 Review 2026-03-28:

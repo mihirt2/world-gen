@@ -32,10 +32,10 @@ Separate character/runtime sandbox.
   Deterministic world-engine tool bridge used by the planner
 - `/api/scene-feedback`
   Optional screenshot/manifest critique
+- `/api/visual-revise`
+  Proxy for the bounded visual revision pass
 - `/api/actor-turn`
   NPC dialogue turn generation for the sandbox
-- `/api/generate-scene`
-  Older TypeScript-only orchestration path still in the repo, but not the main supported create flow
 
 ## Environment Notes
 
@@ -47,8 +47,7 @@ Common values used by the current code:
 - `OPENROUTER_API_KEY`
 - `OPENROUTER_ACTOR_MODEL`
 - `OPENROUTER_DIRECTOR_MODEL`
-- `OPENROUTER_CRITIC_MODEL`
-- `OPENROUTER_VISION_MODEL`
+- `OPENROUTER_SEER_MODEL`
 - `NEXT_PUBLIC_AZURE_SPEECH_KEY`
 - `NEXT_PUBLIC_AZURE_SPEECH_REGION`
 - `NEXT_PUBLIC_CONVEX_URL`
@@ -72,4 +71,4 @@ uv run --project . uvicorn app.main:app --reload
 
 ## Current Caveat
 
-The repo still contains both the Python-first `/create` flow and the older web-local orchestration utilities. When in doubt, treat the Python orchestrator plus `/create` as the current prompt-to-scene path.
+The `/create` flow depends on the Python orchestrator being up. The web app no longer carries a separate local TypeScript planner fallback.

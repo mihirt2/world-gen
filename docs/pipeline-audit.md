@@ -150,7 +150,7 @@ After a successful compile, the system was supposed to:
 - `SCENE_FEEDBACK_ENABLED` env var controls this — it's not set in `.env`, so it defaults to `False`
 - Even when enabled, the critique is a free-text string (`feedback_critique`), not a structured `CritiqueReport`
 - `CritiqueReport` with `SceneQualityRubric` scores is defined in contracts but never populated by the planner
-- The TypeScript critic (`criticModel.ts`) is marked `@deprecated` and never called
+- The old TypeScript critic path has been removed; the remaining visual loop is the frontend-driven `/api/scene-feedback` flow
 - The visual feedback loop depends on the web app taking a screenshot and calling `/api/scene-feedback`, which only happens from the frontend after rendering — the Python orchestrator can't trigger this
 
 ### What `planner_trace` shows
@@ -217,7 +217,6 @@ After the prompt fix (replacing `"..."` with real example values), K2 is now cop
 | P2 | Fix connector gap false positive in inspector | `world-engine/src/tools.ts` `inspectScene()` | Small |
 | P3 | Investigate K2 thinking format (separate field?) | `k2_think.py` | Small |
 | P3 | Wire up critic loop (text-only, no screenshot) | `planner.py`, new critic client | Medium |
-| P4 | Remove deprecated TypeScript orchestrators | `sceneOrchestrator.ts`, `directorModel.ts`, `criticModel.ts`, `refinementLoop.ts` | Trivial |
 
 ---
 

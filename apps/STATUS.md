@@ -14,8 +14,7 @@ The prompt-to-scene pipeline. User enters a prompt, the Python orchestrator gene
 | `/api/orchestrate` | Proxy to Python planner at `:8000/plan` | Live |
 | `/api/tools/execute` | Tool bridge for planner (world-engine tools) | Live |
 | `/api/scene-feedback` | Optional screenshot + vision model critique | Available, non-critical |
-| `/api/generate-scene` | **Legacy** TS-only orchestration path | Frozen, do not use |
-| `/api/scene-critique` | **Legacy** draft critique | Frozen, do not use |
+| `/api/visual-revise` | Proxy for the bounded visual revision pass | Live |
 
 ## `/` — Character Sandbox (Paused)
 
@@ -37,7 +36,7 @@ Web app env: `apps/web/.env.local`
 | `ORCHESTRATOR_URL` | Python planner (default: `http://127.0.0.1:8000`) |
 | `OPENROUTER_API_KEY` | LLM access for actor-turn and scene-feedback |
 | `OPENROUTER_ACTOR_MODEL` | NPC dialogue model |
-| `OPENROUTER_VISION_MODEL` | Scene feedback vision model |
+| `OPENROUTER_SEER_MODEL` | Scene feedback vision model |
 | `NEXT_PUBLIC_AZURE_SPEECH_KEY` | Azure TTS (optional) |
 | `NEXT_PUBLIC_CONVEX_URL` | Convex database (optional) |
 

@@ -7,7 +7,6 @@ The codebase currently uses a bounded, multi-role planning model rather than fre
 ### Director / Draft Generator
 
 - Primary implementation: K2 in `services/orchestrator/app/services/planner.py`
-- Legacy implementation still present: `apps/web/src/lib/scene/directorModel.ts`
 - Responsibility: turn user intent into a `SceneSpecDraft`
 
 ### Tool-Using Refiner
