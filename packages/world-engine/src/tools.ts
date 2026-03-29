@@ -319,12 +319,17 @@ export function executePlanningToolCall(
       const draft = call.arguments.draft;
       const occupied = new Set(draft.props.map((p) => p.anchor_ref));
 
+      const focalTags = new Set(["focal", "lit", "magical", "conversation", "interactive"]);
+      const ambientTags = new Set(["ground", "hanging", "wall", "stone"]);
+
       const placements: Array<{
         prop_id: string;
         anchor_ref: string;
         module_id: string;
         anchor_tags: string[];
         budget_points: number;
+        priority: "high" | "medium" | "low";
+        visual_role: "focal" | "ambient" | "filler";
       }> = [];
 
       for (const moduleRef of draft.layout.modules) {
@@ -342,16 +347,40 @@ export function executePlanningToolCall(
             );
             if (!kindOk || !tagsOk) continue;
 
+            // Determine visual role and priority from anchor tags
+            const hasFocal = anchor.tags.some((t) => focalTags.has(t));
+            const hasAmbient = anchor.tags.some((t) => ambientTags.has(t));
+            const visual_role: "focal" | "ambient" | "filler" = hasFocal
+              ? "focal"
+              : hasAmbient
+                ? "ambient"
+                : "filler";
+            const priority: "high" | "medium" | "low" = hasFocal
+              ? "high"
+              : hasAmbient
+                ? "medium"
+                : "low";
+
             placements.push({
               prop_id: prop.prop_id,
               anchor_ref: anchorRef,
               module_id: moduleRef.module_id,
               anchor_tags: anchor.tags,
               budget_points: prop.budget_points,
+              priority,
+              visual_role,
             });
           }
         }
       }
+
+      // Sort: high priority first, then by budget cost (cheaper first within tier)
+      placements.sort((a, b) => {
+        const priorityOrder = { high: 0, medium: 1, low: 2 };
+        const pd = priorityOrder[a.priority] - priorityOrder[b.priority];
+        if (pd !== 0) return pd;
+        return a.budget_points - b.budget_points;
+      });
 
       return BridgeToolResultSchema.parse({
         tool_name: "suggest_prop_placements",

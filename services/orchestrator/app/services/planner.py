@@ -307,13 +307,17 @@ TOOL REFERENCE
 
 8. suggest_prop_placements   ← NO ARGUMENTS NEEDED
    Returns all valid {prop_id, anchor_ref} candidates for props in the current draft.
+   Results are ranked: high-priority focal props first, then ambient, then filler.
    Call:    {}
    Returns: { "ok": true, "placements": [
                { "prop_id": "lantern_hanging", "anchor_ref": "m1.anchor_lantern_02",
-                 "module_id": "m1", "anchor_tags": ["hanging"], "budget_points": 1 },
-               { "prop_id": "lantern_hanging", "anchor_ref": "m2.anchor_lantern_01",
-                 "module_id": "m2", "anchor_tags": ["hanging"], "budget_points": 1 }
+                 "module_id": "m1", "anchor_tags": ["hanging"], "budget_points": 1,
+                 "priority": "high", "visual_role": "focal" },
+               { "prop_id": "wooden_crate", "anchor_ref": "m2.anchor_crate_01",
+                 "module_id": "m2", "anchor_tags": ["ground"], "budget_points": 1,
+                 "priority": "medium", "visual_role": "ambient" }
              ]}
+   → Prefer high-priority placements first. Stay within budget.
    → IMMEDIATELY call apply_prop_placements with selected placements from this list.
 
 9. apply_prop_placements   ← COMMIT PROP PLACEMENTS
