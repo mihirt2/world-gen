@@ -5,6 +5,7 @@ from copy import deepcopy
 from dataclasses import dataclass
 from pathlib import Path
 from time import perf_counter
+from collections.abc import AsyncGenerator
 from typing import Any
 from uuid import uuid4
 
@@ -15,6 +16,7 @@ from app.clients.tool_bridge import ToolBridgeClient
 from app.config import Settings
 from app.models.contracts import (
     DirectorTurn,
+    PlannerEvent,
     PlannerProvider,
     PlannerRequest,
     PlannerResponse,
@@ -550,6 +552,161 @@ class PlannerService:
             planner_trace=planner_trace,
             feedback_critique=feedback_critique,
             compiled_manifest=compiled_manifest,
+        )
+
+    async def plan_stream(self, request: PlannerRequest) -> AsyncGenerator[PlannerEvent, None]:
+        """Streaming version of plan() that yields progress events."""
+        request_id = f"plan-{uuid4().hex[:12]}"
+        intent = infer_prompt_intent(request.prompt, request.world_family_hint)
+        max_iters = self.resolve_iteration_limit(request.max_iterations)
+        stage_latencies_ms: dict[str, float] = {}
+
+        # Intent extracted
+        yield PlannerEvent(
+            stage="intent",
+            progress=0.05,
+            message=f"World: {intent.world_family_hint or 'auto'} | Mood: {', '.join(intent.mood_tags[:3])}",
+            data={
+                "world_family": intent.world_family_hint,
+                "mood_tags": intent.mood_tags,
+                "environment_tags": intent.environment_tags,
+                "object_motifs": intent.object_motifs,
+                "complexity": intent.complexity,
+            },
+        )
+
+        # Phase 1: K2 Director
+        yield PlannerEvent(stage="k2_drafting", progress=0.08, message="Director is reasoning about your world...")
+        draft_started = perf_counter()
+        draft, k2_thinking, actual_director_model = await self._k2_generate_draft(request, intent)
+        stage_latencies_ms["k2_generate_draft"] = _elapsed_ms(draft_started)
+
+        if request.provider is PlannerProvider.STUB:
+            # Stub path — return immediately
+            yield PlannerEvent(
+                stage="complete",
+                progress=1.0,
+                message="Stub scene loaded",
+                data={"termination_reason": "model_stopped"},
+            )
+            return
+
+        yield PlannerEvent(
+            stage="k2_done",
+            progress=0.18,
+            message=f"Director drafted scene ({_elapsed_ms(draft_started):.0f}ms)",
+            data={
+                "director_model": actual_director_model,
+                "module_count": len(draft.layout.modules),
+                "world_family": draft.world_family,
+                "duration_ms": round(_elapsed_ms(draft_started)),
+            },
+        )
+
+        # Phase 2: Preflight
+        yield PlannerEvent(stage="preflight", progress=0.22, message="Running preflight repairs...")
+        preflight_started = perf_counter()
+        working_draft, preflight_actions, preflight_stage_latencies = await self._run_preflight_repairs(draft)
+        stage_latencies_ms["preflight_total"] = _elapsed_ms(preflight_started)
+        stage_latencies_ms.update(_prefix_stage_latencies("preflight", preflight_stage_latencies))
+
+        yield PlannerEvent(
+            stage="preflight_done",
+            progress=0.30,
+            message=f"Preflight complete: {', '.join(preflight_actions) if preflight_actions else 'no repairs needed'}",
+            data={
+                "actions": preflight_actions,
+                "duration_ms": round(_elapsed_ms(preflight_started)),
+            },
+        )
+
+        # Phase 3: Hermes refinement (streaming tool calls)
+        yield PlannerEvent(stage="hermes_start", progress=0.33, message="Builder agent refining scene...")
+        hermes_started = perf_counter()
+        loop_result = await self._hermes_refine_loop(working_draft, max_iters)
+        stage_latencies_ms["hermes_total"] = _elapsed_ms(hermes_started)
+        stage_latencies_ms.update(_prefix_stage_latencies("hermes", loop_result.stage_latencies_ms))
+
+        # Emit tool call summaries from the completed loop
+        for i, tr in enumerate(loop_result.tool_results):
+            progress = 0.33 + (0.60 * (i + 1) / max(len(loop_result.tool_results), 1))
+            yield PlannerEvent(
+                stage="hermes_tool",
+                progress=min(progress, 0.90),
+                message=f"{'✓' if tr.ok else '✗'} {tr.tool_name.value}",
+                data={
+                    "tool_name": tr.tool_name.value,
+                    "ok": tr.ok,
+                    "index": i,
+                    "total_tools": len(loop_result.tool_results),
+                },
+            )
+
+        final_draft = loop_result.working_draft
+        compiled_manifest = loop_result.compiled_manifest
+        termination_reason = loop_result.termination_reason
+        iteration_count = loop_result.iteration_count
+
+        if compiled_manifest is not None:
+            yield PlannerEvent(
+                stage="compiled",
+                progress=0.95,
+                message=f"Scene compiled! {len(compiled_manifest.get('modules', []))} modules, {len(compiled_manifest.get('props', []))} props",
+                data={
+                    "module_count": len(compiled_manifest.get("modules", [])),
+                    "prop_count": len(compiled_manifest.get("props", [])),
+                    "render_node_count": len(compiled_manifest.get("render_plan", {}).get("nodes", [])),
+                },
+            )
+
+        # Build the full PlannerResponse (same as plan())
+        feedback_critique: str | None = None
+        hermes_client = self.clients.get(PlannerProvider.OPENROUTER)
+        planner_trace = PlannerTrace(
+            request_id=request_id,
+            director_model=actual_director_model,
+            refiner_model=hermes_client.describe()["model"] if hermes_client is not None else None,
+            preflight_actions=preflight_actions,
+            iteration_count=iteration_count,
+            termination_reason=termination_reason,
+            stage_latencies_ms=stage_latencies_ms,
+            k2_thinking=k2_thinking,
+        )
+        if compiled_manifest is not None:
+            _annotate_compiled_manifest_trace(compiled_manifest, planner_trace)
+
+        executed_calls = list(loop_result.executed_calls)
+        tool_results = list(loop_result.tool_results)
+        validation_issues = [
+            ValidationIssue.model_validate(iss)
+            for tr in tool_results
+            if tr.tool_name in (ToolName.VALIDATE_SCENE, ToolName.INSPECT_SCENE) and tr.payload
+            for iss in (tr.payload.get("issues") or [])
+            if isinstance(iss, dict) and iss.get("severity") == "error"
+        ]
+
+        director_turn = DirectorTurn(
+            intent=intent,
+            draft=final_draft,
+            tool_calls=executed_calls,
+            notes=f"Planner {termination_reason} after {iteration_count} iteration(s).",
+        )
+
+        response = PlannerResponse(
+            provider=request.provider,
+            director_turn=director_turn,
+            tool_results=tool_results,
+            validation_issues=validation_issues,
+            planner_trace=planner_trace,
+            feedback_critique=feedback_critique,
+            compiled_manifest=compiled_manifest,
+        )
+
+        yield PlannerEvent(
+            stage="complete",
+            progress=1.0,
+            message=f"Done — {termination_reason}",
+            data={"response": response.model_dump(mode="json", by_alias=True)},
         )
 
     async def revise_visuals(self, request: VisualRevisionRequest) -> PlannerResponse:

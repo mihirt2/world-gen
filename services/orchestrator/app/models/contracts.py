@@ -249,6 +249,14 @@ class VisualRevisionRequest(BaseModel):
     provider: PlannerProvider = PlannerProvider.OPENROUTER
 
 
+class PlannerEvent(BaseModel):
+    """Progress event emitted during streaming plan execution."""
+    stage: str  # "intent", "k2_drafting", "k2_done", "preflight", "hermes_start", "hermes_tool", "hermes_iteration", "compiled", "complete", "error"
+    progress: float = 0.0  # 0.0 to 1.0
+    message: str = ""
+    data: dict[str, Any] = Field(default_factory=dict)
+
+
 class PlannerResponse(BaseModel):
     provider: PlannerProvider
     director_turn: DirectorTurn
