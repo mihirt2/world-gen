@@ -1,4 +1,4 @@
-import { api } from '../../../../../convex/_generated/api';
+import { api } from '../../../convex/_generated/api';
 
 export const hasGeneratedConvexApi = Boolean(
   (api as { worlds?: Record<string, unknown>; characters?: Record<string, unknown> }).worlds
