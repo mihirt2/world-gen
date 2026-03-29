@@ -13,6 +13,11 @@
 - [x] Build AgentProgress component with live stage tracking, tool call feed, intent tags, progress bar
 - [x] Replace generic loading spinner with real-time agent telemetry in /create
 - [x] Verified full SSE pipeline: 13 events streamed from prompt to compiled scene (2 modules, 3 props)
+- [x] Refactor Hermes loop to stream tool events in real-time via asyncio.Queue (not batched after loop)
+- [x] Add seer status banner showing visual critique progress during post-render phase
+- [x] Pass director intent context (mood, environment, objects, tone) to Hermes builder for smarter decisions
+- [x] Enhance suggest_prop_placements with priority ranking (focal > ambient > filler) and visual_role tagging
+- [x] Full pipeline verified: castle prompt compiled in 22.2s, 12 events, 2 modules, 3 props, 5 render nodes
 
 Review 2026-03-28:
 - Fixed 4 visual seer divergence issues:
