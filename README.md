@@ -8,19 +8,13 @@
 
 Picture a seven-year-old who just finished a chapter of *Harry Potter*. She closes the book, looks up at the ceiling, and says: *"I want to go there."*
 
-Not watch it. Not read about it again. **Go there.** Walk the corridors. Talk to Hermione. Ask her what happens next.
+Not watch it. Not read about it again. **Go there.**
 
-Her parent opens an iPad. They try YouTube — someone else's playthrough of a video game. Not quite. They try Minecraft — too abstract, no characters. They try ChatGPT — walls of text, no world to be in. The closest thing is a beautifully illustrated static image that an AI generates in seconds. Beautiful. Frozen. A postcard from a place she can never enter.
+That is the gap WorldGen is aimed at. Existing tools get part of the way there, but stop short: videos are passive, chat is text-only, image models make postcards, and full game production is far too heavy. Kids do not imagine in paragraphs. They imagine in *places*.
 
-That gap is the problem. Kids don't imagine in text. They imagine in *place*. A kid who says "I want a magical forest with a friendly wizard" isn't asking for a description — they're asking for somewhere to be. And right now, every tool we have either generates a flat image and stops, or requires a team of game developers and three years to build the world.
+There is a deeper use case too. Safe, fantastical worlds can help children practice conversation, confidence, and emotional regulation with lower stakes. A child who struggles to look a classmate in the eye may first try it with a fictional wizard.
 
-There's a deeper angle too. Therapists who work with children — particularly kids with anxiety, autism, or social difficulties — know that *imaginative play in a safe, fantastical world* is one of the most powerful tools they have. Not because the world is fake, but because the stakes are low enough that a child can practice: practice having a hard conversation, practice asking for help, practice being brave. A child who struggles to look a peer in the eye will sometimes look a fictional wizard in the eye first.
-
-Books gave us that space for centuries. Books are miraculous. But books are one-directional. The wizard in the book doesn't respond when she talks back. The forest doesn't shift when she asks it to be less scary. The world doesn't remember that she came back yesterday and left a lantern by the tree.
-
-That's what we wanted to build. Not "AI generates a 3D screenshot." A *world* — one a child can describe in a sentence, walk into in seconds, speak to, shape, and return to tomorrow. An engine that turns imagination into somewhere real to stand.
-
-We asked: what if you built the engine first — a constrained runtime that only accepts structured, validated world descriptions — and then let a swarm of agentic LLM roles collaborate *over that structure*? Director plans the scene. Critic scores it. Validator enforces the rules. Compiler resolves it into geometry. Actor model drives the characters. None of them write raw code. All of them work within typed contracts.
+So the goal was not "AI generates a 3D screenshot." The goal was a world a child can describe in one sentence, enter quickly, talk to, shape, and return to. The technical approach follows from that: agentic models work over a structured scene format, deterministic systems validate and compile it, and the browser runtime turns it into a playable space with embodied characters.
 
 That's WorldGen. Prompt → Scene Intent → Scene DSL → Compilation → Playable World → Persistent State.
 
