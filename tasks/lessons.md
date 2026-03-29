@@ -1,6 +1,8 @@
 # Lessons
 
 - After any user correction, update this file immediately and reflect the change in the active plan before continuing.
+- Leave helper dump files like `dump_code.py` and similar scratch artifacts untouched unless the user explicitly asks to remove or commit them.
+- While the user is editing in parallel, treat newly changed files as live collaborator work: inspect before touching, avoid reverting, and keep the current slice focused on the runtime path the user asked to verify.
 - Re-ground the repo on the latest `HEAD` before starting a major implementation slice; do not execute against stale assumptions after teammates or other agents have landed updates.
 - Use subagents aggressively for large slices, but keep the main thread responsible for the contract, integration, and verification story.
 - Keep `tasks/todo.md` current as the execution ledger so chunk boundaries, verification, and remaining work stay explicit.

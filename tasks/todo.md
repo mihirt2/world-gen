@@ -1,5 +1,52 @@
 # Todo
 
+## Active Slice: Commit the Current Worktree in Reviewable Chunks
+
+- [x] Review the current diff and separate the visual-seer pipeline work from helper dumps and other non-source artifacts.
+- [x] Create a shared-contracts/runtime commit covering schema, registry, world-engine, and related tests.
+- [x] Create an orchestrator visual-revision commit covering planner/contracts/routes/tools and related tests.
+- [x] Create a web seer-flow commit covering prompt files, API routes, `/create`, capture helpers, and debug UI updates.
+- [ ] Create a docs/task-log commit covering `tasks/todo.md` and `tasks/lessons.md`, leaving `dump_code.py` untouched.
+- [x] Verify the resulting commit stack and remaining worktree state, then record a short review note.
+
+Review 2026-03-28:
+- Created the current verified commit stack for the visual-seer slice:
+  - `4766ffb` `feat: add visual override runtime contracts`
+  - `f89dbb4` `feat: add visual revision planner flow`
+  - `6e6b82b` `feat: add multi-view seer revision loop`
+- Re-ran focused verification before those commits:
+  - `pnpm --filter @world-gen/scene-schema test`
+  - `pnpm --filter @world-gen/world-engine test`
+  - `uv run --project services/orchestrator --extra dev pytest services/orchestrator/tests/test_planner.py services/orchestrator/tests/test_routes.py`
+- Confirmed the remaining worktree after the three code commits only contains task-log updates plus the untouched helper files `code_dump.txt` and `dump_code.py`.
+
+## Active Slice: Visual Seer Loop + First-Class Visual Controls
+
+- [x] Re-ground the shared schema, registry, compiler, orchestrator, and `/create` flow on the latest local edits before changing any visual-agent contracts.
+- [x] Add shared `visual_overrides`, seer report, and supported visual control contracts so visual tuning is explicit and deterministic.
+- [x] Extend the asset registry and renderer boundary so colors, sizes, angles, placement offsets, and light tuning are declared capabilities instead of implicit renderer-only behavior.
+- [x] Upgrade `/api/scene-feedback` into a structured multi-image seer endpoint with Markdown prompt files and OpenRouter JSON-schema responses.
+- [x] Add one automatic post-render `director -> builder -> seer` revision pass to `/create` using browser multi-angle capture and a bounded visual revision loop.
+- [x] Add deterministic tests for contracts, compiler merging, seer request/response handling, and planner visual-revision behavior.
+- [x] Verify the full prompt -> render -> screenshots -> seer -> visual revision -> rerender pipeline with a real live prompt run, then add a review note.
+
+Review 2026-03-28:
+- Live browser smoke passed on `http://localhost:3001/create` with the prompt `single moonlit forest path with one hanging lantern`.
+- Verified end-to-end sequence:
+  - `/api/orchestrate` returned `200` and compiled the initial scene.
+  - the browser captured 4 orbit screenshots from the rendered canvas.
+  - `/api/scene-feedback` returned `200` with `images_analyzed: 4` and `seer_report.should_revise: true`.
+  - `/api/visual-revise` returned `200`, validated the revised draft, and compiled the revised manifest.
+- Fixed the two live contract regressions that were blocking the full loop:
+  - TypeScript draft parsing now accepts Python's `visual_overrides.atmosphere_override: null`.
+  - Python bridge payloads now omit `None` visual-override fields before hitting `/api/tools/execute`, which restored validation/compile on the revision pass.
+- Capture reliability is improved in `/create` by preserving the WebGL drawing buffer, awaiting the async capture handler, and surfacing capture failures instead of silently swallowing them.
+- Targeted verification passed with:
+  - `pnpm --filter @world-gen/scene-schema test`
+  - `uv run --project services/orchestrator --extra dev pytest services/orchestrator/tests/test_planner.py services/orchestrator/tests/test_routes.py`
+- Existing unrelated workspace debt remains:
+  - `pnpm --filter @world-gen/web typecheck` still fails in pre-existing files outside this slice.
+
 ## Active Slice: Reliable Single-Pipeline MVP
 
 - [x] Write the approved plan to `tasks/mvp-agent-loop-plan.md` and keep this slice grounded in the current live planner behavior.
